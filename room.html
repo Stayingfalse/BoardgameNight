@@ -182,6 +182,7 @@ function listen(){
   if(es)es.close();
   es=new EventSource(API+'/events'+(mineR.key?'?back=1&k='+encodeURIComponent(mineR.key):''));
   es.addEventListener('state',e=>{S=JSON.parse(e.data);onState()});
+  es.addEventListener('fx',e=>{const o=JSON.parse(e.data);if(o.kind==='banner'&&phase==='game')toast(o.title,o.sub,o.ms)});
   es.addEventListener('lobby',e=>{lobby=JSON.parse(e.data);window.hostLobby&&hostLobby(lobby)});
   es.addEventListener('me',e=>{const o=JSON.parse(e.data);
     if(o.status==='denied'){me&&(me.status='denied');msg("You weren't let in",'You can ask again if that was a mistake.','Ask to join again')}
@@ -509,4 +510,5 @@ function sceneNews(){
 }
 setInterval(()=>{if(S&&phase==='game'&&S.scene==='starting'&&S.start.at)drawChip()},1000);
 </script>
+<script src=/assets/music.js></script>
 <script src=/assets/host.js></script>

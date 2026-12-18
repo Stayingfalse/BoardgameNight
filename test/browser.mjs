@@ -13,6 +13,7 @@ const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream',
 async function ctx(opts) {
   const c = await browser.newContext({ permissions: ['camera', 'microphone'], ...opts });
   await c.route(/cdn\.jsdelivr\.net\/npm\/@vdoninja\/sdk/, r => r.fulfill({ contentType: 'application/javascript', body: r.request().url().includes('vdoninja-sdk') ? stub : '' }));
+  await c.route(/youtube\.com|youtube-nocookie\.com/, r => r.fulfill({ contentType: 'text/html', body: '<html></html>' }));
   await c.route(/x\.boardgamearena\.net/, r => r.fulfill({ status: 404, body: '' }));
   const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.errs = errs; return p;
 }
@@ -52,9 +53,17 @@ await host.click('[data-t=stream]'); await host.click('#pStream [data-scene=game
 await ov.waitForFunction(() => S.scene === 'game' && document.querySelector('.cam.turn')); await sleep(1200);
 ok(await ov.evaluate(() => document.querySelector('#tbar').classList.contains('on')), 'overlay turn bar'); await ov.screenshot({ path: SHOTS + '/5-overlay-game.png' });
 await host.screenshot({ path: SHOTS + '/6-host-stream-tab.png' });
+// banner from the host's top bar shows on the overlay and as a toast on the phone
+await host.click('#hBan'); await host.fill('#bnT', 'Back in 5'); await host.fill('#bnS', 'Grab a drink'); await host.click('#bnGo');
+await ov.waitForSelector('#banner.on'); await sleep(600); ok((await ov.textContent('#banner .t')) === 'Back in 5', 'overlay banner'); await ov.screenshot({ path: SHOTS + '/5b-overlay-banner.png' });
+await phone.waitForFunction(() => document.querySelector('#toast.on .t')?.textContent === 'Back in 5'); ok(true, 'phone banner toast');
+// music settings in the Stream tab
+await host.selectOption('#muSrc', 'streambeats'); await host.waitForSelector('#muVol'); ok(true, 'music settings');
+await host.evaluate(() => document.querySelector('#muSrc').scrollIntoView({ block: 'start' })); await sleep(300); await host.screenshot({ path: SHOTS + '/6b-host-music.png' });
 // game ends -> Break (BREAK_DELAY), tonight's list, ending
 await ctl({ id: '555555', status: 'finished', result: [{ id: '11', name: 'AliceBGA', rank: 1, score: 99 }, { id: '22', name: 'Cez', rank: 2, score: 80 }, { id: '33', name: 'Guest42', rank: 3, score: 3 }] });
 await ov.waitForFunction(() => S.scene === 'break', null, { timeout: 15000 }); await sleep(1200); ok(true, 'overlay went to Break');
+ok(await ov.evaluate(() => !!document.querySelector('#music iframe[src*="youtube"]')), 'music player loaded on Break');
 await ov.screenshot({ path: SHOTS + '/7-overlay-break.png' });
 await host.click('[data-t=game]'); await host.waitForSelector('.tn .w'); ok((await host.textContent('.tn .w')).includes('Alice'), 'tonight shows Alice won');
 await host.click('[data-t=stream]'); await host.click('#pStream [data-scene=ending]'); await host.click('#pStream [data-scene=ending]');

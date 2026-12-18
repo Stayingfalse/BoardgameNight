@@ -44,16 +44,20 @@ node test/browser.mjs    # Playwright: start page, host, phone join, let in, tab
   (summary download, reload OBS source, close room), Stream tab (scene, countdown, automatic switching, OBS links/status, texts, video, rename).
 - `overlay.html`: `/r/CODE/overlay[/portrait]`, the one OBS source per room. Scenes starting/game/break/ending; one set of camera tiles moved
   between them. Game = cameras across the top (≤5) and down the right side (6+, two columns when one would be too small), a transparent hole with
-  opaque bands round it, turn ring + "PLAYING", and a turn bar (`?nobar`). Flags: `?seated`, `?mute`, `?nobar`, `?transparent` (no preview pattern
+  opaque bands round it, turn ring + "PLAYING", and a turn bar (`?nobar`). Music plays on the scenes ticked (never Game) with a "now playing" tag; host banners show for a few seconds.
+  Flags: `?seated`, `?mute`, `?nobar`, `?nomusic`, `?transparent` (no preview pattern
   outside OBS). OBS automation: see below.
 - `assets/vdo.js`: StreamOverlay's video layer (`nmjVideo`, `vdoQ`, `vdoMedia`, `playInto`, `onGesture`, `nmjVoice`, `faceHTML`) with labels `bgnplayer`/`bgnobs`
   and pictures at `/r/CODE/av/av-*.jpg|png|webp`.
+- `assets/music.js`: StreamOverlay's music player (`MUSIC_PRESETS` stream-safe YouTube playlists, custom YouTube/audio links, `nmjMusic` with fades,
+  skip-on-stall watchdog, blocked-sound detection). `musicKey(scene)` maps Break to the `brk` tickbox. The overlay plays it; hosts get "Listen here".
 - `assets/app.css`: shared look (ground `#12141a`, amber `#f2b84b`).
 
 ## Rooms
 - Code: 6 chars from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`, shown `XXX-XXX`; typing ignores case and dashes; `/r/kq7-m2x` redirects to `/r/KQ7M2X`.
 - Storage: `DATA_DIR/rooms/<CODE>/room.json` (+ `.bak`) and `av/` pictures. Written with `saveSoon` (debounced, atomic, flushed on SIGTERM).
-- State: `{code,name,created,ownerId,lastSeen,vdo,people[],table,seats[],active[],games[],known{},scene,start,end,auto{brk,game},obs}`.
+- State: `{code,name,created,ownerId,lastSeen,vdo,people[],table,seats[],active[],games[],known{},scene,start,end,auto{brk,game},obs,music}`.
+  `music` = `{src:''|preset id|'custom',url,credit,vol,starting,brk,ending,shuffle,show,paused}`.
   `people[]` = `{id,name,sid,key,avatar,camOff,micOff,joined,role:owner|host|player,away,muted}` (`muted` = muted on stream only).
   `table` = `{id,url,game,gameName,box,status:loading|recruiting|playing|finished|gone,openedBy[],turns,note,error,ended,cancelled}`.
   `seats[]` = `{bgaId,bgaName,order,personId}` (server-owned, rebuilt from the roster, claims kept by bgaId). `active[]` = BGA ids whose turn it is.
@@ -65,14 +69,15 @@ node test/browser.mjs    # Playwright: start page, host, phone join, let in, tab
 ## Routes
 Public: `/`, `/health`, `/time`, `/assets/*`, `POST /rooms {name,hostName,hostCode?}` → `{code,key,…}`, `GET /rooms/<code>` → `{code,show,name,full}`,
 `/r/CODE` (room.html, also for unknown codes: the page says the room is gone), `/r/CODE/overlay[/portrait]`, `/r/CODE/state` (public state),
-`/r/CODE/events[?k=KEY&back=1]` (SSE: `state`, `lobby` (hosts only), `me` {denied|removed}, `fx` {kind:'obs'}, `closed`), `/r/CODE/bga` (302 to the
+`/r/CODE/events[?k=KEY&back=1]` (SSE: `state`, `lobby` (hosts only), `me` {denied|removed}, `fx` {kind:'obs'|'banner'}, `closed`), `/r/CODE/bga` (302 to the
 table's spectator URL, or "No game yet"), `/r/CODE/av/*`, `POST /r/CODE/join {name,key}` → `in` or `waiting`, `POST /r/CODE/me|media {key,…}`,
 `POST /r/CODE/avatar` (raw JPEG/PNG/WebP ≤300 KB, key in `X-Key`), `POST /r/CODE/obs {ok,msg,hole}` (the overlay reports OBS status).
 Signed with a person's key: `POST /r/CODE/act {key, action}`: `opened`, `claim {bgaId}`, `unclaim`, `playing`, `leave` (not the owner).
 Hosts: `POST /r/CODE/host {key, action}`: `admit|deny {id}`, `table {url}`, `nextGame`, `refresh`, `finish {winners?}`, `delGame {i}`, `winner {i,bgaId}`,
 `assign {bgaId, personId|null}`, `role {id, role}`, `owner {id}` (owner only), `remove {id}`, `away {id,away}`, `mute {id,muted}`, `scene {scene}`,
 `countdown {min|add|clear, auto?}`, `room {name}`, `stream {title,sub,endTitle,endSub,brk,game}`, `vdo {mode,res,kbps,liteKbps,mcBase}`,
-`obs {cmd:reload|sync}`, `summary` (returns tonight's JSON), `close` (owner only). Operator: `/admin`, `POST /admin/close {code}` (Basic auth, `ADMIN_PASSWORD`).
+`obs {cmd:reload|sync}`, `music {src,url,credit,vol,starting,brk,ending,shuffle,show,paused}`,
+`banner {title,sub,color:blue|amber|green|red,sec}` (fx `banner`: big on the overlay, a toast on room pages; the 🏳 button in the host bar), `summary` (returns tonight's JSON), `close` (owner only). Operator: `/admin`, `POST /admin/close {code}` (Basic auth, `ADMIN_PASSWORD`).
 
 ## Automatic scenes
 Table finishes → recorded in `games[]`; if `auto.brk` and the scene is Game, Break after `BREAK_DELAY` (20 s). Table starts playing → if `auto.game`
@@ -96,7 +101,7 @@ The fragment never reaches the server. Fallback without obs-websocket: point the
 - From this dev sandbox, BGA sent anonymous visitors of every live game page to its login page (`/account?warn&redirect=…`), so live turns couldn't be
   tried against real BGA here; `tableinfos` (status, players, results) worked. On a server where the same happens, live turns show "No live turns"
   and everything else works. `BGA_COOKIE` (cookie header of a separate BGA account that never plays) may get past it; untested.
-- Not yet verified for real: VDO.Ninja connections end to end, obs-websocket in OBS, CEF connecting to `ws://127.0.0.1` from an https page,
+- Not yet verified for real: YouTube embeds driven by postMessage inside OBS (as in StreamOverlay), VDO.Ninja connections end to end, obs-websocket in OBS, CEF connecting to `ws://127.0.0.1` from an https page,
   BGA's real websocket events, phones on mobile networks.
 
 ## Gotchas

@@ -55,6 +55,19 @@ html.portrait .big{font-size:96px}html.portrait .count{font-size:140px}
 .gm .p{font-size:calc(var(--gt,34px)*.55);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gm>div{min-width:0}.gm{text-align:left}
 .brk-title{position:absolute;font-size:46px;font-weight:800}.brk-title span{color:var(--amber)}
+/* music: the YouTube player is invisible; a small "now playing" tag shows (music.show) */
+#music{position:absolute;left:0;top:0;width:200px;height:200px;opacity:0;pointer-events:none;overflow:hidden}#music iframe{width:200px;height:200px;border:0}
+#np{position:absolute;right:40px;bottom:36px;z-index:30;max-width:760px;display:flex;align-items:center;gap:14px;background:rgba(18,20,26,.9);border:1px solid var(--line);border-radius:12px;
+ padding:10px 20px;font-size:22px;font-weight:600;opacity:0;transform:translateY(10px);transition:.5s}
+#np.on{opacity:1;transform:none}#np b{color:var(--amber);font-size:26px;animation:np 1.6s ease-in-out infinite}@keyframes np{50%{transform:translateY(-3px) rotate(-8deg)}}
+#np span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#np small{color:var(--dim);font-size:16px;white-space:nowrap}
+html.portrait #np{right:auto;left:56px;bottom:auto;top:160px;max-width:968px}
+/* banner from a host: big message over everything for a few seconds */
+#banner{position:absolute;left:50%;top:110px;z-index:40;opacity:0;pointer-events:none;transform:translate(-50%,-30px) scale(.9);min-width:760px;max-width:1700px;text-align:center;padding:26px 60px;
+ background:#3a5a8c;color:#fff;border-radius:22px;box-shadow:0 20px 60px rgba(0,0,0,.55),0 0 0 4px rgba(255,255,255,.12) inset;transition:.3s cubic-bezier(.3,1.6,.5,1)}
+#banner.on{opacity:1;transform:translate(-50%,0) scale(1)}#banner .t{font-size:80px;font-weight:800;line-height:1.05}#banner .s{font-size:36px;margin-top:10px;font-weight:600}
+#banner.light{color:#1b1404}
+html.portrait #banner{top:470px;min-width:0;width:900px;padding:22px 30px}html.portrait #banner .t{font-size:58px}html.portrait #banner .s{font-size:32px}
 #sound{position:fixed;left:50%;top:40px;transform:translateX(-50%);z-index:50;font:700 22px var(--font);padding:14px 28px;border-radius:12px;border:0;background:var(--amber);color:#1b1404;cursor:pointer}
 </style>
 <div id=cv>
@@ -65,11 +78,14 @@ html.portrait .big{font-size:96px}html.portrait .count{font-size:140px}
  <div class="layer full" id=lBreak><div class=brk-title id=brTitle></div><div class=side id=brSide></div></div>
  <div class="layer full" id=lEnd><div class=center style="justify-content:flex-start;padding-top:70px"><div class=big id=enTitle></div><div class=sub id=enSub></div><div class=games id=enGames style="width:100%;max-width:1400px;margin-top:20px"></div></div></div>
  <div id=cams></div>
+ <div id=music></div><div id=np><b>♪</b><span></span><small></small></div>
+ <div id=banner><div class=t></div><div class=s></div></div>
 </div>
 <button id=sound hidden>Click for sound</button>
 <script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.1/vdoninja-sdk.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.1/whep-client.js"></script>
 <script src=/assets/vdo.js></script>
+<script src=/assets/music.js></script>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const CODE=(location.pathname.match(/^\/r\/([A-Z0-9]{6})/)||[])[1]||'',API='/r/'+CODE,Q=new URLSearchParams(location.search);
@@ -90,7 +106,7 @@ function attach(d,ms){
   if(p)face(d,p);
 }
 function face(d,p){const f=faceHTML(p);if(d._f!==f){d._f=f;d.querySelector('.face').innerHTML=f}d.classList.toggle('has',!p.camOff&&!!d._ms&&d._ms.getVideoTracks().length>0)}
-$('#sound').onclick=()=>{blocked=false;$('#sound').hidden=true;applySound()};onGesture(()=>{if(blocked)$('#sound').click()});
+$('#sound').onclick=()=>{blocked=false;$('#sound').hidden=true;applySound();music.unlock()};onGesture(()=>{if(blocked)$('#sound').click()});
 function applySound(){if(!S)return;for(const p of S.people){const d=tiles[p.id];if(!d)continue;const v=d.querySelector('video');v.muted=!soundOn()||!!p.muted||blocked;if(!v.muted)v.play().catch(()=>{})}}
 
 // who's on screen: people playing this game; claimed seats first in BGA seat order, then the rest (?seated hides the rest)
@@ -110,7 +126,7 @@ function render(){
   });
   for(const id in tiles)if(!keep.has(id)){tiles[id].remove();delete tiles[id];voice.unwatch(id)}
   vid.setWant(list.map(p=>p.sid));
-  layout(list);applySound();drawScenes();obsSync();
+  layout(list);applySound();drawScenes();tune();obsSync();
 }
 const place=(d,x,y,w,h)=>{Object.assign(d.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});d.classList.remove('gone')};
 const box=(el,x,y,w,h)=>Object.assign(el.style,{left:x+'px',top:y+'px',width:Math.max(0,w)+'px',height:Math.max(0,h)+'px'});
@@ -235,11 +251,28 @@ function report(){
 }
 setInterval(()=>{lastReport='';report()},50e3);
 obsConnect();
+// ---- music (state.music, assets/music.js): plays on the scenes it's ticked for and fades out for the game. ?nomusic turns it off here.
+const NOMUSIC=Q.has('nomusic');let npTitle='';
+const music=nmjMusic($('#music'),{onTitle:t=>{npTitle=t;nowPlaying()},onBlocked:()=>{blocked=true;$('#sound').hidden=false}});
+const musicOn=m=>!NOMUSIC&&S.scene!=='game'&&!!m[musicKey(S.scene)]&&!m.paused;
+function tune(){const m=Object.assign({},MUSIC0,S.music);music.set(m,musicOn(m));nowPlaying()}
+function nowPlaying(){
+  if(!S)return;const m=Object.assign({},MUSIC0,S.music),c=music.credit(),on=musicOn(m)&&m.show&&musicSource(m)&&(npTitle||c);
+  $('#np span').textContent=npTitle||c;$('#np small').textContent=npTitle&&c?c:'';$('#np').classList.toggle('on',!!on);
+}
+// ---- banner from a host
+let bannerT=0;
+function banner(o){
+  const el=$('#banner');el.querySelector('.t').textContent=o.title||'';el.querySelector('.s').textContent=o.sub||'';
+  if(!PORTRAIT)el.style.top=(S&&S.scene==='game'&&hole.h?hole.y+30:110)+'px'; // in Game: under the cameras, over the top of the table
+  el.style.background=o.color||'#3a5a8c';el.classList.toggle('light',o.color==='#f2b84b');
+  el.classList.add('on');clearTimeout(bannerT);bannerT=setTimeout(()=>el.classList.remove('on'),o.ms||6000);
+}
 // ---- live state
 function listen(){
   const es=new EventSource(API+'/events');
   es.addEventListener('state',e=>{S=JSON.parse(e.data);vid.config(S);render()});
-  es.addEventListener('fx',e=>{const o=JSON.parse(e.data);if(o.kind==='obs'&&o.cmd==='reload'&&obsOk)obsCall('PressInputPropertiesButton',{inputName:OBS_SRC,propertyName:'refreshnocache'}).catch(()=>{});if(o.kind==='obs'&&o.cmd==='sync'){obsLast='';obsSync()}});
+  es.addEventListener('fx',e=>{const o=JSON.parse(e.data);if(o.kind==='banner')banner(o);if(o.kind==='obs'&&o.cmd==='reload'&&obsOk)obsCall('PressInputPropertiesButton',{inputName:OBS_SRC,propertyName:'refreshnocache'}).catch(()=>{});if(o.kind==='obs'&&o.cmd==='sync'){obsLast='';obsSync()}});
   es.addEventListener('closed',()=>{es.close();document.body.innerHTML=''});
 }
 listen();

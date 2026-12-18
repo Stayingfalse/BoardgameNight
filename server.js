@@ -55,6 +55,7 @@ const defaults = (code, name) => ({
   people: [], table: null, seats: [], active: [], games: [], known: {},
   scene: 'starting', start: { at: null, auto: true, title: '', sub: '' }, end: { title: '', sub: '' },
   auto: { brk: true, game: true }, obs: { ok: false, msg: '', t: 0 },
+  music: { src: '', url: '', credit: '', vol: 35, starting: true, brk: true, ending: true, shuffle: true, show: true, paused: false },
 });
 function runtime(s) { return { s, lobby: new Map(), clients: new Set(), online: new Map(), offSince: new Map(), unwatch: null, brkT: null }; }
 for (const c of (() => { try { return fs.readdirSync(ROOMS); } catch { return []; } })()) {
@@ -266,6 +267,20 @@ function hostAct(R, me, b) {
       break;
     }
     case 'obs': send(R, 'fx', { kind: 'obs', cmd: b.cmd === 'reload' ? 'reload' : 'sync' }); return null;
+    case 'music': { // background music on the starting/break/ending scenes (assets/music.js plays it in the overlay)
+      const m = s.music;
+      if (b.src !== undefined) m.src = b.src === 'custom' || /^[a-z0-9]{1,20}$/.test(b.src) ? b.src : '';
+      if (b.url !== undefined) { const u = clean(b.url, 300); m.url = /^https?:\/\//i.test(u) || /^UC[\w-]{22}$/.test(u) ? u : ''; }
+      if (b.credit !== undefined) m.credit = clean(b.credit, 120);
+      if (b.vol !== undefined) m.vol = Math.max(0, Math.min(100, Math.round(+b.vol) || 0));
+      for (const k of ['starting', 'brk', 'ending', 'shuffle', 'show', 'paused']) if (b[k] !== undefined) m[k] = !!b[k];
+      break;
+    }
+    case 'banner': { // a big message over the stream (and a toast on everyone's page) for a few seconds
+      const title = clean(b.title, 60), sub = clean(b.sub, 120); if (!title && !sub) return 'Type a banner';
+      const color = { amber: '#f2b84b', red: '#e5534b', green: '#2e8a52', blue: '#3a5a8c' }[b.color] || '#3a5a8c';
+      send(R, 'fx', { kind: 'banner', title, sub, color, ms: Math.max(2, Math.min(60, +b.sec || 6)) * 1000 }); return null;
+    }
     case 'close': if (me.role !== 'owner') return 'Only the owner can close the room'; closeRoom(s.code, 'The owner closed the room'); return 'closed';
     default: return 'Unknown action';
   }

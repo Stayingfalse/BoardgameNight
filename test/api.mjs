@@ -45,6 +45,12 @@ r=await fetch(B+`/r/${C}/bga`,{redirect:'manual'});ok(r.status===302&&r.headers.
 // login wall -> turns off
 await ctl({id:'777777',status:'play',login:true});await sleep(800);S=(await j(`/r/${C}/state`)).v;ok(S.table.turns==='off'&&S.table.status==='playing','login wall: turns '+S.table.turns);
 r=await j(`/r/${C}/host`,{key:OK,action:'finish',winners:['22']});S=(await j(`/r/${C}/state`)).v;ok(S.games.length===2&&S.games[1].standings[0].rank===1,'manual finish');
+// music and banner
+r=await j(`/r/${C}/host`,{key:OK,action:'music',src:'ncs',vol:250,brk:false,url:'javascript:alert(1)'});S=(await j(`/r/${C}/state`)).v;
+ok(S.music.src==='ncs'&&S.music.vol===100&&S.music.brk===false&&S.music.url==='','music settings clamped');
+r=await j(`/r/${C}/host`,{key:BK,action:'banner',title:'Hi'});ok(r.s===403,'player cannot banner');
+r=await j(`/r/${C}/host`,{key:OK,action:'banner',title:'',sub:''});ok(r.s===409,'empty banner refused');
+r=await j(`/r/${C}/host`,{key:OK,action:'banner',title:'Back in 5',color:'amber'});ok(r.s===200,'banner sent');
 // owner handover, leave, close
 r=await j(`/r/${C}/host`,{key:OK,action:'owner',id:AID});S=(await j(`/r/${C}/state`)).v;ok(S.ownerId===AID&&S.people.find(p=>p.id===AID).role==='owner','owner handed to alice');
 r=await j(`/r/${C}/act`,{key:BK,action:'leave'});ok(r.s===200,'bob leaves');

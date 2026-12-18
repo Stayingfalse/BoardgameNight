@@ -31,8 +31,8 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
     const n = lobby.length, sig = S.scene + ':' + n;
     if (sig === barSig) return; barSig = sig;
     $('#hostBar').innerHTML = `<span class=seg data-seg>${Object.entries(sceneNames).map(([k, v]) => `<button data-scene=${k} class="${S.scene === k ? 'on' : ''}">${v}</button>`).join('')}</span>
-      <button class=tb id=hJoin title="Join requests">👋${n ? `<span class=badge>${n}</span>` : ''}</button>`;
-    wireScenes($('#hostBar')); $('#hJoin').onclick = () => tab('join');
+      <button class=tb id=hBan title="Show a banner on stream">🏳</button><button class=tb id=hJoin title="Join requests">👋${n ? `<span class=badge>${n}</span>` : ''}</button>`;
+    wireScenes($('#hostBar')); $('#hJoin').onclick = () => tab('join'); $('#hBan').onclick = e => bannerMenu(e.currentTarget);
     const b = $('#jBadge'); b.hidden = !n; b.textContent = n;
   }
   // Ending ends the stream: it takes a second click
@@ -144,13 +144,62 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
   }
   window.hostTab = t => { if (t === 'join') drawJoin(); if (t === 'stream') { streamSig = ''; drawStream(); } };
 
+  // ---- banner: a big message over the stream for a few seconds (also a toast on everyone's page)
+  let lastBan = { title: '', sub: '', color: 'blue', sec: 6 };
+  function bannerMenu(anchor) {
+    const b = lastBan, col = { blue: 'Blue', amber: 'Amber', green: 'Green', red: 'Red' };
+    menuAt(anchor, `<div class=mh>Banner on stream</div><div style="padding:6px 10px;display:flex;flex-direction:column;gap:8px;min-width:280px">
+      <input class=field id=bnT maxlength=60 placeholder="Banner" value="${esc(b.title)}"><input class=field id=bnS maxlength=120 placeholder="Smaller line (optional)" value="${esc(b.sub)}">
+      <div class=kv><select class=field id=bnC>${Object.entries(col).map(([k, v]) => `<option value=${k}${b.color === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
+       <select class=field id=bnD>${[4, 6, 10, 20].map(n => `<option value=${n}${b.sec === n ? ' selected' : ''}>${n} s</option>`).join('')}</select></div>
+      <button class="btn pri" id=bnGo style="justify-content:center">Show</button></div>`, m => {
+      const go = async () => {
+        lastBan = { title: m.querySelector('#bnT').value.trim(), sub: m.querySelector('#bnS').value.trim(), color: m.querySelector('#bnC').value, sec: +m.querySelector('#bnD').value };
+        if (await hostCall('banner', lastBan, m.querySelector('#bnGo'))) closeMenu();
+      };
+      m.querySelector('#bnGo').onclick = go; m.querySelectorAll('input').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') go(); });
+      m.querySelector('#bnT').focus();
+    });
+  }
+  // ---- music: "Listen here" plays the same as the overlay in this tab, so a host can check it
+  let preview = null;
+  function listen(btn) {
+    if (preview) { preview.set(Object.assign({}, MUSIC0, S.music, { src: '' }), false); preview = null; btn.textContent = 'Listen here'; return; }
+    let box = document.getElementById('musicPrev'); if (!box) { box = document.createElement('div'); box.id = 'musicPrev'; box.style.cssText = 'position:fixed;left:0;top:0;width:200px;height:200px;opacity:0;pointer-events:none;overflow:hidden'; document.body.append(box); }
+    preview = nmjMusic(box, { onTitle: t => { const n = document.getElementById('muNow'); if (n) n.textContent = t ? '♪ ' + t : ''; } });
+    preview.set(Object.assign({}, MUSIC0, S.music, { paused: false }), true); btn.textContent = 'Stop listening';
+  }
+  function musicHTML() {
+    const m = Object.assign({}, MUSIC0, S.music), pr = MUSIC_PRESETS.find(p => p.id === m.src);
+    return `<div class=sec><h3>Music</h3>
+      <select class=field id=muSrc><option value="">Off</option>${MUSIC_PRESETS.map(p => `<option value="${p.id}"${m.src === p.id ? ' selected' : ''}>${esc(p.name)} · ${esc(p.genre)}</option>`).join('')}<option value=custom${m.src === 'custom' ? ' selected' : ''}>Custom link…</option></select>
+      ${pr ? `<p class="small muted" style="margin:6px 0 0">${esc(pr.terms)} <a href="${esc(pr.more)}" target=_blank rel=noopener>More</a></p>` : ''}
+      ${m.src === 'custom' ? `<label class=lb>YouTube video, playlist or /channel/UC… link, or a direct audio URL</label><input class=field id=muUrl maxlength=300 value="${esc(m.url)}" placeholder="https://…">
+        <label class=lb>Credit shown with it</label><input class=field id=muCred maxlength=120 value="${esc(m.credit)}"><div style="margin-top:6px"><button class="btn sm" id=muSave>Save link</button></div>
+        ${m.url && !musicSource(m) ? '<p class="err small" style="margin:6px 0 0">That link can\'t be played. For a channel use its /channel/UC… link.</p>' : ''}` : ''}
+      ${m.src ? `<label class=lb>Volume ${m.vol}</label><input type=range min=0 max=100 step=5 id=muVol value=${m.vol} style="width:100%">
+      <div class=row2 style="margin-top:4px">${[['starting', 'Starting'], ['brk', 'Break'], ['ending', 'Ending']].map(([k, n]) => `<label class=chk><input type=checkbox data-mu=${k}${m[k] ? ' checked' : ''}> ${n}</label>`).join('')}</div>
+      <label class=chk style="margin-top:6px"><input type=checkbox data-mu=shuffle${m.shuffle ? ' checked' : ''}> Shuffle playlists</label>
+      <label class=chk style="margin-top:6px"><input type=checkbox data-mu=show${m.show ? ' checked' : ''}> Show "now playing" on stream</label>
+      <label class=chk style="margin-top:6px"><input type=checkbox data-mu=paused${m.paused ? ' checked' : ''}> Paused (everywhere)</label>
+      <div class=row2 style="margin-top:8px"><button class="btn sm ghost" id=muPrev>${preview ? 'Stop listening' : 'Listen here'}</button><span class="small muted" id=muNow></span></div>` : ''}
+      <p class="small muted" style="margin:6px 0 0">Plays in the overlay on the scenes ticked, never during the game. Add <span class=code>?nomusic</span> to an overlay URL to keep it quiet there.</p></div>`;
+  }
+  function wireMusic(box) {
+    const q = s => box.querySelector(s);
+    q('#muSrc').onchange = e => hostCall('music', { src: e.target.value });
+    if (q('#muSave')) q('#muSave').onclick = e => hostCall('music', { url: q('#muUrl').value, credit: q('#muCred').value }, e.target);
+    if (q('#muVol')) q('#muVol').onchange = e => { hostCall('music', { vol: +e.target.value }); e.target.blur(); };
+    box.querySelectorAll('[data-mu]').forEach(c => c.onchange = () => hostCall('music', { [c.dataset.mu]: c.checked }));
+    if (q('#muPrev')) q('#muPrev').onclick = e => listen(e.target);
+  }
   // ---- Stream tab: scene, countdown, automatic switching, OBS links and status, texts, video, room
   let streamSig = '';
   function drawStream() {
     const box = $('#pStream'); if (box.hidden) return;
-    const sig = JSON.stringify([S.scene, S.start, S.end, S.auto, S.obs, S.vdo, S.name, mine().role, S.store]);
+    const sig = JSON.stringify([S.scene, S.start, S.end, S.auto, S.obs, S.vdo, S.name, mine().role, S.store, S.music]);
     if (sig === streamSig) return;
-    if (box.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return; // don't redraw under someone typing
+    if (box.contains(document.activeElement) && document.activeElement.matches('input:not([type]),input[type=text],textarea')) return; // don't redraw under someone typing
     streamSig = sig;
     const base = location.origin + '/r/' + CODE, v = S.vdo, obsSeen = S.obs && S.obs.t && Date.now() - S.obs.t < 120e3;
     const cp = (id, val) => `<div class=copyrow><input class=field readonly value="${esc(val)}" id=${id}><button class="btn sm" data-copy=${id}>Copy</button></div>`;
@@ -170,6 +219,7 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
       <p class="small muted" style="margin:8px 0 0">To switch tables by itself, turn on OBS's WebSocket server (Tools → WebSocket Server Settings), name the BGA source <b>BGA table</b>, and add <span class=code>#obs=PASSWORD</span> to the overlay's URL. Without it, tick "Refresh browser when scene becomes active" on the BGA source.</p>
       <div style="margin-top:8px">${obsSeen ? (S.obs.ok ? '<span class="pill green">OBS connected</span>' : `<span class="pill red">OBS: ${esc(S.obs.msg || 'not connected')}</span>`) : '<span class=pill>No overlay with an OBS password running</span>'}
        <button class="btn sm ghost" id=sReload>Reload BGA source</button></div>${obsSeen && S.obs.hole && S.obs.hole.w ? `<p class="small muted" style="margin:6px 0 0">Table area: ${S.obs.hole.w}×${S.obs.hole.h} at ${S.obs.hole.x},${S.obs.hole.y}</p>` : ''}</div>
+     ${musicHTML()}
      <div class=sec><h3>Screens</h3>
       <label class=lb>Starting screen title</label><input class=field id=sT1 maxlength=60 value="${esc(S.start.title)}" placeholder="${esc(S.name)}">
       <label class=lb>Starting screen line</label><input class=field id=sS1 maxlength=120 value="${esc(S.start.sub)}" placeholder="Board games with friends">
@@ -197,6 +247,7 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
     $('#vRes').onchange = e => hostCall('vdo', { res: +e.target.value });
     $('#vKbps').onchange = e => hostCall('vdo', { kbps: +e.target.value });
     $('#rSave').onclick = e => hostCall('room', { name: $('#rN').value }, e.target);
+    wireMusic(box);
   }
-  window.hostRender = () => { if (!H()) return; drawBar(); if (curTab === 'join') drawJoin(); if (curTab === 'stream') drawStream(); };
+  window.hostRender = () => { if (preview) preview.set(Object.assign({}, MUSIC0, S.music, { paused: false }), true); if (!H()) return; drawBar(); if (curTab === 'join') drawJoin(); if (curTab === 'stream') drawStream(); };
 })();
