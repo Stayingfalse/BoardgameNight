@@ -18,7 +18,7 @@ Dropped from StreamOverlay: tokens, challenges, turn entries, submissions, the t
 `boardgamearena.com` sends `X-Frame-Options: SAMEORIGIN` (checked on `/` and `/table?table=…`). So the player app can't embed the table. Also, a page can't reliably detect that an iframe was blocked: the `load` event fires either way. So:
 
 - **Player app:** a big "Open table on Board Game Arena" button opens the table in a new tab (`window.open(url, 'bga')`, so pressing it again reuses the same tab). On a desktop, an optional "side by side" button opens a popup sized to the left two-thirds of the screen.
-- **Stream:** the overlay leaves a transparent hole in the middle. In OBS, the host puts a Browser source of the table's **spectator view** underneath it (decided). It's a top-level page, so the frame rule doesn't apply, and it shows no hidden hands. The host's "Stream" tab shows the exact spectator URL to paste into OBS for the current game.
+- **Stream:** the overlay leaves a transparent hole in the middle. In OBS, a Browser source of the table's **spectator view** sits underneath it (decided). It's a top-level page, so the frame rule doesn't apply, and it shows no hidden hands. The overlay points that source at each new table by itself (see "OBS: following the table automatically").
 
 ## Flow
 
@@ -38,7 +38,7 @@ Dropped from StreamOverlay: tokens, challenges, turn entries, submissions, the t
 
 The host uses the player app like everyone else (`/host`, password-protected, key in `localStorage`), the way StreamOverlay's `/present` works. Their own camera tile, mic and camera toggles and BGA seat work exactly as a player's. `assets/host.js` adds the host tools on top, and is inert for everyone else.
 
-- **Top bar:** "On stream: Starting | Game | Ending" (the starting option shows the countdown); a join-requests button with a badge and a toast when someone new asks; "Copy player link"; and a ⋯ menu (countdown +5/+10/±1 min/clear, auto go-live, music pause/volume, video routing and quality).
+- **Top bar:** "On stream: Starting | Game | Break | Ending" (the starting option shows the countdown); a join-requests button with a badge and a toast when someone new asks; "Copy player link"; and a ⋯ menu (countdown +5/+10/±1 min/clear, auto go-live, music pause/volume, video routing and quality).
 - **Tile menu** (click any camera): give a BGA seat, "Not playing this game", mute on stream, remove from room.
 - **Right panel on desktop / bottom sheet on a phone**, with three tabs:
   - *Table:* paste the link, Send to players, Next game; the table card (game, status, "4 of 4 opened it"); the seat list with a name picker per seat; tonight's games.
@@ -69,6 +69,51 @@ The host uses the player app like everyone else (`/host`, password-protected, ke
   - Protected: `/host`, `/host/join`, `/host/feed` (join requests, who's online), `/lobby/admit|deny`, `/backup`, `/restore`, and `POST /host/act` with `table {url}`, `nextGame`, `assign {bgaId, personId|null}`, `scene`, `countdown`, `music`, `remove`, `away`, `room {name}`, `stream {…}`. There is no `/control` and no whole-state `POST /state`.
 - **Security:** player keys stay private, as now. Only `http(s)://(*.)boardgamearena.com` table links are accepted, and the server rebuilds the canonical URL from the id: it never forwards what was pasted. Escape every name, including BGA names.
 
+## OBS: following the table automatically
+
+One OBS scene setup that works all night, with nothing to retype between games.
+
+**Sources (in one OBS scene, bottom to top):**
+1. `BGA table`: a Browser source, logged out of BGA. It must stay logged out: if the host logs in there, it shows their own hand instead of the spectator view.
+2. `Overlay`: a Browser source of `/overlay`, with the transparent hole over the table.
+
+**Automatic: the overlay drives OBS through obs-websocket.** OBS 28+ has obs-websocket built in (Tools → WebSocket Server Settings). The overlay already runs inside OBS, on the same machine, so it can connect to `ws://127.0.0.1:4455`. Setup:
+- The password goes in the overlay URL's fragment: `/overlay#obs=PASSWORD`. A fragment is never sent to our server or written to its logs.
+- The overlay authenticates with `crypto.subtle` (obs-websocket v5's challenge and salt). No library is needed.
+
+Then:
+- When `state.table` changes, the overlay sends `SetInputSettings {inputName: 'BGA table', inputSettings: {url}}` with the new spectator URL. OBS reloads the source on the new table.
+- A "Reload table" item in the host's ⋯ menu sends `PressInputPropertiesButton {propertyName: 'refreshnocache'}`. That's for when BGA shows a cookie banner or loses its connection.
+- When there's no table, or on any scene but Game, the overlay hides the source (`SetSceneItemEnabled`). Nothing from BGA shows by accident.
+- The host's Stream tab shows whether the overlay is connected to OBS (the overlay reports it to the server), so the host can see that it's working.
+- Only the overlay copy that has the password connects. Opening `/overlay` in an ordinary browser does nothing.
+
+**Fallback with no obs-websocket: a redirect URL.** Point `BGA table` at `/bga/table` on our server. It sends a 302 redirect to the current table's spectator URL, or to a plain "No game yet" page. In the source's settings, tick "Refresh browser when scene becomes active". Then going to the between-games scene and back to the game reloads the source on the new table. The source can also be reloaded by hand (right-click → Refresh).
+
+**To check with a real table:**
+- Whether `table?table=ID` takes an anonymous viewer into the game once it starts, or whether we need the game URL itself (`/<n>/<game>?table=ID`). The watcher knows the game name, so the server can send either.
+- That the table allows spectators.
+- That CEF lets an https page connect to `ws://127.0.0.1` (Chromium normally allows loopback).
+
+## Scenes
+
+There are four overlay scenes, all in the one OBS scene. The overlay switches between them itself, with the crossfade layer StreamOverlay already has. The host picks one with "On stream: Starting | Game | Break | Ending".
+
+| Scene | Shows | BGA source |
+|---|---|---|
+| Starting | Title, countdown, background (no player list) | hidden |
+| Game | Cameras across the top and down the side, the table in the hole, the turn ring | shown |
+| **Break** (between games) | Big camera grid so chat between games looks good, "Up next: <game>" once the next link is posted, and "Tonight so far" with winners | hidden |
+| Ending | Tonight's games and winners | hidden |
+
+**Automatic switching** (each one can be turned off in the Stream tab):
+- When the table finishes, switch to Break about 20 seconds later, so viewers see BGA's final scores first.
+- When the host posts the next table, the Break scene shows "Up next".
+- When that table starts (the watcher sees `playing`), switch to Game. This is the moment the table URL changes and the source reloads.
+- Ending is always manual.
+
+"Ending" means the stream is over. "Break" is for the gaps during the night.
+
 ## Overlay layouts (`overlay.html`)
 
 - **Landscape 1920×1080:**
@@ -85,7 +130,7 @@ The host uses the player app like everyone else (`/host`, password-protected, ke
 2. `bga.js` spectator watcher, tested against a live public table, plus a recorded fixture for offline tests.
 3. Player app: waiting room, open table, claim seat, in-game view with the turn banner.
 4. Host tools in the same app (`host.js`): top bar, tile menu, and the Table / Join requests / Stream panel (a bottom sheet on phones).
-5. Overlay: the landscape and portrait layouts above, and the turn ring.
+5. Overlay: the landscape and portrait layouts above, the turn ring, the Break scene, and the obs-websocket link with the `/bga/table` fallback.
 6. Ending scene: tonight's games with their winners; "Next game".
 7. Playwright smoke tests with the SDK stub (as in StreamOverlay), and the Easypanel deploy.
 
