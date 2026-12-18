@@ -1,0 +1,202 @@
+// Host tools inside the room app (room.html). Loaded for everyone, but only does anything while this person is the owner or a host
+// (room.html calls these hooks; the server checks the role on every call). Everything goes through POST /r/CODE/host {key, action, ...}.
+(function () {
+  const H = () => amHost();
+  async function hostCall(action, extra, btn) {
+    if (btn) btn.disabled = true;
+    try {
+      const r = await fetch(API + '/host', { method: 'POST', body: JSON.stringify({ key: mineR.key, action, ...extra }) }), d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Something went wrong'); return d;
+    } catch (e) { toast('Hmm', e.message); return null; } finally { if (btn) btn.disabled = false; }
+  }
+  window.hostCall = hostCall;
+  const sceneNames = { starting: 'Starting', game: 'Game', break: 'Break', ending: 'Ending' };
+  const css = document.createElement('style');
+  css.textContent = `.seg{display:inline-flex;background:var(--bg3);border-radius:10px;padding:3px;gap:2px}.seg button{border:0;background:none;color:var(--dim);font-weight:700;font-size:13px;padding:6px 10px;border-radius:7px;cursor:pointer}
+.seg button.on{background:var(--amber);color:#1b1404}.seg button[data-armed]{outline:2px solid var(--red)}
+#hostBar{display:none;align-items:center;gap:8px}body.host #hostBar{display:flex}@media(max-width:980px){#hostBar .seg{display:none}}
+.jr{display:flex;gap:10px;align-items:center;padding:10px;border-radius:12px;background:var(--bg2);border:1px solid var(--line)}
+.jr .pv{width:120px;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:var(--bg3);position:relative;flex:none}.jr .pv video{width:100%;height:100%;object-fit:cover}
+.jr .pv .face{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}.jr .pv .face img,.jr .pv .face .ini{height:70%;aspect-ratio:1;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff}
+.jr .pv.has .face{display:none}.jr .nm{flex:1;min-width:0}.jr .nm b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kv{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}.row2{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.copyrow{display:flex;gap:6px}.copyrow input{flex:1;min-width:0;font-size:12px}
+.chk{display:flex;gap:8px;align-items:flex-start;font-size:14px;cursor:pointer}.chk input{margin-top:3px}
+label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
+  document.head.append(css);
+
+  // ---- top bar: what's on stream, join requests
+  let barSig = '';
+  function drawBar() {
+    const n = lobby.length, sig = S.scene + ':' + n;
+    if (sig === barSig) return; barSig = sig;
+    $('#hostBar').innerHTML = `<span class=seg data-seg>${Object.entries(sceneNames).map(([k, v]) => `<button data-scene=${k} class="${S.scene === k ? 'on' : ''}">${v}</button>`).join('')}</span>
+      <button class=tb id=hJoin title="Join requests">👋${n ? `<span class=badge>${n}</span>` : ''}</button>`;
+    wireScenes($('#hostBar')); $('#hJoin').onclick = () => tab('join');
+    const b = $('#jBadge'); b.hidden = !n; b.textContent = n;
+  }
+  // Ending ends the stream: it takes a second click
+  function wireScenes(root) {
+    root.querySelectorAll('[data-scene]').forEach(b => b.onclick = () => {
+      const sc = b.dataset.scene; if (sc === S.scene) return;
+      if (sc === 'ending' && !b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Sure?'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Ending'; }, 3000); return; }
+      hostCall('scene', { scene: sc }, b);
+    });
+  }
+
+  // ---- Game tab: the link box, seat pickers, tonight's list
+  window.hostGameTop = () => {
+    if (!H()) return '';
+    const t = S.table;
+    return `<div class=card><div class=sec><h3>Game table</h3></div>
+      <div class=copyrow><input class=field id=hLink placeholder="Paste the BGA table link" autocomplete=off spellcheck=false><button class="btn pri" id=hSend>${t ? 'Change' : 'Send to players'}</button></div>
+      <div class="small muted" style="margin-top:6px">${t ? `Table ${esc(t.id)} · <a href="${esc(t.url)}" target=bga rel=noopener>open</a>` : 'On BGA: create the table, then copy the address of its page (it has table= and a number).'}</div>
+      ${t ? `<div class=row2 style="margin-top:10px"><button class="btn sm" id=hNext title="Clears the table and seats; tonight's list stays">Next game</button>
+        ${!t.ended ? `<button class="btn sm ghost" id=hFinish title="Use this if the result didn't come through from BGA">Record result…</button>` : ''}<button class="btn sm ghost" id=hRefresh title="Read the table from BGA again now">Refresh</button></div>` : ''}</div>`;
+  };
+  window.hostWireGame = box => {
+    if (!H()) return;
+    const inp = box.querySelector('#hLink');
+    if (inp) {
+      const go = async () => { const v = inp.value.trim(); if (!v) { inp.focus(); return; } const r = await hostCall('table', { url: v }, box.querySelector('#hSend')); if (r) { inp.value = ''; toast('Table sent', 'Everyone can open it now'); } };
+      box.querySelector('#hSend').onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); };
+    }
+    const nx = box.querySelector('#hNext'); if (nx) nx.onclick = () => { if (confirm('Clear this table and its seats for the next game? Tonight\'s list is kept.')) hostCall('nextGame', {}, nx); };
+    const rf = box.querySelector('#hRefresh'); if (rf) rf.onclick = () => hostCall('refresh', {}, rf);
+    const fi = box.querySelector('#hFinish'); if (fi) fi.onclick = () => {
+      if (!S.seats.length) { if (confirm('Record this game with no winner?')) hostCall('finish', {}, fi); return; }
+      menuAt(fi, `<div class=mh>Who won?</div>${S.seats.map(x => `<button data-w="${esc(x.bgaId)}">🏆 ${esc(x.bgaName)}</button>`).join('')}<div class=sep></div><button data-w="">No winner</button>`,
+        m => m.onclick = e => { const b = e.target.closest('[data-w]'); if (!b) return; closeMenu(); hostCall('finish', { winners: b.dataset.w ? [b.dataset.w] : [] }); });
+    };
+    box.querySelectorAll('[data-assign]').forEach(s => s.onchange = () => hostCall('assign', { bgaId: s.dataset.assign, personId: s.value || null }));
+    box.querySelectorAll('[data-delgame]').forEach(b => b.onclick = () => { const g = S.games[+b.dataset.delgame]; if (g && confirm(`Remove ${g.gameName || 'this game'} from tonight's list?`)) hostCall('delGame', { i: +b.dataset.delgame }); });
+  };
+
+  // ---- camera tile menu
+  window.hostTile = (id, el) => {
+    if (!H()) return;
+    const p = byId(id), m = mine(); if (!p) return;
+    const seat = seatOf(p.id), isMe = p.id === m.id;
+    const seatSel = S.seats.length ? `<div class=small style="padding:6px 10px 0;color:var(--dim)">BGA seat</div><select class=field id=tSeat><option value="">None</option>${S.seats.map(x => {
+      const o = x.personId && x.personId !== p.id && byId(x.personId); return `<option value="${esc(x.bgaId)}"${seat && seat.bgaId === x.bgaId ? ' selected' : ''}>${esc(x.bgaName)}${o ? ' (' + esc(o.name) + ')' : ''}</option>`; }).join('')}</select>` : '';
+    menuAt(el, `<div class=mh>${esc(p.name)}${p.role === 'owner' ? ' · owner' : p.role === 'host' ? ' · host' : ''}</div>${seatSel}
+      <button data-t=away>${p.away ? '✅ Playing this game' : '💤 Not playing this game'}</button>
+      <button data-t=mute>${p.muted ? '🔊 Unmute on stream' : '🔇 Mute on stream'}</button>
+      ${p.role === 'owner' ? '' : `<button data-t=role>${p.role === 'host' ? '⬇ Remove co-host' : '⭐ Make co-host'}</button>`}
+      ${m.role === 'owner' && !isMe ? '<button data-t=owner>👑 Make owner</button>' : ''}
+      ${p.role === 'owner' || isMe ? '' : '<div class=sep></div><button data-t=remove class=danger>Remove from room</button>'}`, menu => {
+      const ss = menu.querySelector('#tSeat');
+      if (ss) ss.onchange = () => {
+        if (ss.value) hostCall('assign', { bgaId: ss.value, personId: p.id }); else if (seat) hostCall('assign', { bgaId: seat.bgaId, personId: null });
+        closeMenu();
+      };
+      menu.onclick = e => {
+        const b = e.target.closest('[data-t]'); if (!b) return; const t = b.dataset.t; closeMenu();
+        if (t === 'away') hostCall('away', { id: p.id, away: !p.away });
+        if (t === 'mute') hostCall('mute', { id: p.id, muted: !p.muted });
+        if (t === 'role') hostCall('role', { id: p.id, role: p.role === 'host' ? 'player' : 'host' });
+        if (t === 'owner' && confirm(`Make ${p.name} the owner? You stay a host.`)) hostCall('owner', { id: p.id });
+        if (t === 'remove' && confirm(`Remove ${p.name} from the room?`)) hostCall('remove', { id: p.id });
+      };
+    });
+  };
+
+  // ---- ⋯ menu extras
+  window.hostMenu = () => H() ? `<div class=sep></div><button data-a=sum>⬇ Download tonight's summary</button><button data-a=obsreload>↻ Reload the BGA source in OBS</button>${mine().role === 'owner' ? '<button data-a=close class=danger>Close the room…</button>' : ''}` : '';
+  window.hostMenuAct = async k => {
+    closeMenu();
+    if (k === 'sum') {
+      const d = await hostCall('summary'); if (!d) return;
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }));
+      a.download = `boardgame-night-${CODE}-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+    if (k === 'obsreload') { await hostCall('obs', { cmd: 'reload' }); toast('Sent to OBS', S.obs && S.obs.ok ? '' : "The overlay hasn't reported an OBS connection, so this may do nothing"); }
+    if (k === 'close') {
+      if (!confirm(`Close ${S.name} for everyone? The room, tonight's list and pictures are deleted. Download the summary first if you want it.`)) return;
+      if (await hostCall('close')) { delete rooms[CODE]; keep('bgn.rooms', rooms); location.href = '/'; }
+    }
+  };
+
+  // ---- Join requests tab (with camera previews, viewed only while the tab is open)
+  let known = new Set(), first = true;
+  window.hostLobby = list => {
+    if (!H()) return;
+    const fresh = list.filter(e => !known.has(e.id)); known = new Set(list.map(e => e.id));
+    if (!first && fresh.length && phase === 'game') toast('👋 ' + fresh.map(e => e.name).join(', '), 'wants to join · Join requests tab', 6000);
+    first = false; barSig = ''; drawBar(); drawJoin(); render();
+  };
+  extraWant = () => H() && curTab === 'join' ? lobby.map(e => e.sid) : [];
+  const previews = new Map();
+  extraStream = (sid, ms) => { if (ms) previews.set(sid, ms); else previews.delete(sid); const v = document.querySelector(`.jr[data-sid="${sid}"] video`); if (v) attach(v, ms); };
+  function attach(v, ms) { const pv = v.parentElement; if (ms) { v.muted = true; v.srcObject = ms; v.play().catch(() => {}); } else v.srcObject = null; pv.classList.toggle('has', !!ms && ms.getVideoTracks().length > 0); }
+  let joinSig = '';
+  function drawJoin() {
+    const box = $('#pJoin'), sig = JSON.stringify(lobby) + people().length;
+    if (sig === joinSig) return; joinSig = sig;
+    box.innerHTML = !lobby.length ? `<div class="card muted" style="text-align:center">Nobody is waiting.<br><span class=small>Share the code <b class=code>${SHOW}</b> or the link: <a href="#" id=jCopy>copy</a></span></div>`
+      : lobby.map(e => `<div class=jr data-sid="${esc(e.sid)}"><div class=pv><video autoplay playsinline muted></video><div class=face>${faceHTML(e)}</div></div>
+        <div class=nm><b>${esc(e.name)}</b><span class="small muted">${e.on ? 'waiting' : 'page closed'}${e.micOff ? ' · mic off' : ''}${e.match ? ' · same name as someone here' : ''}</span>
+        <div class=row2 style="margin-top:6px"><button class="btn sm green" data-in="${e.id}">Let in</button><button class="btn sm ghost" data-no="${e.id}">Deny</button></div></div></div>`).join('');
+    box.querySelectorAll('.jr').forEach(r => { const ms = previews.get(r.dataset.sid) || vid.live.get(r.dataset.sid); if (ms) attach(r.querySelector('video'), ms); });
+    box.querySelectorAll('[data-in]').forEach(b => b.onclick = () => hostCall('admit', { id: b.dataset.in }, b));
+    box.querySelectorAll('[data-no]').forEach(b => b.onclick = () => hostCall('deny', { id: b.dataset.no }, b));
+    const c = box.querySelector('#jCopy'); if (c) c.onclick = e => { e.preventDefault(); copyText(location.origin + '/r/' + CODE, 'Join link for ' + SHOW); };
+  }
+  window.hostTab = t => { if (t === 'join') drawJoin(); if (t === 'stream') { streamSig = ''; drawStream(); } };
+
+  // ---- Stream tab: scene, countdown, automatic switching, OBS links and status, texts, video, room
+  let streamSig = '';
+  function drawStream() {
+    const box = $('#pStream'); if (box.hidden) return;
+    const sig = JSON.stringify([S.scene, S.start, S.end, S.auto, S.obs, S.vdo, S.name, mine().role, S.store]);
+    if (sig === streamSig) return;
+    if (box.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return; // don't redraw under someone typing
+    streamSig = sig;
+    const base = location.origin + '/r/' + CODE, v = S.vdo, obsSeen = S.obs && S.obs.t && Date.now() - S.obs.t < 120e3;
+    const cp = (id, val) => `<div class=copyrow><input class=field readonly value="${esc(val)}" id=${id}><button class="btn sm" data-copy=${id}>Copy</button></div>`;
+    box.innerHTML = `
+     ${S.store && (S.store.err || S.store.warn) ? `<div class="card err small">${esc(S.store.err || S.store.warn)}</div>` : ''}
+     <div class=sec><h3>On stream</h3><span class=seg data-seg>${Object.entries(sceneNames).map(([k, n]) => `<button data-scene=${k} class="${S.scene === k ? 'on' : ''}">${n}</button>`).join('')}</span></div>
+     <div class=sec><h3>Countdown</h3><div class="small muted" style="margin-bottom:6px">${S.start.at ? 'Starts at ' + new Date(S.start.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'No countdown set'}</div>
+      <div class=row2>${[5, 10, 15, 30].map(n => `<button class="btn sm" data-min=${n}>${n} min</button>`).join('')}<button class="btn sm ghost" data-add=-1>−1</button><button class="btn sm ghost" data-add=1>+1</button><button class="btn sm ghost" data-clear>Clear</button></div>
+      <label class=chk style="margin-top:8px"><input type=checkbox id=sAuto ${S.start.auto ? 'checked' : ''}> Go live (Game) when it reaches zero</label></div>
+     <div class=sec><h3>Automatic</h3>
+      <label class=chk><input type=checkbox id=sBrk ${S.auto.brk ? 'checked' : ''}> Show Break 20 s after a game ends</label>
+      <label class=chk style="margin-top:6px"><input type=checkbox id=sGame ${S.auto.game ? 'checked' : ''}> Back to Game when the next table starts</label></div>
+     <div class=sec><h3>OBS</h3>
+      <label class=lb>Overlay (Browser source, 1920×1080, on top)</label>${cp('oL', base + '/overlay')}
+      <label class=lb>Portrait overlay (1080×1920)</label>${cp('oP', base + '/overlay/portrait')}
+      <label class=lb>BGA table (Browser source under the overlay, logged out of BGA)</label>${cp('oB', base + '/bga')}
+      <p class="small muted" style="margin:8px 0 0">To switch tables by itself, turn on OBS's WebSocket server (Tools → WebSocket Server Settings), name the BGA source <b>BGA table</b>, and add <span class=code>#obs=PASSWORD</span> to the overlay's URL. Without it, tick "Refresh browser when scene becomes active" on the BGA source.</p>
+      <div style="margin-top:8px">${obsSeen ? (S.obs.ok ? '<span class="pill green">OBS connected</span>' : `<span class="pill red">OBS: ${esc(S.obs.msg || 'not connected')}</span>`) : '<span class=pill>No overlay with an OBS password running</span>'}
+       <button class="btn sm ghost" id=sReload>Reload BGA source</button></div>${obsSeen && S.obs.hole && S.obs.hole.w ? `<p class="small muted" style="margin:6px 0 0">Table area: ${S.obs.hole.w}×${S.obs.hole.h} at ${S.obs.hole.x},${S.obs.hole.y}</p>` : ''}</div>
+     <div class=sec><h3>Screens</h3>
+      <label class=lb>Starting screen title</label><input class=field id=sT1 maxlength=60 value="${esc(S.start.title)}" placeholder="${esc(S.name)}">
+      <label class=lb>Starting screen line</label><input class=field id=sS1 maxlength=120 value="${esc(S.start.sub)}" placeholder="Board games with friends">
+      <label class=lb>Ending screen title</label><input class=field id=sT2 maxlength=60 value="${esc(S.end.title)}" placeholder="Thanks for watching!">
+      <label class=lb>Ending screen line</label><input class=field id=sS2 maxlength=120 value="${esc(S.end.sub)}" placeholder="">
+      <div style="margin-top:8px"><button class="btn sm pri" id=sSave>Save texts</button></div></div>
+     <div class=sec><h3>Video</h3>
+      <label class=lb>Routing</label><select class=field id=vMode><option value=default>Full quality to everyone (browser to browser)</option><option value=lighter>Lighter: smaller copies to players, full to OBS</option><option value=meshcast>Meshcast relay: one upload each</option></select>
+      <div class=kv style="margin-top:8px"><select class=field id=vRes>${[360, 480, 540, 720, 1080].map(h => `<option value=${h}${+v.res === h ? ' selected' : ''}>${h}p</option>`).join('')}</select>
+       <select class=field id=vKbps>${[600, 1000, 1500, 2500, 4000].map(k => `<option value=${k}${+v.kbps === k ? ' selected' : ''}>${k} kbps</option>`).join('')}</select></div></div>
+     <div class=sec><h3>Room</h3><div class=copyrow><input class=field id=rN maxlength=40 value="${esc(S.name)}"><button class="btn sm" id=rSave>Rename</button></div>
+      <p class="small muted" style="margin:6px 0 0">Join link: ${esc(base)} · code <b class=code>${SHOW}</b></p></div>`;
+    $('#vMode').value = v.mode || 'default';
+    wireScenes(box);
+    box.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copyText($('#' + b.dataset.copy).value));
+    box.querySelectorAll('[data-min]').forEach(b => b.onclick = () => hostCall('countdown', { min: +b.dataset.min }, b));
+    box.querySelectorAll('[data-add]').forEach(b => b.onclick = () => hostCall('countdown', { add: +b.dataset.add }, b));
+    box.querySelector('[data-clear]').onclick = e => hostCall('countdown', { clear: true }, e.target);
+    $('#sAuto').onchange = e => hostCall('countdown', { auto: e.target.checked });
+    $('#sBrk').onchange = e => hostCall('stream', { brk: e.target.checked });
+    $('#sGame').onchange = e => hostCall('stream', { game: e.target.checked });
+    $('#sReload').onclick = e => hostCall('obs', { cmd: 'reload' }, e.target);
+    $('#sSave').onclick = async e => { if (await hostCall('stream', { title: $('#sT1').value, sub: $('#sS1').value, endTitle: $('#sT2').value, endSub: $('#sS2').value }, e.target)) { e.target.blur(); toast('Saved'); } };
+    $('#vMode').onchange = e => hostCall('vdo', { mode: e.target.value });
+    $('#vRes').onchange = e => hostCall('vdo', { res: +e.target.value });
+    $('#vKbps').onchange = e => hostCall('vdo', { kbps: +e.target.value });
+    $('#rSave').onclick = e => hostCall('room', { name: $('#rN').value }, e.target);
+  }
+  window.hostRender = () => { if (!H()) return; drawBar(); if (curTab === 'join') drawJoin(); if (curTab === 'stream') drawStream(); };
+})();

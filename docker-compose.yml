@@ -1,0 +1,18 @@
+services:
+  boardgame-night:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"          # put a TLS reverse proxy in front: cameras need HTTPS
+    environment:
+      HOST_CODE: ${HOST_CODE:-}              # optional: needed to create a room (keeps the service to your friends)
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}    # optional: turns on /admin (list and close rooms)
+      MAX_ROOMS: ${MAX_ROOMS:-50}
+      MAX_ROOMS_PER_IP: ${MAX_ROOMS_PER_IP:-3}
+      ROOM_SIZE: ${ROOM_SIZE:-12}
+    stop_grace_period: 10s   # the server saves on SIGTERM
+    volumes:
+      - bgn-data:/data       # every room's state and pictures
+volumes:
+  bgn-data:
+    name: bgn-data   # a fixed name, so a deploy from another folder doesn't start with an empty volume

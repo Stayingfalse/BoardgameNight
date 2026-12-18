@@ -4,6 +4,18 @@ A web app for streaming a Board Game Arena (BGA) game night. It's an open servic
 
 Screen mockups are on the design canvas, "Boardgame Night: screen mockups".
 
+## Status (first build)
+
+Built: steps 1 to 6 of the build order, plus API and browser smoke tests against a fake BGA (`test/`). Where the build differs from this plan:
+- Join requests reach hosts over SSE (a `lobby` event), so there is no `/feed` polling; admit and deny are host actions (`POST /r/<code>/host`).
+- Music, the background picture and a host "Banner" aren't built yet (the Stream tab has texts, countdown, automatic switching, OBS and video).
+- The overlay also sizes the OBS "BGA table" source to the gap between the cameras (`SetSceneItemTransform` and the source's width/height),
+  since that gap changes with the number of people.
+- **BGA login wall:** from the build sandbox, BGA sent anonymous visitors of every live game page (`/<n>/<game>?table=ID`) to its login page
+  (`/account?warn&redirect=…`). Table info (status, players, results) still works anonymously, so seats, tonight's list and automatic scenes work;
+  live turns need the game page. When BGA does this, the room shows "No live turns". Untested option: `BGA_COOKIE`, the cookie of a separate BGA
+  account that never plays. To check on the real server first.
+
 ## What it borrows
 
 | From | What we reuse |

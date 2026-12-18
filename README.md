@@ -1,1 +1,40 @@
-# BoardgameNight
+# Boardgame Night
+
+Play Board Game Arena together on camera, and stream it.
+
+- **Host a room** at the start page: you get a code like `KQ7-M2X` and a link. Friends join with it and you let them in.
+- **Post the BGA table link.** Everyone gets an "Open table on BGA" button (BGA can't be embedded, so it opens in a tab).
+- **Claim your seat.** Each player taps their BGA name, so everyone can see whose turn it is: a ring on their camera, "Your turn" on their phone.
+- **Tonight's games** and their winners are read from BGA's final standings, game after game, all night.
+- **Stream it:** one OBS overlay per room with Starting, Game, Break and Ending scenes. In Game, cameras sit across the top (and down the side
+  for bigger groups) with BGA's spectator view in the middle.
+
+## Run
+
+```
+cp .env.example .env    # optional settings
+docker compose up -d --build
+```
+
+Put it behind HTTPS (browsers only allow cameras on HTTPS). Or without Docker: `DATA_DIR=./data node server.js` (Node 22, no dependencies).
+
+| Setting | Default | |
+|---|---|---|
+| `HOST_CODE` | (none) | If set, creating a room asks for it |
+| `ADMIN_PASSWORD` | (none) | Turns on `/admin` (list and close rooms) |
+| `MAX_ROOMS` | 50 | Open rooms on the server |
+| `MAX_ROOMS_PER_IP` | 3 | Rooms one address can create per day |
+| `ROOM_SIZE` | 12 | People in a room |
+
+## OBS
+
+Add two Browser sources to one scene:
+
+1. **BGA table** (bottom), logged out of BGA.
+2. **Overlay** (top): `https://YOUR-SERVER/r/CODE/overlay#obs=PASSWORD`, 1920×1080 (or `/overlay/portrait`, 1080×1920).
+
+With OBS's WebSocket server on (Tools → WebSocket Server Settings) and its password after `#obs=`, the overlay points the BGA source at each new
+table, fits it into the gap between the cameras, and hides it outside the Game scene. Without it, point the BGA source at `https://YOUR-SERVER/r/CODE/bga`
+and tick "Refresh browser when scene becomes active".
+
+See `CLAUDE.md` for how it works and how to test it, and `docs/PLAN.md` for the design.
