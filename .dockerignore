@@ -1,0 +1,10 @@
+.git
+.github
+node_modules
+.env
+data
+test
+docs
+*.bak
+*.tmp
+CLAUDE.md

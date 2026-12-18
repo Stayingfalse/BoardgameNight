@@ -1,0 +1,98 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Boardgame Night</title>
+<link rel=stylesheet href=/assets/app.css>
+<style>
+body{min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:calc(28px + env(safe-area-inset-top)) 16px 40px;
+ background:radial-gradient(1200px 600px at 50% -10%,#2a2416 0%,transparent 60%),var(--bg)}
+.wrap{width:min(560px,100%);display:flex;flex-direction:column;gap:16px}
+.logo{display:flex;align-items:center;gap:12px;margin:8px 0 6px}.logo i{width:44px;height:44px;border-radius:12px;background:var(--amber);display:grid;place-items:center;font-style:normal;font-size:24px}
+.logo h1{font-size:28px}.logo p{margin:0;color:var(--dim)}
+.card h2{font-size:19px;margin-bottom:4px}.card p{margin:0 0 12px;color:var(--dim)}
+.row{display:flex;gap:10px;align-items:center}.row>.field{flex:1}
+#codeIn{font-size:24px;text-align:center;letter-spacing:.18em;text-transform:uppercase;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700}
+.rejoin{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;background:var(--bg3);text-decoration:none;color:var(--ink)}
+.rejoin b{display:block}.rejoin .code{color:var(--amber)}.rejoin .go{margin-left:auto}
+.rejoin .x{background:none;border:0;color:var(--dim);cursor:pointer;font-size:18px;padding:2px 6px}
+label.lbl{display:block;font-size:13px;color:var(--dim);margin:10px 0 5px}
+#made .big{font-size:56px;text-align:center;color:var(--amber);margin:10px 0 4px}
+#made .url{text-align:center;word-break:break-all;margin-bottom:14px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--bg2);border:1px solid var(--line);padding:5px;border-radius:14px}
+.tabs button{border:0;border-radius:10px;padding:11px;font-weight:700;background:transparent;cursor:pointer;color:var(--dim)}
+.tabs button.on{background:var(--amber);color:#1b1404}
+</style>
+<div class=wrap>
+ <div class=logo><i>🎲</i><div><h1>Boardgame Night</h1><p>Play Board Game Arena together, on camera and on stream.</p></div></div>
+ <div id=mine class=card hidden><h2>Your rooms</h2><div id=mineList style="display:flex;flex-direction:column;gap:8px;margin-top:10px"></div></div>
+ <div class=tabs id=tabs><button data-t=join class=on>Join a room</button><button data-t=host>Host a room</button></div>
+ <div id=join class=card>
+  <h2>Join a room</h2><p>Type the code your host gave you.</p>
+  <div class=row><input id=codeIn class=field maxlength=7 placeholder="KQ7-M2X" autocomplete=off autocapitalize=characters spellcheck=false inputmode=text></div>
+  <div style="margin-top:12px" class=row><button id=joinGo class="btn pri big" style="flex:1">Join</button></div>
+  <div id=joinErr class=err style="margin-top:10px"></div>
+ </div>
+ <div id=host class=card hidden>
+  <h2>Host a room</h2><p>You get a code to share. Players join with it; you let them in.</p>
+  <label class=lbl for=roomIn>Room name</label><input id=roomIn class=field maxlength=40 placeholder="Friday Night Games">
+  <label class=lbl for=hostIn>Your name</label><input id=hostIn class=field maxlength=30 placeholder="Your name" autocomplete=nickname>
+  <div id=hcWrap hidden><label class=lbl for=hcIn>Host code</label><input id=hcIn class=field maxlength=60 placeholder="Ask the person who runs this server"></div>
+  <div style="margin-top:14px" class=row><button id=hostGo class="btn pri big" style="flex:1">Create room</button></div>
+  <div id=hostErr class=err style="margin-top:10px"></div>
+ </div>
+ <div id=made class=card hidden>
+  <h2>Your room is ready</h2><p>Share this code or the link. People who join wait until you let them in.</p>
+  <div class="big code" id=mCode></div><div class="url muted" id=mUrl></div>
+  <div class=btns><button class="btn" id=mCopy>Copy join link</button><button class=btn id=mShare hidden>Share…</button><button class=btn id=mHost title="Signs another device in as you, e.g. the streaming PC">Copy my host link</button></div>
+  <p class=small style="margin:14px 0 0;text-align:center">Keep your host link private: anyone with it is you in this room.</p>
+  <div class=btns style="margin-top:16px"><a class="btn pri big" id=mGo>Go to the room</a></div>
+ </div>
+ <p class="small muted" style="text-align:center">Each room has a camera call for up to 12 people, a stream overlay for OBS, and follows your BGA table.</p>
+</div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}},save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const show=c=>c.slice(0,3)+'-'+c.slice(3),norm=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+let mine=load('bgn.rooms',{});
+$('#hostIn').value=load('bgn.name','');
+function tab(t){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$('#join').hidden=t!=='join';$('#host').hidden=t!=='host';$('#made').hidden=true;$('#tabs').hidden=false}
+$('#tabs').onclick=e=>{const t=e.target.dataset.t;if(t)tab(t)};
+// rooms this browser has been in: check each still exists (the lookup also tells us its current name)
+async function drawMine(){
+  const codes=Object.keys(mine);$('#mine').hidden=!codes.length;
+  $('#mineList').innerHTML=codes.map(c=>`<div class=rejoin data-c="${c}"><div><b>${esc(mine[c].room||'Room')}</b><span class="code small">${show(c)}</span> <span class="small muted">${mine[c].name?'as '+esc(mine[c].name):''}</span></div><a class="btn pri sm go" href="/r/${c}">Rejoin</a><button class=x title="Forget this room">×</button></div>`).join('');
+  for(const c of codes){try{const r=await fetch('/rooms/'+c);if(r.status===404){delete mine[c];save('bgn.rooms',mine);drawMine();return}if(r.ok){const j=await r.json();if(j.name!==mine[c].room){mine[c].room=j.name;save('bgn.rooms',mine)}}}catch{}}
+}
+$('#mineList').onclick=e=>{if(!e.target.classList.contains('x'))return;const c=e.target.closest('.rejoin').dataset.c;if(!confirm('Forget '+show(c)+' on this device? If you are its owner, keep your host link somewhere first.'))return;delete mine[c];save('bgn.rooms',mine);drawMine()};
+drawMine();
+// join: XXX-XXX as you type
+$('#codeIn').oninput=e=>{const c=norm(e.target.value).slice(0,6);e.target.value=c.length>3?c.slice(0,3)+'-'+c.slice(3):c};
+$('#codeIn').onkeydown=e=>{if(e.key==='Enter')$('#joinGo').click()};
+$('#joinGo').onclick=async()=>{
+  const c=norm($('#codeIn').value);$('#joinErr').textContent='';
+  if(c.length!==6){$('#joinErr').textContent='A room code has 6 letters and numbers, like KQ7-M2X.';return}
+  $('#joinGo').disabled=true;
+  try{const r=await fetch('/rooms/'+c),j=await r.json();if(!r.ok)throw new Error(j.error||'Could not find that room');location.href='/r/'+j.code}
+  catch(e){$('#joinErr').textContent=e.message}finally{$('#joinGo').disabled=false}
+};
+// host
+$('#hostGo').onclick=async()=>{
+  const room=$('#roomIn').value.trim(),me=$('#hostIn').value.trim();$('#hostErr').textContent='';
+  if(!room){$('#roomIn').focus();$('#hostErr').textContent='Give the room a name';return}
+  if(!me){$('#hostIn').focus();$('#hostErr').textContent='Enter your name';return}
+  $('#hostGo').disabled=true;
+  try{
+    const r=await fetch('/rooms',{method:'POST',body:JSON.stringify({name:room,hostName:me,hostCode:$('#hcIn').value})}),j=await r.json();
+    if(r.status===403){$('#hcWrap').hidden=false;$('#hcIn').focus();throw new Error($('#hcIn').value?'Wrong host code':'This server asks for a host code to create rooms')}
+    if(!r.ok)throw new Error(j.error||'Could not create the room');
+    save('bgn.name',me);mine[j.code]={key:j.key,name:me,room};save('bgn.rooms',mine);made(j.code,j.key);
+  }catch(e){$('#hostErr').textContent=e.message}finally{$('#hostGo').disabled=false}
+};
+function made(code,key){
+  const url=location.origin+'/r/'+code;$('#tabs').hidden=true;$('#host').hidden=$('#join').hidden=true;$('#made').hidden=false;
+  $('#mCode').textContent=show(code);$('#mUrl').textContent=url;$('#mGo').href='/r/'+code;
+  const copy=(b,t,label)=>{navigator.clipboard.writeText(t).then(()=>{b.textContent='Copied!';setTimeout(()=>b.textContent=label,1500)},()=>prompt('Copy this:',t))};
+  $('#mCopy').onclick=e=>copy(e.target,url,'Copy join link');
+  $('#mHost').onclick=e=>copy(e.target,url+'#k='+key,'Copy my host link');
+  if(navigator.share){$('#mShare').hidden=false;$('#mShare').onclick=()=>navigator.share({title:'Boardgame Night',text:'Join my game night: code '+show(code),url}).catch(()=>{})}
+}
+const pre=new URLSearchParams(location.search).get('code');if(pre){$('#codeIn').value=pre;$('#codeIn').oninput({target:$('#codeIn')})}
+</script>

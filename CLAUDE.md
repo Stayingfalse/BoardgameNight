@@ -1,0 +1,114 @@
+# Boardgame Night
+
+A web app for streaming Board Game Arena (BGA) game nights: many rooms on one server, each with a camera call, a BGA table that everyone
+opens, claimed BGA seats (so the app shows whose turn it is), tonight's list of games and winners, and an OBS overlay.
+Built from the principles of `Stayingfalse/StreamOverlay` (server, lobby, keys, video layer) and `Stayingfalse/BoardGameArena_Discord_Turn_Bot`
+(anonymous spectator reading of BGA tables). The design plan is `docs/PLAN.md`.
+
+## Hard constraints (keep these)
+- **Zero dependencies, no build step.** `server.js` + `bga.js` (Node 22 built-ins only, global `fetch` and `WebSocket`) plus plain HTML/CSS/JS.
+  The one exception is the VDO.Ninja SDK from `https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.1/` (room.html: sdk + whip + whep; overlay.html: sdk + whep). Bump them together.
+- Self-contained deploy: `docker compose up -d --build`; data lives in the `/data` volume (`name: bgn-data`).
+- Live use: pages are loaded by OBS and by players' phones mid-stream. Prefer small, tested edits.
+
+## Run locally
+```
+DATA_DIR=./data HOST=127.0.0.1 PORT=3000 node server.js
+```
+Env: `PORT`, `HOST`, `DATA_DIR`, `HOST_CODE` (optional: needed to create a room), `ADMIN_PASSWORD` (optional: `/admin`), `MAX_ROOMS` (50),
+`MAX_ROOMS_PER_IP` (3 a day), `ROOM_SIZE` (12), `BGA_COOKIE` (optional, see bga.js). Test-only: `BGA_BASE`, `BGA_INFO_BASE`, `BGA_WS`, `BGA_POLL_SCALE`, `BREAK_DELAY` (seconds).
+
+## Tests (`test/`)
+```
+PORT=4100 node test/fake-bga.js &
+BGA_BASE=http://127.0.0.1:4100 BGA_INFO_BASE=http://127.0.0.1:4100 BGA_WS=ws://127.0.0.1:4100/ws BGA_POLL_SCALE=0.05 BREAK_DELAY=1 \
+  MAX_ROOMS_PER_IP=100 ADMIN_PASSWORD=adm DATA_DIR=/tmp/bgn-data HOST=127.0.0.1 PORT=3100 node server.js &
+node test/api.mjs        # rooms, roles, lobby, table, claims, live turns over the fake websocket, finish, login wall, owner, close, admin
+node test/browser.mjs    # Playwright: start page, host, phone join, let in, table, claim, your turn, overlay scenes (SHOTS=dir for screenshots)
+```
+`fake-bga.js` imitates tableview/tableinfos, the game page bootstrap and a Centrifugo-like websocket; drive it with `POST /_ctl {id, status, players, active, result, login}`.
+`sdk-stub.js` replaces the VDO.Ninja SDK in the browser test (canvas video per stream id). Kill test servers by PID, not `pkill -f` (it matches your own shell).
+
+## Files
+- `server.js`: rooms, persistence, SSE, all endpoints, host and player actions, BGA watcher hookup, expiry, `/admin`.
+- `bga.js`: BGA link parsing (`parseLink`, `resolveLink` for bga.li), box art URL, spectator URL, and `watch(id, cb)`: one shared watcher per table id.
+  Polls `tableinfos` (status, roster in `table_order`, final standings in `result.player[]` with `gamerank`); while playing, loads the game page
+  (`/{server}/{game}?table=ID`), reads the spectator bootstrap (`gameui.completesetup(...)`, `current_player_name`, ws endpoint, `"gamestate"` +
+  `"gamestates"` types + `"multiactive"`) and follows the Centrifugo websocket (`/table/t<ID>`: `gameStateChange`, `gameStateMultipleActiveUpdate`,
+  `tableInfosChanged`, "end of game"). After 4 failed reconnects it polls the game page every 30 s. `info.turns`: waiting/connecting/live/retry/polling/off/done.
+- `index.html`: start page: your rooms (from `localStorage bgn.rooms`, checked against the server), Join a room (code), Host a room (→ code, links).
+- `room.html`: the app for everyone at `/r/CODE`: welcome → camera/mic setup → join → waiting room → the room (camera grid, Game tab: open the table,
+  claim your seat, tonight's games; "Your turn" banner; status chip). Setup/video/voice code comes from StreamOverlay's play page.
+- `assets/host.js`: host tools, inert unless this person is owner/host: scene buttons, join requests (badge, toast, camera previews), link box,
+  Next game, Record result, Refresh, seat pickers, camera tile menu (seat, not playing, mute on stream, co-host, owner, remove), ⋯ extras
+  (summary download, reload OBS source, close room), Stream tab (scene, countdown, automatic switching, OBS links/status, background (link or upload, sliders follow live), music, texts, video, rename).
+- `overlay.html`: `/r/CODE/overlay[/portrait]`, the one OBS source per room. Scenes starting/game/break/ending; one set of camera tiles moved
+  between them. Game = cameras across the top (≤5) and down the right side (6+, two columns when one would be too small), a transparent hole with
+  opaque bands round it, turn ring + "PLAYING", and a turn bar (`?nobar`). Music plays on the scenes ticked (never Game) with a "now playing" tag; host banners show for a few seconds.
+  Flags: `?seated`, `?mute`, `?nobar`, `?nomusic`, `?transparent` (no preview pattern
+  outside OBS). OBS automation: see below.
+- `assets/vdo.js`: StreamOverlay's video layer (`nmjVideo`, `vdoQ`, `vdoMedia`, `playInto`, `onGesture`, `nmjVoice`, `faceHTML`) with labels `bgnplayer`/`bgnobs`
+  and pictures at `/r/CODE/av/av-*.jpg|png|webp`.
+- `assets/music.js`: StreamOverlay's music player (`MUSIC_PRESETS` stream-safe YouTube playlists, custom YouTube/audio links, `nmjMusic` with fades,
+  skip-on-stall watchdog, blocked-sound detection). `musicKey(scene)` maps Break to the `brk` tickbox. The overlay plays it; hosts get "Listen here".
+- `assets/app.css`: shared look (ground `#12141a`, amber `#f2b84b`).
+
+## Rooms
+- Code: 6 chars from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`, shown `XXX-XXX`; typing ignores case and dashes; `/r/kq7-m2x` redirects to `/r/KQ7M2X`.
+- Storage: `DATA_DIR/rooms/<CODE>/room.json` (+ `.bak`) and `av/` pictures. Written with `saveSoon` (debounced, atomic, flushed on SIGTERM).
+- State: `{code,name,created,ownerId,lastSeen,vdo,people[],table,seats[],active[],games[],known{},scene,start,end,auto{brk,game},obs,music,bg}`.
+  `music` = `{src:''|preset id|'custom',url,credit,vol,starting,brk,ending,shuffle,show,paused}`.
+  `bg` = `{mode:default|gradient|custom,url,zoom 1–2.5,x,y 0–100,dim 0–0.85,blur 0–20,game}`: the overlay's background behind Starting/Break/Ending
+  (`default` = the amber/blue glow); `game` also shows it round the table in Game (bands go transparent, `#bgl` gets a clip-path with the hole cut out).
+  Uploaded pictures are `av/bg-*.jpg|png|webp` in the room folder (one at a time: the old one is deleted when replaced, unused ones at startup).
+  `people[]` = `{id,name,sid,key,avatar,camOff,micOff,joined,role:owner|host|player,away,muted}` (`muted` = muted on stream only).
+  `table` = `{id,url,game,gameName,box,status:loading|recruiting|playing|finished|gone,openedBy[],turns,note,error,ended,cancelled}`.
+  `seats[]` = `{bgaId,bgaName,order,personId}` (server-owned, rebuilt from the roster, claims kept by bgaId). `active[]` = BGA ids whose turn it is.
+  `games[]` = `{tableId,game,gameName,box,ended,cancelled,standings:[{bgaId,name,rank,score,personId}]}` (rank 1 = winner, ties allowed).
+  `known{personId:[bgaNames]}` pre-selects seats at the next table (also a seat whose BGA name matches the person's name, letters/digits only).
+- Lobby (join requests) is in memory; an entry whose page is closed for 90 s is dropped. Rooms close after 24 h with nobody online, or by the owner.
+- Limits: `MAX_ROOMS`, `MAX_ROOMS_PER_IP` per day, `ROOM_SIZE`, code lookups and joins 20/IP/min, lobby 20 waiting.
+
+## Routes
+Public: `/`, `/health`, `/time`, `/assets/*`, `POST /rooms {name,hostName,hostCode?}` → `{code,key,…}`, `GET /rooms/<code>` → `{code,show,name,full}`,
+`/r/CODE` (room.html, also for unknown codes: the page says the room is gone), `/r/CODE/overlay[/portrait]`, `/r/CODE/state` (public state),
+`/r/CODE/events[?k=KEY&back=1]` (SSE: `state`, `lobby` (hosts only), `me` {denied|removed}, `fx` {kind:'obs'|'banner'}, `closed`), `/r/CODE/bga` (302 to the
+table's spectator URL, or "No game yet"), `/r/CODE/av/*`, `POST /r/CODE/join {name,key}` → `in` or `waiting`, `POST /r/CODE/me|media {key,…}`,
+`POST /r/CODE/avatar` (raw JPEG/PNG/WebP ≤300 KB, key in `X-Key`), `POST /r/CODE/bgimg` (hosts: background picture, raw JPEG/PNG/WebP ≤8 MB, key in `X-Key`), `POST /r/CODE/obs {ok,msg,hole}` (the overlay reports OBS status).
+Signed with a person's key: `POST /r/CODE/act {key, action}`: `opened`, `claim {bgaId}`, `unclaim`, `playing`, `leave` (not the owner).
+Hosts: `POST /r/CODE/host {key, action}`: `admit|deny {id}`, `table {url}`, `nextGame`, `refresh`, `finish {winners?}`, `delGame {i}`, `winner {i,bgaId}`,
+`assign {bgaId, personId|null}`, `role {id, role}`, `owner {id}` (owner only), `remove {id}`, `away {id,away}`, `mute {id,muted}`, `scene {scene}`,
+`countdown {min|add|clear, auto?}`, `room {name}`, `stream {title,sub,endTitle,endSub,brk,game}`, `vdo {mode,res,kbps,liteKbps,mcBase}`,
+`obs {cmd:reload|sync}`, `bg {mode,url,zoom,x,y,dim,blur,game}` (url: http(s) or the room's own upload), `music {src,url,credit,vol,starting,brk,ending,shuffle,show,paused}`,
+`banner {title,sub,color:blue|amber|green|red,sec}` (fx `banner`: big on the overlay, a toast on room pages; the 🏳 button in the host bar), `summary` (returns tonight's JSON), `close` (owner only). Operator: `/admin`, `POST /admin/close {code}` (Basic auth, `ADMIN_PASSWORD`).
+
+## Automatic scenes
+Table finishes → recorded in `games[]`; if `auto.brk` and the scene is Game, Break after `BREAK_DELAY` (20 s). Table starts playing → if `auto.game`
+and the scene is Break, Game. Countdown with `start.auto` → Game at zero. Ending is always manual (the host clicks it twice).
+
+## OBS
+Overlay URL `/r/CODE/overlay#obs=PASSWORD` (also `&source=Name`, `&port=4455`): connects to obs-websocket v5 at `ws://127.0.0.1:PORT` (auth with
+crypto.subtle), finds the "BGA table" source in the current program scene, sets its `url` and `width/height` to the hole, moves it to the hole
+(`SetSceneItemTransform`), and enables it only on Game with a table. Host "Reload BGA source" → `PressInputPropertiesButton refreshnocache`.
+The fragment never reaches the server. Fallback without obs-websocket: point the source at `/r/CODE/bga` and tick "Refresh browser when scene becomes active".
+
+## Security rules
+- Keys are private: `pub()` strips them; `/join` and `/me` return only the caller's own. Keys travel in POST bodies, the `X-Key` header, the SSE query
+  (`/events?k=`, as in StreamOverlay; EventSource can't send headers) and the host link's fragment (`#k=`, removed from the address bar on load).
+- Only `boardgamearena.com` (and subdomains) / `bga.li` links are accepted; the server rebuilds the table URL from the id (it never forwards what was pasted).
+- Escape every name (people's and BGA's): `esc()` in the pages, `textContent` elsewhere.
+- `sid` and `vdo.room` are public by design (the overlay views cameras by them); each room has its own random VDO.Ninja room name.
+
+## Known limits (found while building)
+- BGA blocks iframes (`X-Frame-Options: SAMEORIGIN`), so the table opens in a tab/popup (`window.open(url,'bga')`).
+- From this dev sandbox, BGA sent anonymous visitors of every live game page to its login page (`/account?warn&redirect=…`), so live turns couldn't be
+  tried against real BGA here; `tableinfos` (status, players, results) worked. On a server where the same happens, live turns show "No live turns"
+  and everything else works. `BGA_COOKIE` (cookie header of a separate BGA account that never plays) may get past it; untested.
+- Not yet verified for real: YouTube embeds driven by postMessage inside OBS (as in StreamOverlay), VDO.Ninja connections end to end, obs-websocket in OBS, CEF connecting to `ws://127.0.0.1` from an https page,
+  BGA's real websocket events, phones on mobile networks.
+
+## Gotchas
+- Don't declare page globals named like window properties (`top`, `name`, `status`, `open`, `close`).
+- A CSS `display` overrides `hidden`: `[hidden]{display:none!important}` is in app.css.
+- The Game tab re-renders when state changes; it keeps a half-typed link in `#hLink`. The Stream tab doesn't redraw while a text box or slider in it has focus.
+- Headless tests: each page holds an SSE connection (6 per host per browser), so the overlay runs in its own context.

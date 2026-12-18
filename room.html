@@ -1,0 +1,515 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Boardgame Night</title>
+<link rel=stylesheet href=/assets/app.css>
+<style>
+html,body{height:100%;overflow:hidden}
+/* full-screen panels: welcome, camera setup, waiting room, messages */
+.panel{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(20px + env(safe-area-inset-top)) 18px calc(20px + env(safe-area-inset-bottom));text-align:center;background:var(--bg);overflow:auto}
+.panel h1{font-size:28px;color:var(--amber)}.panel p{margin:0;max-width:460px;color:var(--dim)}
+.panel .room{font-size:14px;color:var(--dim)}.panel .room b{color:var(--ink)}
+#nameIn{font-size:20px;text-align:center;width:min(320px,100%)}
+#setup{justify-content:flex-start}
+.prev{position:relative;width:min(560px,100%);aspect-ratio:16/9;flex:none;border-radius:14px;overflow:hidden;background:var(--bg2);border:1px solid var(--line)}
+.prev video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.prev .none{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--bg2);padding:10px}
+.prev .none .face{height:58%;aspect-ratio:1}.prev .none .face img,.prev .none .face .ini{width:100%;height:100%;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:800;color:#fff}
+.pick{font-weight:700;font-size:14px;padding:7px 14px;border-radius:8px;background:var(--amber);color:#1b1404;cursor:pointer}
+.dev{display:grid;grid-template-columns:auto 1fr;gap:10px 12px;align-items:center;width:min(560px,100%);text-align:left}
+.dev select{width:100%;min-width:0}
+.dev .pic{display:flex;align-items:center;gap:10px}.dev .pic .face{width:44px;height:44px;flex:none}
+.dev .pic .face img,.dev .pic .face .ini{width:100%;height:100%;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:800;color:#fff}
+.meter{grid-column:2;height:10px;border-radius:5px;background:var(--bg3);overflow:hidden}.meter i{display:block;height:100%;width:0;background:var(--green);transition:width .08s}
+#waitPrev{width:min(320px,80vw)}
+/* ---- the room */
+#bar{position:fixed;left:0;right:0;top:0;height:calc(54px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 10px 0;display:flex;align-items:center;gap:8px;background:var(--bg2);border-bottom:1px solid var(--line);z-index:6}
+#bar .rn{display:flex;flex-direction:column;min-width:0;margin-right:4px}#bar .rn b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:22vw}
+#bar .rn button{background:none;border:0;padding:0;color:var(--amber);cursor:pointer;text-align:left;font-size:12px}
+#chip{padding:6px 14px;border-radius:999px;font-weight:700;font-size:14px;background:var(--bg3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;margin-right:auto}
+#chip.live{background:var(--red);color:#fff}#chip.me{background:var(--amber);color:#1b1404;animation:pulse 1.4s infinite}@keyframes pulse{50%{transform:scale(1.05)}}
+.tb{flex:none;width:40px;height:36px;border-radius:9px;border:0;background:var(--bg3);color:var(--ink);cursor:pointer;font-size:17px;display:flex;align-items:center;justify-content:center;position:relative}
+.tb.off{background:var(--red);color:#fff}.tb .badge{position:absolute;right:-4px;top:-4px;min-width:18px;height:18px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 4px}
+#main{position:fixed;left:0;right:0;top:calc(54px + env(safe-area-inset-top));bottom:0;display:flex}
+#stage{position:relative;flex:1;min-width:0}
+#cams{position:absolute;inset:10px}
+#side{width:380px;flex:none;border-left:1px solid var(--line);background:var(--bg);display:flex;flex-direction:column;min-height:0}
+@media(max-width:820px){#main{flex-direction:column}#stage{flex:none;height:42vh}#side{width:auto;flex:1;border-left:0;border-top:1px solid var(--line)}#bar .rn b{max-width:30vw}}
+@media(max-width:520px){#bar .rn{display:none}}
+.tabs{display:flex;gap:4px;padding:8px 10px 0;border-bottom:1px solid var(--line)}
+.tabs button{border:0;background:none;color:var(--dim);font-weight:700;padding:9px 12px;border-bottom:2px solid transparent;cursor:pointer;position:relative}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--amber)}
+.tabs .badge{display:inline-flex;margin-left:5px;min-width:18px;height:18px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;align-items:center;justify-content:center;padding:0 5px}
+.pane{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:12px;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+.sec h3{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:0 0 8px}
+.bgprev{height:110px;border-radius:10px;background-size:cover;border:1px solid var(--line);margin:4px 0 6px}
+/* table card */
+.tcard{display:flex;gap:12px;align-items:center}.tcard img{width:64px;height:64px;border-radius:10px;object-fit:cover;background:var(--bg3);flex:none}
+.tcard .gn{font-size:18px;font-weight:700}.tcard .meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.step{display:flex;gap:10px;align-items:flex-start}.step>i{flex:none;width:24px;height:24px;border-radius:50%;background:var(--amber);color:#1b1404;font-style:normal;font-weight:800;display:grid;place-items:center;font-size:13px;margin-top:2px}
+.step>div{flex:1;min-width:0}
+.seats{display:flex;flex-direction:column;gap:6px}
+.seat{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:var(--bg2);border:1px solid var(--line)}
+.seat .sn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.seat .who{font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45%}
+.seat.mine{border-color:var(--amber);background:#2a2416}.seat.sugg{border-style:dashed;border-color:var(--amber)}
+.seat.act{box-shadow:inset 3px 0 0 var(--amber)}.seat select{max-width:46%}
+.tonight{display:flex;flex-direction:column;gap:6px}.tn{display:flex;gap:10px;align-items:center;font-size:14px}.tn img{width:34px;height:34px;border-radius:7px;object-fit:cover;background:var(--bg3)}
+.tn .w{color:var(--amber);font-weight:700}
+/* your-turn banner over the cameras */
+#turnBan{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:8;display:flex;align-items:center;gap:14px;background:var(--amber);color:#1b1404;padding:10px 12px 10px 20px;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.45);font-weight:800;font-size:18px;white-space:nowrap}
+#turnBan .btn{background:#1b1404;color:var(--amber)}
+/* camera tiles */
+.cam{position:absolute;border-radius:12px;overflow:hidden;background:var(--bg2);border:2px solid var(--line);transition:left .35s,top .35s,width .35s,height .35s,border-color .3s,box-shadow .3s;container-type:size}
+.cam.click{cursor:pointer}
+.cam.turn{border-color:var(--amber);box-shadow:0 0 0 2px var(--amber),0 0 28px rgba(242,184,75,.5)}
+.cam.away video,.cam.away .face{filter:grayscale(1) brightness(.45)}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.cam.me video{transform:scaleX(-1)}
+.cam .face{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg2)}
+.face img,.face .ini{height:56%;aspect-ratio:1;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;font-size:22cqh;font-weight:800;color:#fff;transition:box-shadow .08s}
+.cam.has .face{display:none}
+.cam .wait{position:absolute;left:0;right:0;top:8px;text-align:center;font-size:12px;font-weight:700;color:var(--dim)}.cam.has .wait,.cam.camoff .wait{display:none}
+.cam::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 3px var(--green);opacity:0;transition:opacity .15s;z-index:2}
+.cam.talk::after{opacity:1}.cam.talk .face img,.cam.talk .face .ini{box-shadow:0 0 0 calc(3px + var(--lv,0)*16px) rgba(70,179,122,.55)}
+.cam .tag{position:absolute;z-index:3;left:6px;bottom:6px;right:6px;display:flex;align-items:center;gap:6px;pointer-events:none}
+.tag>span{background:rgba(18,20,26,.85);padding:3px 9px;border-radius:8px;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;display:flex;align-items:center;gap:6px}
+.cam.turn .tag>span.nm{background:var(--amber);color:#1b1404}
+.tag em{font-style:normal;font-size:10px;letter-spacing:.06em;font-weight:800;background:var(--ink);color:var(--bg);border-radius:4px;padding:1px 5px}
+.tag em.h{background:var(--amber);color:#1b1404}.cam.turn .tag em.h{background:#1b1404;color:var(--amber)}
+.tag .bga{font-weight:600;font-size:12px;opacity:.85}
+.tag .eq{display:none;gap:2px;align-items:flex-end;height:12px}.cam.talk .tag .eq{display:inline-flex}
+.eq i{width:3px;border-radius:2px;background:var(--green);height:calc(3px + var(--lv,0)*8px)}.eq i:nth-child(2){height:calc(3px + var(--lv,0)*11px)}
+.cam .playing{position:absolute;right:6px;top:6px;z-index:3;background:var(--amber);color:#1b1404;font-size:11px;font-weight:800;letter-spacing:.06em;padding:3px 8px;border-radius:6px;display:none}.cam.turn .playing{display:block}
+/* menus, toasts */
+.menu{position:fixed;z-index:120;background:var(--bg2);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.5);padding:6px;min-width:220px;max-width:92vw;max-height:80vh;overflow:auto}
+.menu .mh{padding:8px 10px 6px;font-weight:700;border-bottom:1px solid var(--line);margin-bottom:4px}
+.menu button,.menu a{display:flex;width:100%;align-items:center;gap:8px;text-align:left;background:none;border:0;padding:9px 10px;border-radius:8px;cursor:pointer;color:var(--ink);text-decoration:none;font-size:14px}
+.menu button:hover,.menu a:hover{background:var(--bg3)}.menu .danger{color:#ff958d}.menu select{margin:4px 10px 8px;width:calc(100% - 20px)}
+.menu .sep{height:1px;background:var(--line);margin:4px 0}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,16px);opacity:0;pointer-events:none;z-index:130;text-align:center;max-width:92vw;transition:.3s;border-radius:12px;padding:11px 20px;background:var(--bg3);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.4)}
+#toast.on{opacity:1;transform:translate(-50%,0)}#toast .t{font-size:18px;font-weight:800}#toast .s{font-size:14px;color:var(--dim)}
+#sound{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:90}
+.hostOnly{display:none}body.host .hostOnly{display:revert}body.host .tabs .hostOnly{display:inline-block}
+</style>
+
+<div id=welcome class=panel>
+ <h1>Boardgame Night</h1>
+ <div class=room id=wRoom></div>
+ <p id=wMsg>Pick a name and set up your camera and mic. A host lets you in.</p>
+ <input id=nameIn class=field maxlength=30 placeholder="Your name" autocomplete=nickname>
+ <button id=wGo class="btn pri big">Continue</button>
+ <div id=wErr class=err></div>
+ <p class=small>Use headphones so others don't hear themselves. Allow the camera and microphone when asked.</p>
+</div>
+<div id=setup class=panel hidden>
+ <h1>Camera &amp; mic</h1>
+ <div class=prev><video id=pv autoplay playsinline muted></video>
+  <div class=none id=pvNone hidden><div class=face id=avFace></div><label class=pick>Choose a picture<input type=file id=avFile accept="image/*" hidden></label><span class=small>No camera? Add a picture so everyone knows who's talking.</span></div></div>
+ <div class=dev>
+  <label for=selCam>Camera</label><select id=selCam class=field></select>
+  <label for=selMic>Microphone</label><select id=selMic class=field></select>
+  <div class=meter title="Microphone level"><i id=lvl></i></div>
+  <span>Picture</span><div class=pic><div class=face id=avMini></div><label class=pick>Choose…<input type=file id=avFile2 accept="image/*" hidden></label><span class="small muted">Shown when your camera is off</span></div>
+ </div>
+ <div id=sErr class=err></div>
+ <p class=small>A microphone is required (a headset is best). Talk and watch the green bar move.</p>
+ <button id=sGo class="btn pri big">Join the room</button>
+ <button id=sBack class=link>Change name</button>
+</div>
+<div id=wait class=panel hidden>
+ <h1 id=waitH>Hi!</h1><div class=room id=waitRoom></div>
+ <div class=prev id=waitPrev><video autoplay playsinline muted></video></div>
+ <p><span class=dots>Waiting for a host to let you in</span></p>
+ <p class=small>Keep this page open. You'll go straight in when you're admitted.</p>
+ <button class=link id=waitSetup>Camera &amp; mic settings</button>
+</div>
+<div id=msgbox class=panel hidden><h1 id=mH></h1><p id=mP></p><button id=mGo class="btn pri big">Ask to join again</button><a class=link href="/">Start page</a></div>
+
+<div id=bar>
+ <div class=rn><b id=rName></b><button id=rCode title="Copy the join link"></button></div>
+ <div id=chip></div>
+ <span id=hostBar class=hostOnly></span>
+ <button class=tb id=bMic title="Mute / unmute your mic">🎤</button>
+ <button class=tb id=bCam title="Turn your camera off / on">📷</button>
+ <button class=tb id=bMore title="Settings">⋯</button>
+</div>
+<div id=main>
+ <div id=stage><div id=cams></div>
+  <div id=turnBan hidden><span>🎲 Your turn on BGA</span><button class="btn sm" id=turnGo>Go to BGA</button></div></div>
+ <div id=side>
+  <div class=tabs id=tabs><button data-t=game class=on>Game</button><button data-t=join class=hostOnly>Join requests<span class=badge id=jBadge hidden></span></button><button data-t=stream class=hostOnly>Stream</button></div>
+  <div class=pane id=pGame></div>
+  <div class=pane id=pJoin hidden></div>
+  <div class=pane id=pStream hidden></div>
+ </div>
+</div>
+<div id=toast><div class=t></div><div class=s></div></div>
+<button id=sound class="btn pri" hidden>Tap for sound</button>
+
+<script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.1/vdoninja-sdk.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.1/whip-client.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.1/whep-client.js"></script>
+<script src=/assets/vdo.js></script>
+<script>
+// Flow: welcome (name) -> camera/mic setup -> join (a key from the server) -> waiting room until a host lets you in -> the room.
+// This browser keeps one key per room (localStorage bgn.rooms = {CODE: {key, name, room}}); a host link (#k=KEY) signs in as that person.
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}},keep=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const CODE=(location.pathname.match(/^\/r\/([A-Z0-9]{6})/)||[])[1]||'',SHOW=CODE.slice(0,3)+'-'+CODE.slice(3),API='/r/'+CODE;
+const nameKey=s=>String(s||'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+let rooms=load('bgn.rooms',{}),mineR=rooms[CODE]||{},me=null,S=null,phase='welcome',local=null,es=null,audioCtx=null,meterSrc=null,micOn=true,camOn=true,els=[],lobby=[];
+const fromHash=(location.hash.match(/[#&]k=([0-9a-f]{16,64})/)||[])[1];
+if(fromHash){mineR={...mineR,key:fromHash};rooms[CODE]=mineR;keep('bgn.rooms',rooms);history.replaceState(null,'',location.pathname+location.search)} // a host link: keep the key, hide it
+const saveMine=()=>{rooms=load('bgn.rooms',{});rooms[CODE]={...rooms[CODE],...mineR};keep('bgn.rooms',rooms)};
+let pic=load('bgn.pic','');const DEV='bgn.devices';
+const cams={},T={},MAXA=16/9,MINA=1;
+let extraWant=()=>[],extraStream=null; // host.js previews join requests' cameras
+const vid=nmjVideo({role:'player',onStream:(sid,ms)=>{const d=tileOf(sid);if(d)showRemote(d,ms);else if(extraStream)extraStream(sid,ms)},onGone:sid=>{const d=tileOf(sid);if(d)showRemote(d,null);else if(extraStream)extraStream(sid,null)}});
+const people=()=>S?S.people:[];
+const tileOf=sid=>{const p=people().find(q=>q.sid===sid);return p&&cams[p.id]};
+const mine=()=>S&&me&&S.people.find(p=>p.key===undefined&&p.id===me.id);
+const amHost=()=>{const m=mine();return !!m&&(m.role==='owner'||m.role==='host')};
+const byId=id=>people().find(p=>p.id===id);
+const seatOf=pid=>S&&S.seats.find(x=>x.personId===pid);
+const activeIds=()=>S?S.seats.filter(x=>x.personId&&S.active.includes(x.bgaId)).map(x=>x.personId):[];
+function panel(id){for(const p of document.querySelectorAll('.panel'))p.hidden=p.id!==id}
+function setPhase(ph){
+  phase=ph;panel({welcome:'welcome',setup:'setup',wait:'wait',game:'',msg:'msgbox'}[ph]);
+  if(ph!=='setup')stopMeter();
+  if(ph==='wait'){$('#waitH').textContent='Hi '+me.name+'!';const v=$('#waitPrev video');if(local)v.srcObject=local}
+  if(ph==='game')render();
+}
+function msg(h,p,btn){$('#mH').textContent=h;$('#mP').textContent=p;$('#mGo').hidden=!btn;if(btn)$('#mGo').textContent=btn;setPhase('msg')}
+
+// ---- server events (opened with our key, so hosts see we're online)
+function listen(){
+  if(es)es.close();
+  es=new EventSource(API+'/events'+(mineR.key?'?back=1&k='+encodeURIComponent(mineR.key):''));
+  es.addEventListener('state',e=>{S=JSON.parse(e.data);onState()});
+  es.addEventListener('fx',e=>{const o=JSON.parse(e.data);if(o.kind==='banner'&&phase==='game')toast(o.title,o.sub,o.ms)});
+  es.addEventListener('lobby',e=>{lobby=JSON.parse(e.data);window.hostLobby&&hostLobby(lobby)});
+  es.addEventListener('me',e=>{const o=JSON.parse(e.data);
+    if(o.status==='denied'){me&&(me.status='denied');msg("You weren't let in",'You can ask again if that was a mistake.','Ask to join again')}
+    if(o.status==='removed'){vid.setWant([]);msg("You're not in the room any more",'A host took you out of the room. You can ask to join again.','Ask to join again')}});
+  es.addEventListener('closed',e=>{es.close();vid.setWant([]);delete rooms[CODE];keep('bgn.rooms',rooms);msg('This room is closed',JSON.parse(e.data).why||'')});
+  es.onerror=()=>{if(es.readyState===2)setTimeout(listen,3000)};
+}
+let wasHost=null,lastActive='',lastTable='';
+function onState(){
+  document.title=S.name+' · Boardgame Night';$('#rName').textContent=S.name;$('#rCode').textContent=SHOW;
+  $('#wRoom').innerHTML=$('#waitRoom').innerHTML='Room <b>'+esc(S.name)+'</b> · <span class=code>'+SHOW+'</span>';
+  if(mineR.room!==S.name&&mineR.key){mineR.room=S.name;saveMine()}
+  if(me&&local)vid.config(S);
+  sceneNews();
+  const p=mine();
+  if(phase==='wait'&&p){me.status='in';setPhase('game')}
+  else if(phase==='game'&&!p)return; // the 'me' event explains
+  const h=amHost();document.body.classList.toggle('host',h);
+  if(wasHost!==null&&h!==wasHost&&phase==='game')toast(h?'You are a host now':'You are not a host any more',h?'Your host tools are on: tap a camera, or use the Join requests and Stream tabs.':'');
+  wasHost=h;if(!h&&curTab!=='game')tab('game');
+  // the table changed: a new game to open
+  const tid=S.table?S.table.id:'';if(tid&&tid!==lastTable&&lastTable!==''&&phase==='game')toast('🎲 New table','Open it on BGA and pick your seat');lastTable=tid||'-';
+  if(phase==='game')render();
+}
+
+// ---- welcome
+(async()=>{
+  if(!CODE){msg('No such room','Check the code with your host.');return}
+  if(!window.isSecureContext)$('#wErr').textContent='This page is not on HTTPS, so your browser will block the camera. Use the https:// address.';
+  $('#nameIn').value=mineR.name||load('bgn.name','');
+  const r=await fetch(API+'/state').catch(()=>null);
+  if(!r||r.status===404){delete rooms[CODE];keep('bgn.rooms',rooms);msg('No open room with that code',"It may have closed. Check the code with your host.");return}
+  listen();
+  if(!mineR.key)return;
+  try{const r2=await fetch(API+'/me',{method:'POST',body:JSON.stringify({key:mineR.key})});if(!r2.ok)throw 0;me=await r2.json()}catch{me=null;return}
+  $('#nameIn').value=me.name;
+  $('#wMsg').textContent=me.status==='in'?`Welcome back, ${me.name}! Check your camera and mic, then jump back in.`:`Welcome back, ${me.name}! Check your camera and mic, then ask to join again.`;
+})();
+$('#nameIn').onkeydown=e=>{if(e.key==='Enter')$('#wGo').click()};
+$('#wGo').onclick=async()=>{
+  const n=$('#nameIn').value.trim();if(!n){$('#wErr').textContent='Enter your name';$('#nameIn').focus();return}
+  mineR.name=n;keep('bgn.name',n);$('#wErr').textContent='';setPhase('setup');await openDevices();
+};
+
+// ---- camera & mic setup (from StreamOverlay's play page)
+const DQ=()=>{const q=vdoQ(S||{});return{width:{ideal:q.w},height:{ideal:q.h},frameRate:{ideal:30}}};
+const AQ={echoCancellation:true,noiseSuppression:true,autoGainControl:true};
+async function openDevices(){
+  $('#sErr').textContent='';const pref=load(DEV,{});
+  if(!local){
+    try{local=await navigator.mediaDevices.getUserMedia({video:{...DQ(),...(pref.cam&&pref.cam!=='none'?{deviceId:pref.cam}:{})},audio:{...AQ,...(pref.mic?{deviceId:pref.mic}:{})}})}
+    catch(e){
+      try{local=await navigator.mediaDevices.getUserMedia({audio:{...AQ,...(pref.mic?{deviceId:pref.mic}:{})}});
+        if(pref.cam!=='none')$('#sErr').textContent=e&&e.name==='NotAllowedError'?'Camera blocked, so you will join with a picture. Allow the camera in your browser settings to use it.':'No camera found, so you will join with a picture.'}
+      catch(e2){$('#sErr').textContent=(e2&&e2.name)==='NotAllowedError'?'Your microphone is blocked. Allow it in your browser settings (the icon next to the address), then tap Join again.':'A microphone is required. Plug in a headset or mic, then tap Join again.';return}
+    }
+    if(pref.cam==='none')local.getVideoTracks().forEach(t=>{t.stop();local.removeTrack(t)});
+  }
+  showLocal();await fillDevices();startMeter();
+}
+async function fillDevices(){
+  const list=await navigator.mediaDevices.enumerateDevices(),cur=k=>{const t=local&&local.getTracks().find(t=>t.kind===k);return t&&t.getSettings().deviceId};
+  const fill=(sel,kind,curId,none)=>{const ds=list.filter(d=>d.kind===kind);
+    sel.replaceChildren(...ds.map((d,i)=>Object.assign(document.createElement('option'),{value:d.deviceId,textContent:d.label||(kind==='videoinput'?'Camera ':'Microphone ')+(i+1)})));
+    if(!ds.length)sel.append(Object.assign(document.createElement('option'),{value:'',textContent:none}));sel.value=curId||''};
+  fill($('#selCam'),'videoinput',cur('video'),'No camera found');fill($('#selMic'),'audioinput',cur('audio'),'No microphone');
+  const c=$('#selCam');if(c.options.length===1&&!c.options[0].value)c.options[0].remove();
+  c.append(Object.assign(document.createElement('option'),{value:'none',textContent:'No camera (use a picture)'}));if(!cur('video'))c.value='none';
+}
+async function switchDevice(kind,id){
+  const old=local.getTracks().find(t=>t.kind===kind),pref=load(DEV,{});$('#sErr').textContent='';
+  try{
+    let t=null;
+    if(id!=='none'){const s=await navigator.mediaDevices.getUserMedia(kind==='video'?{video:{...DQ(),deviceId:{exact:id}}}:{audio:{...AQ,deviceId:{exact:id}}});t=s.getTracks()[0];t.enabled=kind==='video'?camOn:micOn}
+    if(old&&t&&vid.published)await vid.replaceTrack(old,t);
+    if(old&&local.getTracks().includes(old))local.removeTrack(old);
+    if(t&&!local.getTracks().includes(t))local.addTrack(t);
+    if(old)old.stop();
+    if(!!old!==!!t&&vid.published)await vid.publish(local,me.sid,mineR.name,vdoMedia(S),true);
+    pref[kind==='video'?'cam':'mic']=id;keep(DEV,pref);showLocal();if(kind==='audio')startMeter();sendMedia();render();
+  }catch(e){$('#sErr').textContent='Could not switch: '+(e&&e.message||e)}
+}
+$('#selCam').onchange=e=>e.target.value&&switchDevice('video',e.target.value);
+$('#selMic').onchange=e=>e.target.value&&switchDevice('audio',e.target.value);
+const hasCam=()=>!!local&&local.getVideoTracks().length>0;
+function showLocal(){
+  const ms=new MediaStream(local.getTracks());$('#pv').srcObject=ms;$('#pvNone').hidden=hasCam();$('#waitPrev video').srcObject=ms;$('#avFace').innerHTML=$('#avMini').innerHTML=myFace();
+  const m=mine(),d=m&&cams[m.id];if(d){const v=d.querySelector('video');if(v)v.srcObject=ms}
+}
+let picDirty=false;
+const myFace=()=>pic?`<img src="${pic}" alt="">`:faceHTML({name:mineR.name||'?'});
+$('#avFile').onchange=$('#avFile2').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(f)});
+    const c=document.createElement('canvas'),z=Math.min(img.width,img.height);c.width=c.height=256;
+    c.getContext('2d').drawImage(img,(img.width-z)/2,(img.height-z)/2,z,z,0,0,256,256);URL.revokeObjectURL(img.src);
+    pic=c.toDataURL('image/jpeg',.85);keep('bgn.pic',pic);picDirty=true;showLocal();if(mineR.key&&me)await uploadPic();
+  }catch{$('#sErr').textContent='Could not read that picture, try another one.'}
+};
+async function uploadPic(){
+  if(!pic||!mineR.key)return;
+  try{const b=await(await fetch(pic)).blob(),r=await fetch(API+'/avatar',{method:'POST',headers:{'Content-Type':'image/jpeg','X-Key':mineR.key},body:b});
+    if(r.ok){picDirty=false;me.avatar=(await r.json()).avatar}}catch{}
+}
+let lastMedia='';
+function sendMedia(){
+  if(!mineR.key||!me)return;const o={cam:hasCam()&&camOn,mic:micOn},sig=JSON.stringify(o)+mineR.key;if(sig===lastMedia)return;lastMedia=sig;
+  fetch(API+'/media',{method:'POST',body:JSON.stringify({key:mineR.key,...o})}).catch(()=>{lastMedia=''});
+}
+function startMeter(){
+  stopMeter();const t=local&&local.getAudioTracks()[0];if(!t)return;
+  try{audioCtx=audioCtx||new AudioContext();audioCtx.resume()}catch{return}
+  const an=audioCtx.createAnalyser();an.fftSize=512;meterSrc=audioCtx.createMediaStreamSource(new MediaStream([t]));meterSrc.connect(an);
+  const buf=new Uint8Array(an.fftSize),bar=$('#lvl');
+  const tick=()=>{if(!meterSrc)return;an.getByteTimeDomainData(buf);let m=0;for(const v of buf)m=Math.max(m,Math.abs(v-128));bar.style.width=Math.min(100,m/64*100)+'%';requestAnimationFrame(tick)};tick();
+}
+function stopMeter(){if(meterSrc){meterSrc.disconnect();meterSrc=null}$('#lvl').style.width='0'}
+$('#sBack').onclick=()=>setPhase('welcome');
+$('#sGo').onclick=async()=>{
+  if(!local){await openDevices();if(!local)return}
+  if(!local.getAudioTracks().length){$('#sErr').textContent='A microphone is required.';return}
+  if(me&&me.status==='in'&&vid.published&&mine()){setPhase('game');return} // settings reopened in the room
+  if(vid.published&&me&&me.status==='waiting'){setPhase('wait');return}
+  $('#sGo').disabled=true;$('#sErr').textContent='';
+  try{await join()}catch(e){$('#sErr').textContent=e.message||'Could not join'}finally{$('#sGo').disabled=false}
+};
+async function join(){
+  const r=await fetch(API+'/join',{method:'POST',body:JSON.stringify({name:mineR.name,key:mineR.key||''})}),d=await r.json();
+  if(!r.ok)throw new Error(d.error||'Could not join');
+  const changed=d.key!==mineR.key;me=d;mineR.key=d.key;mineR.name=mineR.name||d.name;mineR.room=S?S.name:mineR.room;saveMine();
+  if(changed||!es)listen();
+  if(!S)await new Promise(ok=>{const t=setInterval(()=>{if(S){clearInterval(t);ok()}},100)});
+  await vid.config(S);
+  await vid.publish(local,me.sid,mineR.name,vdoMedia(S));
+  if(pic&&(picDirty||!d.avatar))await uploadPic();
+  lastMedia='';sendMedia();
+  setPhase(mine()?'game':'wait');
+}
+$('#waitSetup').onclick=()=>{setPhase('setup');openDevices()};
+$('#mGo').onclick=async()=>{setPhase('setup');await openDevices()};
+
+// ---- the room
+$('#bMic').onclick=()=>{micOn=!micOn;local&&local.getAudioTracks().forEach(t=>t.enabled=micOn);$('#bMic').classList.toggle('off',!micOn);sendMedia();render()};
+$('#bCam').onclick=()=>{if(!hasCam()){setPhase('setup');openDevices();return}camOn=!camOn;local.getVideoTracks().forEach(t=>t.enabled=camOn);$('#bCam').classList.toggle('off',!camOn);sendMedia();render()};
+const copyText=(t,label)=>navigator.clipboard.writeText(t).then(()=>toast('Copied',label||''),()=>prompt('Copy this:',t));
+$('#rCode').onclick=()=>copyText(location.origin+'/r/'+CODE,'Join link for '+SHOW);
+const unmute=()=>{$('#sound').hidden=true;document.querySelectorAll('.cam:not(.me) video').forEach(v=>{v.muted=false;v.play().catch(()=>{})})};
+$('#sound').onclick=unmute;onGesture(()=>{if(!$('#sound').hidden)unmute()});
+function toast(t,s,ms){const el=$('#toast');el.querySelector('.t').textContent=t||'';el.querySelector('.s').textContent=s||'';el.classList.add('on');clearTimeout(T.toast);T.toast=setTimeout(()=>el.classList.remove('on'),ms||4500)}
+// ⋯ menu: everyone gets settings, leaving, and a link to move to another device; hosts get more from host.js
+function menuAt(anchor,html,wire){
+  closeMenu();const m=document.createElement('div');m.className='menu';m.innerHTML=html;document.body.append(m);
+  const r=anchor.getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight;
+  m.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right-w))+'px';m.style.top=Math.max(8,Math.min(innerHeight-h-8,r.bottom+6))+'px';
+  wire&&wire(m);setTimeout(()=>addEventListener('pointerdown',outside,true));return m;
+}
+function outside(e){const m=document.querySelector('.menu');if(m&&!m.contains(e.target))closeMenu()}
+function closeMenu(){document.querySelectorAll('.menu').forEach(m=>m.remove());removeEventListener('pointerdown',outside,true)}
+$('#bMore').onclick=e=>{
+  const h=amHost(),m=mine();
+  menuAt(e.currentTarget,`<div class=mh>${esc(m?m.name:'')}${h?' · '+(m.role==='owner'?'owner':'host'):''}</div>
+   <button data-a=set>⚙ Camera &amp; mic</button><button data-a=dev>📱 Use another device…</button>
+   ${window.hostMenu?hostMenu():''}<div class=sep></div>${m&&m.role!=='owner'?'<button data-a=leave class=danger>Leave the room</button>':''}<a href="/">Start page</a>`,menu=>{
+    menu.onclick=async ev=>{const a=ev.target.closest('[data-a]');if(!a)return;const k=a.dataset.a;
+      if(k==='set'){closeMenu();setPhase('setup');openDevices()}
+      else if(k==='dev'){closeMenu();copyText(location.origin+'/r/'+CODE+'#k='+mineR.key,'Open this link on the other device to be you there. Keep it private.')}
+      else if(k==='leave'){closeMenu();if(!confirm('Leave '+S.name+'?'))return;const r=await act('leave');if(r){delete rooms[CODE];keep('bgn.rooms',rooms);location.href='/'}}
+      else if(window.hostMenuAct)hostMenuAct(k,a)}});
+};
+async function act(action,extra,btn){
+  if(btn)btn.disabled=true;
+  try{const r=await fetch(API+'/act',{method:'POST',body:JSON.stringify({key:mineR.key,action,...extra})}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Something went wrong');return d}
+  catch(e){toast('Hmm',e.message);return null}finally{if(btn)btn.disabled=false}
+}
+const openTable=()=>{if(!S.table)return;window.open(S.table.url,'bga');if(!S.table.openedBy.includes(me.id))act('opened')};
+const sideBySide=()=>{if(!S.table)return;const w=Math.round(screen.availWidth*2/3);window.open(S.table.url,'bga',`popup,left=0,top=0,width=${w},height=${screen.availHeight}`);if(!S.table.openedBy.includes(me.id))act('opened')};
+$('#turnGo').onclick=openTable;
+
+// status chip: the countdown while the starting screen is up, otherwise the game and whose turn it is
+function chipText(){
+  const t=S.table,act2=activeIds(),m=mine();
+  if(S.scene==='starting'&&S.start.at)return[countText(),'live'];
+  if(!t)return['No game yet',''];
+  if(t.status==='recruiting')return[(t.gameName||'Table')+' · filling up',''];
+  if(t.status==='finished'||t.ended)return[(t.gameName||'Game')+' · over',''];
+  if(t.status!=='playing')return[t.gameName||'Loading table…',''];
+  if(m&&act2.includes(m.id))return[act2.length>1?'YOUR TURN (and '+(act2.length-1)+' more)':'YOUR TURN','me'];
+  if(act2.length)return[act2.map(id=>(byId(id)||{}).name).filter(Boolean).join(', ')+(act2.length>1?' are playing':' is playing'),''];
+  if(S.active.length)return['Someone without a seat is playing',''];
+  return[(t.gameName||'Game')+' in progress',''];
+}
+function drawChip(){const[t,c]=chipText(),el=$('#chip');el.textContent=t;el.className=c}
+function render(){
+  if(phase!=='game'||!mine())return;
+  const g=$('#cams'),keepIds=new Set(),act2=activeIds(),m=mine();
+  const list=[...people()].sort((a,b)=>(a.away-b.away));
+  els=list.map(p=>{
+    const k=p.id,isMe=p.id===m.id;keepIds.add(k);let d=cams[k];
+    if(!d){d=cams[k]=document.createElement('div');d.className='cam';d.innerHTML='<div class=face></div><div class=wait></div><div class=playing>PLAYING</div><div class=tag></div>';d.onclick=()=>window.hostTile&&hostTile(p.id,d);g.append(d)}
+    d.classList.toggle('me',isMe);d.classList.toggle('turn',act2.includes(p.id));d.classList.toggle('away',!!p.away);d.classList.toggle('click',amHost());
+    const seat=seatOf(p.id),muted=isMe?!micOn:!!p.micOff;
+    d.querySelector('.tag').innerHTML=`<span class=nm>${esc(p.name)}${p.role!=='player'?'<em class=h>HOST</em>':''}${isMe?'<em>YOU</em>':''}${muted?'🔇':'<span class=eq><i></i><i></i><i></i></span>'}</span>${seat&&nameKey(seat.bgaName)!==nameKey(p.name)?`<span class=bga>${esc(seat.bgaName)}</span>`:''}${p.away?'<span class=bga>not playing</span>':''}${!p.on&&!isMe?'<span class=bga>offline</span>':''}`;
+    source(d,p,isMe);return d;
+  });
+  for(const k in cams)if(!keepIds.has(k)){cams[k].remove();delete cams[k];voice.unwatch(k)}
+  vid.setWant([...people().filter(p=>p.id!==m.id).map(p=>p.sid),...extraWant()]);
+  drawChip();drawTurnBan();drawGame();window.hostRender&&hostRender();layout();
+}
+function source(d,p,isMe){
+  const want=isMe?'me':'sid:'+p.sid;
+  if(d.dataset.src!==want){
+    d.dataset.src=want;const old=d.querySelector('video');if(old)old.remove();
+    const v=document.createElement('video');v.autoplay=v.playsInline=true;if(isMe){v.muted=true;v.srcObject=new MediaStream(local.getTracks())}d.prepend(v);
+    if(!isMe){const ms=vid.live.get(p.sid);d.classList.remove('has');if(ms)setTimeout(()=>showRemote(d,ms))}
+  }
+  const face=isMe?myFace():faceHTML(p);if(d._face!==face){d._face=face;d.querySelector('.face').innerHTML=face}
+  const off=isMe?!(hasCam()&&camOn):!!p.camOff;d.classList.toggle('camoff',off);
+  if(isMe){d.classList.toggle('has',!off);voice.watch(p.id,local)}
+  else d.classList.toggle('has',!off&&!!d._ms&&d._ms.getVideoTracks().length>0);
+  d.querySelector('.wait').textContent=isMe||d._ms?'':p.on?'Connecting…':'Offline';
+}
+function showRemote(d,ms){
+  const v=d.querySelector('video');if(!v)return;d._ms=ms;const p=people().find(q=>cams[q.id]===d);
+  if(ms){playInto(v,ms,false,()=>$('#sound').hidden=false);if(p)voice.watch(p.id,ms)}else{v.srcObject=null;if(p)voice.unwatch(p.id)}
+  if(p)source(d,p,false);
+}
+const voice=nmjVoice((id,l,talk)=>{const d=cams[id];if(!d)return;d.style.setProperty('--lv',l.toFixed(2));if(d.classList.contains('talk')!==talk)d.classList.toggle('talk',talk)});
+function drawTurnBan(){
+  const m=mine(),on=!!(m&&S.table&&S.table.status==='playing'&&activeIds().includes(m.id));
+  $('#turnBan').hidden=!on;
+  const sig=on?S.table.id+':'+S.active.join():'';
+  if(on&&sig!==lastActive)document.title='● Your turn · '+S.name;else if(!on)document.title=S.name+' · Boardgame Night';
+  lastActive=sig;
+}
+// ---- Game tab (everyone): the table, opening it, claiming your seat, tonight's games
+const STATUS={loading:['Loading…',''],recruiting:['Filling up','amber'],playing:['Playing','green'],finished:['Finished',''],gone:['Not found','red']};
+function seatRows(){
+  const m=mine(),mySeat=seatOf(m.id),known=(S.known[m.id]||[]).map(nameKey),host=amHost();
+  return S.seats.map(x=>{
+    const owner=x.personId&&byId(x.personId),isMine=owner&&owner.id===m.id,act3=S.active.includes(x.bgaId);
+    const sugg=!mySeat&&!x.personId&&(known.includes(nameKey(x.bgaName))||nameKey(x.bgaName)===nameKey(m.name));
+    let right='';
+    if(host)right=`<select class="field" data-assign="${esc(x.bgaId)}"><option value="">Nobody</option>${people().map(p=>`<option value="${p.id}"${p.id===x.personId?' selected':''}>${esc(p.name)}</option>`).join('')}</select>`;
+    else if(isMine)right=`<span class="pill amber">You</span><button class="btn sm ghost" data-unclaim>Not me</button>`;
+    else if(owner)right=`<span class=who>${esc(owner.name)}</span>`;
+    else right=`<button class="btn sm ${sugg?'pri':''}" data-claim="${esc(x.bgaId)}">That's me</button>`;
+    if(host&&!isMine&&!x.personId)right=`<button class="btn sm ${sugg?'pri':''}" data-claim="${esc(x.bgaId)}">Me</button>`+right;
+    if(host&&isMine)right=`<span class="pill amber">You</span>`+right;
+    return `<div class="seat${isMine?' mine':''}${sugg?' sugg':''}${act3?' act':''}"><span class=sn>${act3?'▶ ':''}${esc(x.bgaName)}</span>${right}</div>`;
+  }).join('');
+}
+function tonightHTML(){
+  if(!S.games.length)return'';
+  return `<div class=sec><h3>Tonight</h3><div class=tonight>${S.games.map((g,i)=>{
+    const w=g.standings.filter(r=>r.rank===1).map(r=>{const p=r.personId&&byId(r.personId);return p?p.name:r.name});
+    return `<div class=tn>${g.box?`<img src="${esc(g.box)}" alt="" onerror="this.style.visibility='hidden'">`:''}<div><b>${esc(g.gameName||g.game||'Game')}</b><div class=small>${g.cancelled?'<span class=muted>abandoned</span>':w.length?'🏆 <span class=w>'+esc(w.join(' & '))+'</span>':'<span class=muted>no winner read</span>'}</div></div>${amHost()?`<button class="link small" style="margin-left:auto" data-delgame="${i}" title="Remove from tonight's list">×</button>`:''}</div>`}).join('')}</div></div>`;
+}
+function drawGame(){
+  const box=$('#pGame'),t=S.table,m=mine(),sig=JSON.stringify([t,S.seats,S.active,S.games,S.known[m.id],people().map(p=>[p.id,p.name]),amHost(),m.id]);
+  if(box._sig===sig)return;box._sig=sig;
+  const hostTop=window.hostGameTop?hostGameTop():'',li=box.querySelector('#hLink'),typed=li&&li.value,focused=li&&document.activeElement===li; // keep a half-pasted link
+  setTimeout(()=>{const n=box.querySelector('#hLink');if(n&&typed){n.value=typed;if(focused)n.focus()}});
+  if(!t){box.innerHTML=hostTop+`<div class="card muted" style="text-align:center">${amHost()?'Create a table on Board Game Arena, invite everyone there, then paste its link above.':'Waiting for a host to post the game table…'}</div>`+tonightHTML();wireGame();return}
+  const st=STATUS[t.status]||STATUS.loading,mySeat=seatOf(m.id),opened=t.openedBy.includes(m.id);
+  const turnsNote=t.status==='playing'?(t.turns==='live'?'<span class="pill green">Live turns</span>':t.turns==='polling'?'<span class=pill>Turns every 30 s</span>':t.turns==='off'?'<span class=pill title="'+esc(t.note)+'">No live turns</span>':t.turns==='connecting'||t.turns==='retry'?'<span class=pill>Connecting to turns…</span>':''):'';
+  box.innerHTML=hostTop+`
+   <div class=card><div class=tcard>${t.box?`<img src="${esc(t.box)}" alt="" onerror="this.style.visibility='hidden'">`:'<img alt="">'}<div><div class=gn>${esc(t.gameName||'BGA table')}</div>
+    <div class=meta><span class="pill ${st[1]}">${st[0]}</span>${turnsNote}<span class="pill">${t.openedBy.length} of ${people().filter(p=>!p.away).length} opened it</span></div></div></div>
+    ${t.error?`<p class="err small" style="margin:10px 0 0">${esc(t.error)}</p>`:''}${t.turns==='off'&&amHost()?`<p class="small muted" style="margin:10px 0 0">${esc(t.note)} Seats, results and the stream still work.</p>`:''}</div>
+   <div class=step><i>1</i><div><b>Open the table on BGA</b><div class="small muted">${opened?'Opened. You can open it again any time.':'It opens in a new tab (BGA can\'t be shown inside this page).'}</div>
+    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn ${opened?'':'pri'}" id=gOpen>Open table on BGA ↗</button>${matchMedia('(min-width:900px)').matches?'<button class="btn ghost" id=gSide title="Opens BGA in a window on the left two-thirds of your screen">Side by side</button>':''}</div></div></div>
+   <div class=step><i>2</i><div><b>Which seat is you?</b><div class="small muted">${S.seats.length?(mySeat?'You are '+esc(mySeat.bgaName)+' at this table.':'Tap your BGA name so everyone sees when it\'s your turn.'):'The seats show up here once players sit at the BGA table.'}</div>
+    <div class=seats style="margin-top:8px">${seatRows()}</div></div></div>
+   ${tonightHTML()}`;
+  wireGame();
+}
+function wireGame(){
+  const box=$('#pGame');
+  box.querySelector('#gOpen')&&(box.querySelector('#gOpen').onclick=openTable);
+  box.querySelector('#gSide')&&(box.querySelector('#gSide').onclick=sideBySide);
+  box.querySelectorAll('[data-claim]').forEach(b=>b.onclick=()=>act('claim',{bgaId:b.dataset.claim},b));
+  box.querySelectorAll('[data-unclaim]').forEach(b=>b.onclick=()=>act('unclaim',{},b));
+  window.hostWireGame&&hostWireGame(box);
+}
+// tabs
+let curTab='game';
+function tab(t){curTab=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$('#pGame').hidden=t!=='game';$('#pJoin').hidden=t!=='join';$('#pStream').hidden=t!=='stream';window.hostTab&&hostTab(t);render()}
+$('#tabs').onclick=e=>{const b=e.target.closest('button');if(b)tab(b.dataset.t)};
+// camera grid: equal tiles between 1:1 and 16:9 (pack() from StreamOverlay)
+function pack(W,H,n,G){
+  let best=null;
+  for(let r=1;r<=n;r++){
+    const k=Math.ceil(n/r),cw=(W-G*(k-1))/k,ch=(H-G*(r-1))/r;let w=cw,h=ch;
+    if(cw/ch>MAXA)w=ch*MAXA;else if(cw/ch<MINA)h=cw/MINA;
+    const sc=w*h*Math.pow(w/h/MAXA,.3);
+    if(!best||sc>best.sc){const rows=[];let c=0;for(let j=0;j<r;j++){const len=Math.floor(n/r)+(j<n%r?1:0);rows.push(Array.from({length:len},()=>c++))}best={w,h,sc,rows}}
+  }
+  return best;
+}
+function layout(){
+  const g=$('#cams'),W=g.clientWidth,H=g.clientHeight,G=8,n=els.length;if(!n||!W||!H)return;
+  const{w,h,rows}=pack(W,H,n,G);let y=(H-(rows.length*h+G*(rows.length-1)))/2;
+  rows.forEach(r=>{let x=(W-(r.length*w+G*(r.length-1)))/2;r.forEach(i=>{Object.assign(els[i].style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});x+=w+G});y+=h+G});
+}
+addEventListener('resize',layout);new ResizeObserver(()=>layout()).observe($('#stage'));
+// ---- stream status for everyone: countdown on the starting screen, a toast when the stream changes scene
+let tOff=0,lastScene=null;
+(async()=>{try{const a=Date.now(),j=await(await fetch('/time',{cache:'no-store'})).json();tOff=j.now-(a+Date.now())/2}catch{}})();
+function countText(){
+  const at=S&&S.start&&S.start.at,left=at?at-(Date.now()+tOff):0;
+  if(!at||left<=0)return'Stream starting soon';
+  const s=Math.ceil(left/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,p=n=>String(n).padStart(2,'0');
+  return'Stream starts in '+(h?h+':'+p(m):m)+':'+p(x);
+}
+function sceneNews(){
+  const sc=S.scene;
+  if(lastScene!==null&&sc!==lastScene&&phase==='game'){
+    if(sc==='game'&&lastScene==='starting')toast("🔴 We're live!",'The stream is on the game now');
+    else if(sc==='game')toast('Back to the game','The stream shows the table again');
+    else if(sc==='break')toast('Break','The stream shows everyone\'s cameras between games');
+    else if(sc==='ending')toast('Ending screen is on','Thanks for playing!');
+    else toast('Starting screen is on','The stream is counting down');
+  }
+  lastScene=sc;
+}
+setInterval(()=>{if(S&&phase==='game'&&S.scene==='starting'&&S.start.at)drawChip()},1000);
+</script>
+<script src=/assets/music.js></script>
+<script src=/assets/host.js></script>

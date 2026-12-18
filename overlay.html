@@ -1,0 +1,302 @@
+<!doctype html><meta charset=utf-8><title>Boardgame Night overlay</title>
+<style>
+/* One OBS Browser source per room: /r/CODE/overlay (1920x1080) or /r/CODE/overlay/portrait (1080x1920).
+   Scenes: starting / game / break / ending (state.scene). In Game the middle is a transparent hole: the "BGA table" Browser source sits under it. */
+:root{--bg:#12141a;--bg2:#1a1d25;--line:#2e3340;--ink:#e8e6e1;--dim:#9aa0ab;--amber:#f2b84b;--green:#46b37a;--pad:16px;--gap:12px;
+ --font:"Space Grotesk","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;background:transparent;overflow:hidden;font-family:var(--font);color:var(--ink)}
+#cv{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden}
+html.portrait #cv{width:1080px;height:1920px}
+html.preview body{background:#000}
+/* opaque bands around the hole, so nothing from the BGA page shows outside it */
+.band{position:absolute;background:var(--bg);transition:all .5s}
+#hole{position:absolute;transition:all .5s;border-radius:10px;box-shadow:0 0 0 3px var(--line)}
+html.preview #hole{background:repeating-linear-gradient(45deg,#1c1f27 0 20px,#181a21 20px 40px)}
+html.preview #hole::after{content:'BGA table shows here (OBS source "BGA table")';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#4a5060;font-size:28px;font-weight:700}
+.layer{position:absolute;inset:0;opacity:0;transition:opacity .8s;pointer-events:none}.full{text-shadow:0 2px 14px rgba(0,0,0,.55)}.layer.on{opacity:1}
+/* background (S.bg): the glow, a drifting gradient or a picture, under the starting/break/ending layers; with bg.game also round the table in Game
+   (the hole is cut out of it with clip-path). Zoom/position/blur on #bgi, darken on #bgdim, a slow drift on #drift. */
+#bgl{position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .8s}#bgl.on{opacity:1}
+#drift{position:absolute;inset:0;animation:kb 50s ease-in-out infinite alternate}
+@keyframes kb{from{transform:scale(1) translate(0,0)}to{transform:scale(1.045) translate(-14px,-8px)}}
+#bgi{position:absolute;inset:-60px;background-size:cover;background-repeat:no-repeat;transition:filter .4s,transform .4s,background-position .4s}
+#bgi.glow{background:radial-gradient(1400px 800px at 30% 0%,#2a2416 0%,transparent 60%),radial-gradient(1200px 900px at 100% 100%,#16202e 0%,transparent 55%),var(--bg)}
+#bgi.grad{background:linear-gradient(120deg,#12141a,#2a2416,#1b1d2e,#10222a,#2a1e12,#12141a);background-size:400% 400%;animation:drift 45s ease-in-out infinite alternate}
+@keyframes drift{0%{background-position:0% 30%}50%{background-position:100% 70%}100%{background-position:30% 100%}}
+#bgdim{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .4s}
+@media (prefers-reduced-motion:reduce){#drift,#bgi.grad{animation:none}}
+/* camera tiles: one set, moved between scenes */
+.cam{position:absolute;border-radius:12px;overflow:hidden;background:var(--bg2);border:3px solid var(--line);transition:left .6s,top .6s,width .6s,height .6s,opacity .6s,border-color .3s,box-shadow .3s;container-type:size;z-index:5}
+.cam.gone{opacity:0}
+.cam.turn{border-color:var(--amber);box-shadow:0 0 0 3px var(--amber),0 0 34px rgba(242,184,75,.6)}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam .face{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg2)}
+.face img,.face .ini{height:58%;aspect-ratio:1;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;font-size:24cqh;font-weight:800;color:#fff;transition:box-shadow .08s}
+.cam.has .face{display:none}
+.cam::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 4px var(--green);opacity:0;transition:opacity .15s;z-index:2}
+.cam.talk::after{opacity:1}.cam.talk .face img,.cam.talk .face .ini{box-shadow:0 0 0 calc(3px + var(--lv,0)*18px) rgba(70,179,122,.55)}
+.tag{position:absolute;left:8px;bottom:8px;right:8px;display:flex;gap:6px;align-items:center;z-index:3}
+.tag span{background:rgba(18,20,26,.88);padding:max(3px,2.5cqh) max(9px,4cqh);border-radius:8px;font-size:max(14px,8.5cqh);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tag .b{font-weight:600;font-size:max(12px,6.5cqh);opacity:.85}
+.cam.turn .tag .n{background:var(--amber);color:#1b1404}
+.cam .pl{position:absolute;right:8px;top:8px;z-index:3;background:var(--amber);color:#1b1404;font-weight:800;letter-spacing:.08em;font-size:max(11px,6cqh);padding:3px 9px;border-radius:6px;display:none}.cam.turn .pl{display:block}
+.cam .dot{position:absolute;left:10px;top:10px;width:14px;height:14px;border-radius:50%;z-index:3;border:2px solid rgba(0,0,0,.4)}
+/* game scene: turn bar at the bottom-left of the hole */
+#tbar{position:absolute;z-index:6;display:flex;gap:14px;align-items:center;background:rgba(18,20,26,.92);border:1px solid var(--line);border-left:5px solid var(--amber);padding:10px 20px;border-radius:12px;font-size:26px;font-weight:700;transition:opacity .4s;opacity:0}
+#tbar.on{opacity:1}#tbar img{width:44px;height:44px;border-radius:8px;object-fit:cover}#tbar b{color:var(--amber)}#tbar .g{color:var(--dim);font-weight:600}
+/* starting */
+.center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:22px;padding:80px}
+.kick{font-size:28px;letter-spacing:.3em;text-transform:uppercase;color:var(--amber);font-weight:700}
+.big{font-size:110px;font-weight:800;line-height:1.02;max-width:1600px}.sub{font-size:38px;color:var(--dim);max-width:1500px}
+.count{font-size:150px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--ink);letter-spacing:.02em}
+.count small{display:block;font-size:30px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim);font-weight:700}
+html.portrait .big{font-size:96px}html.portrait .count{font-size:140px}
+/* break and ending: tonight's games */
+.side{position:absolute;display:flex;flex-direction:column;gap:22px}
+.next{background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:22px;display:flex;gap:20px;align-items:center}
+.next img{width:120px;height:120px;border-radius:14px;object-fit:cover;background:#232733}
+.next .k{font-size:20px;letter-spacing:.2em;text-transform:uppercase;color:var(--amber);font-weight:700}.next .g{font-size:44px;font-weight:800;line-height:1.05}
+.h2{font-size:22px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim);font-weight:700}
+.games{display:grid;gap:14px}.gm{display:flex;gap:18px;align-items:center;background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:14px 18px;min-width:0}
+.gm img{width:var(--gi,84px);height:var(--gi,84px);border-radius:12px;object-fit:cover;background:#232733;flex:none}
+.gm .t{font-size:var(--gt,34px);font-weight:800;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gm .w{font-size:calc(var(--gt,34px)*.8);color:var(--amber);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gm .p{font-size:calc(var(--gt,34px)*.55);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gm>div{min-width:0}.gm{text-align:left}
+.brk-title{position:absolute;font-size:46px;font-weight:800}.brk-title span{color:var(--amber)}
+/* music: the YouTube player is invisible; a small "now playing" tag shows (music.show) */
+#music{position:absolute;left:0;top:0;width:200px;height:200px;opacity:0;pointer-events:none;overflow:hidden}#music iframe{width:200px;height:200px;border:0}
+#np{position:absolute;right:40px;bottom:36px;z-index:30;max-width:760px;display:flex;align-items:center;gap:14px;background:rgba(18,20,26,.9);border:1px solid var(--line);border-radius:12px;
+ padding:10px 20px;font-size:22px;font-weight:600;opacity:0;transform:translateY(10px);transition:.5s}
+#np.on{opacity:1;transform:none}#np b{color:var(--amber);font-size:26px;animation:np 1.6s ease-in-out infinite}@keyframes np{50%{transform:translateY(-3px) rotate(-8deg)}}
+#np span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#np small{color:var(--dim);font-size:16px;white-space:nowrap}
+html.portrait #np{right:auto;left:56px;bottom:auto;top:160px;max-width:968px}
+/* banner from a host: big message over everything for a few seconds */
+#banner{position:absolute;left:50%;top:110px;z-index:40;opacity:0;pointer-events:none;transform:translate(-50%,-30px) scale(.9);min-width:760px;max-width:1700px;text-align:center;padding:26px 60px;
+ background:#3a5a8c;color:#fff;border-radius:22px;box-shadow:0 20px 60px rgba(0,0,0,.55),0 0 0 4px rgba(255,255,255,.12) inset;transition:.3s cubic-bezier(.3,1.6,.5,1)}
+#banner.on{opacity:1;transform:translate(-50%,0) scale(1)}#banner .t{font-size:80px;font-weight:800;line-height:1.05}#banner .s{font-size:36px;margin-top:10px;font-weight:600}
+#banner.light{color:#1b1404}
+html.portrait #banner{top:470px;min-width:0;width:900px;padding:22px 30px}html.portrait #banner .t{font-size:58px}html.portrait #banner .s{font-size:32px}
+#sound{position:fixed;left:50%;top:40px;transform:translateX(-50%);z-index:50;font:700 22px var(--font);padding:14px 28px;border-radius:12px;border:0;background:var(--amber);color:#1b1404;cursor:pointer}
+</style>
+<div id=cv>
+ <div id=bgl><div id=drift><div id=bgi class=glow></div></div><div id=bgdim></div></div>
+ <div class=band id=bTop></div><div class=band id=bRight></div><div class=band id=bLeft></div><div class=band id=bBot></div>
+ <div id=hole></div>
+ <div id=tbar></div>
+ <div class="layer full" id=lStart><div class=center><div class=kick id=stKick>Boardgame Night</div><div class=big id=stTitle></div><div class=sub id=stSub></div><div class=count id=stCount></div></div></div>
+ <div class="layer full" id=lBreak><div class=brk-title id=brTitle></div><div class=side id=brSide></div></div>
+ <div class="layer full" id=lEnd><div class=center style="justify-content:flex-start;padding-top:70px"><div class=big id=enTitle></div><div class=sub id=enSub></div><div class=games id=enGames style="width:100%;max-width:1400px;margin-top:20px"></div></div></div>
+ <div id=cams></div>
+ <div id=music></div><div id=np><b>♪</b><span></span><small></small></div>
+ <div id=banner><div class=t></div><div class=s></div></div>
+</div>
+<button id=sound hidden>Click for sound</button>
+<script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.1/vdoninja-sdk.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.1/whep-client.js"></script>
+<script src=/assets/vdo.js></script>
+<script src=/assets/music.js></script>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const CODE=(location.pathname.match(/^\/r\/([A-Z0-9]{6})/)||[])[1]||'',API='/r/'+CODE,Q=new URLSearchParams(location.search);
+const PORTRAIT=/\/portrait\/?$/.test(location.pathname);if(PORTRAIT)document.documentElement.classList.add('portrait');
+const W=PORTRAIT?1080:1920,H=PORTRAIT?1920:1080,PAD=16,GAP=12;
+const SAFE=PORTRAIT?{t:230,b:400,l:56,r:56}:{t:0,b:0,l:0,r:0};
+if(!window.obsstudio&&!Q.has('transparent'))document.documentElement.classList.add('preview'); // a normal browser: show where the table goes
+const fit=()=>{const k=Math.min(innerWidth/W,innerHeight/H);$('#cv').style.transform=`scale(${k})`};addEventListener('resize',fit);fit();
+let S=null,tiles={},tOff=0;
+const vid=nmjVideo({role:'obs',onStream:(sid,ms)=>{const d=tileBySid(sid);if(d)attach(d,ms)},onGone:sid=>{const d=tileBySid(sid);if(d)attach(d,null)}});
+const tileBySid=sid=>{const p=S&&S.people.find(q=>q.sid===sid);return p&&tiles[p.id]};
+const voice=nmjVoice((id,l,talk)=>{const d=tiles[id];if(!d)return;d.style.setProperty('--lv',l.toFixed(2));if(d.classList.contains('talk')!==talk)d.classList.toggle('talk',talk)});
+let blocked=false;
+const soundOn=()=>S&&(S.scene==='game'||S.scene==='break')&&!Q.has('mute');
+function attach(d,ms){
+  const v=d.querySelector('video'),p=S.people.find(q=>tiles[q.id]===d);d._ms=ms;
+  if(ms){playInto(v,ms,!soundOn()||(p&&p.muted),()=>{blocked=true;$('#sound').hidden=false});if(p)voice.watch(p.id,ms)}else{v.srcObject=null;if(p)voice.unwatch(p.id)}
+  if(p)face(d,p);
+}
+function face(d,p){const f=faceHTML(p);if(d._f!==f){d._f=f;d.querySelector('.face').innerHTML=f}d.classList.toggle('has',!p.camOff&&!!d._ms&&d._ms.getVideoTracks().length>0)}
+$('#sound').onclick=()=>{blocked=false;$('#sound').hidden=true;applySound();music.unlock()};onGesture(()=>{if(blocked)$('#sound').click()});
+function applySound(){if(!S)return;for(const p of S.people){const d=tiles[p.id];if(!d)continue;const v=d.querySelector('video');v.muted=!soundOn()||!!p.muted||blocked;if(!v.muted)v.play().catch(()=>{})}}
+
+// who's on screen: people playing this game; claimed seats first in BGA seat order, then the rest (?seated hides the rest)
+function shown(){
+  const ppl=S.people.filter(p=>!p.away),seatIdx=id=>{const i=S.seats.findIndex(x=>x.personId===id);return i<0?99:i};
+  return ppl.filter(p=>!Q.has('seated')||seatIdx(p.id)<99).sort((a,b)=>seatIdx(a.id)-seatIdx(b.id));
+}
+const active=()=>S.seats.filter(x=>x.personId&&S.active.includes(x.bgaId)).map(x=>x.personId);
+function render(){
+  const list=shown(),keep=new Set(),act=active();
+  list.forEach(p=>{
+    keep.add(p.id);let d=tiles[p.id];
+    if(!d){d=tiles[p.id]=document.createElement('div');d.className='cam gone';d.innerHTML='<video autoplay playsinline></video><div class=face></div><div class=pl>PLAYING</div><div class=tag></div>';$('#cams').append(d);const ms=vid.live.get(p.sid);if(ms)setTimeout(()=>attach(d,ms))}
+    const seat=S.seats.find(x=>x.personId===p.id);
+    d.querySelector('.tag').innerHTML=`<span class=n>${esc(p.name)}</span>${seat&&seat.bgaName.toLowerCase().replace(/[^a-z0-9]/g,'')!==p.name.toLowerCase().replace(/[^a-z0-9]/g,'')?`<span class=b>${esc(seat.bgaName)}</span>`:''}`;
+    d.classList.toggle('turn',S.scene==='game'&&act.includes(p.id));face(d,p);
+  });
+  for(const id in tiles)if(!keep.has(id)){tiles[id].remove();delete tiles[id];voice.unwatch(id)}
+  vid.setWant(list.map(p=>p.sid));
+  layout(list);applyBg();applySound();drawScenes();tune();obsSync();
+}
+const place=(d,x,y,w,h)=>{Object.assign(d.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});d.classList.remove('gone')};
+const box=(el,x,y,w,h)=>Object.assign(el.style,{left:x+'px',top:y+'px',width:Math.max(0,w)+'px',height:Math.max(0,h)+'px'});
+let hole={x:0,y:0,w:0,h:0};
+// Game, landscape: up to 5 in a row across the top; 6+ put 5 on top and the rest down the right side (2 columns when one would be too small).
+// Game, portrait: a 2-row grid at the top, inside the safe zone. Break: one big grid. Starting/Ending: cameras off screen.
+function layout(list){
+  const n=list.length,els=list.map(p=>tiles[p.id]),sc=S.scene;
+  let hx=PAD,hy=PAD,hw=W-2*PAD,hh=H-2*PAD;
+  if(sc==='game'){
+    if(PORTRAIT){
+      const cols=n<=2?n:Math.ceil(n/2),rows=n>2?2:1,aw=W-SAFE.l-SAFE.r,tw=n?Math.min(480,(aw-(cols-1)*GAP)/cols):0,th=tw*9/16;
+      els.forEach((d,i)=>{const r=Math.floor(i/cols),c=i%cols,inRow=r===rows-1?n-cols*(rows-1):cols,x0=SAFE.l+(aw-(inRow*tw+(inRow-1)*GAP))/2;place(d,x0+c*(tw+GAP),SAFE.t+r*(th+GAP),tw,th)});
+      hy=SAFE.t+(n?rows*(th+GAP):0);hx=PAD;hw=W-2*PAD;hh=H-SAFE.b-90-hy;
+    }else{
+      const top=Math.min(n,5),tw=top?Math.min(420,(W-2*PAD-(top-1)*GAP)/top):0,th=tw*9/16,x0=n>5?W-PAD-(top*tw+(top-1)*GAP):(W-(top*tw+(top-1)*GAP))/2;
+      els.slice(0,5).forEach((d,i)=>place(d,x0+i*(tw+GAP),PAD,tw,th));
+      const rest=els.slice(5);hy=top?PAD+th+GAP:PAD;
+      if(rest.length){
+        const avail=H-PAD-hy,try1=Math.min(th,(avail-(rest.length-1)*GAP)/rest.length),cols=try1<th*.72&&rest.length>1?2:1,rows=Math.ceil(rest.length/cols);
+        const sh=Math.min(th,(avail-(rows-1)*GAP)/rows),sw=sh*16/9,sx=W-PAD-(cols*sw+(cols-1)*GAP);
+        rest.forEach((d,i)=>place(d,sx+(i%cols)*(sw+GAP),hy+Math.floor(i/cols)*(sh+GAP),sw,sh));
+        hw=sx-GAP-PAD;
+      }
+      hh=H-PAD-hy;
+    }
+  }else if(sc==='break'){
+    const side=PORTRAIT?0:560,aw=W-2*PAD-(side?side+24:0),ay=PORTRAIT?SAFE.t+80:110,ah=PORTRAIT?H*.48-ay:H-ay-PAD;
+    const g=pack(aw,ah,n,GAP);let y=ay+(ah-(g.rows.length*g.h+(g.rows.length-1)*GAP))/2;
+    g.rows.forEach(r=>{let x=PAD+(aw-(r.length*g.w+(r.length-1)*GAP))/2;r.forEach(i=>{place(els[i],x,y,g.w,g.h);x+=g.w+GAP});y+=g.h+GAP});
+    box($('#brTitle'),PORTRAIT?SAFE.l:PAD+8,PORTRAIT?SAFE.t:36,PORTRAIT?W-SAFE.l-SAFE.r:aw,60);
+    box($('#brSide'),PORTRAIT?SAFE.l:W-PAD-side,PORTRAIT?H*.48+30:110,PORTRAIT?W-SAFE.l-SAFE.r:side,PORTRAIT?H*.52-SAFE.b-30:H-110-PAD);
+  }else els.forEach(d=>{d.classList.add('gone');d.style.top=(PORTRAIT?-400:-300)+'px'}); // starting/ending: cameras slide away (sound off)
+  // the hole and the opaque bands round it
+  const on=sc==='game';hole=on?{x:Math.round(hx),y:Math.round(hy),w:Math.round(hw),h:Math.round(hh)}:{x:0,y:0,w:0,h:0};
+  const hl=$('#hole');hl.hidden=!on;box(hl,hole.x,hole.y,hole.w,hole.h);
+  box($('#bTop'),0,0,W,on?hole.y:H);box($('#bBot'),0,hole.y+hole.h,W,on?H-hole.y-hole.h:0);box($('#bLeft'),0,hole.y,on?hole.x:0,hole.h);box($('#bRight'),hole.x+hole.w,hole.y,on?W-hole.x-hole.w:0,hole.h);
+  const bgGame=on&&!!(S.bg&&S.bg.game);
+  document.querySelectorAll('.band').forEach(b=>b.style.opacity=on&&!bgGame?1:0);
+  const bl=$('#bgl');bl.classList.toggle('on',!on||bgGame);
+  bl.style.clipPath=on?`path(evenodd,"M0 0H${W}V${H}H0Z M${hole.x} ${hole.y}h${hole.w}v${hole.h}h${-hole.w}Z")`:'none';
+  // turn bar: bottom-left of the hole (portrait: under it)
+  const tb=$('#tbar'),act=active(),t=S.table,names=act.map(id=>(S.people.find(p=>p.id===id)||{}).name).filter(Boolean);
+  const showBar=on&&!Q.has('nobar')&&t&&t.status==='playing'&&names.length;
+  if(showBar){tb.innerHTML=`${t.box?`<img src="${esc(t.box)}" alt="" onerror="this.remove()">`:''}<span><b>${esc(names.join(' & '))}</b> ${names.length>1?'are':'is'} playing</span><span class=g>· ${esc(t.gameName||'')}</span>`}
+  tb.classList.toggle('on',!!showBar);
+  if(PORTRAIT)Object.assign(tb.style,{left:SAFE.l+'px',top:(H-SAFE.b-74)+'px',bottom:'auto'});else Object.assign(tb.style,{left:hole.x+18+'px',top:(hole.y+hole.h-82)+'px'});
+}
+let bgSig='';
+function applyBg(){
+  const b=S.bg||{},sig=JSON.stringify(b);if(sig===bgSig)return;bgSig=sig;
+  const el=$('#bgi'),img=b.mode==='custom'&&b.url;
+  el.className=img?'':b.mode==='gradient'?'grad':'glow';
+  el.style.backgroundImage=img?'url('+JSON.stringify(b.url)+')':'';
+  el.style.backgroundPosition=img?`${b.x??50}% ${b.y??50}%`:'';el.style.transform=`scale(${b.zoom||1})`;el.style.filter=b.blur?`blur(${b.blur}px)`:'';
+  $('#bgdim').style.opacity=b.dim||0;
+}
+function pack(Wd,Ht,n,G){
+  let best={w:0,h:0,rows:[]};if(!n)return best;let sc0=-1;
+  for(let r=1;r<=n;r++){const k=Math.ceil(n/r),cw=(Wd-G*(k-1))/k,ch=(Ht-G*(r-1))/r;let w=cw,h=ch;if(cw/ch>16/9)w=ch*16/9;else if(cw/ch<1)h=cw;
+    const sc=w*h*Math.pow(w/h/(16/9),.3);if(sc>sc0){sc0=sc;const rows=[];let c=0;for(let j=0;j<r;j++){const len=Math.floor(n/r)+(j<n%r?1:0);rows.push(Array.from({length:len},()=>c++))}best={w,h,rows}}}
+  return best;
+}
+// ---- scene layers
+const nameOf=(r)=>{const p=r.personId&&S.people.find(q=>q.id===r.personId);return p?p.name:r.name};
+function gameRow(g){
+  const w=g.standings.filter(r=>r.rank===1).map(nameOf),pl=g.standings.map(nameOf);
+  return `<div class=gm>${g.box?`<img src="${esc(g.box)}" alt="" onerror="this.style.visibility='hidden'">`:''}<div><div class=t>${esc(g.gameName||g.game||'Game')}</div>
+    <div class=w>${g.cancelled?'Abandoned':w.length?'🏆 '+esc(w.join(' & ')):''}</div><div class=p>${esc(pl.join(' · '))}</div></div></div>`;
+}
+function drawScenes(){
+  const sc=S.scene;
+  $('#lStart').classList.toggle('on',sc==='starting');$('#lBreak').classList.toggle('on',sc==='break');$('#lEnd').classList.toggle('on',sc==='ending');
+  // starting: title, line, countdown (no player list)
+  $('#stTitle').textContent=S.start.title||S.name;$('#stSub').textContent=S.start.sub||'';tick();
+  // break: big cameras, up next, tonight so far
+  const t=S.table,next=t&&!t.ended;
+  $('#brTitle').innerHTML=next&&t.status==='playing'?'Back in a moment':'Between games <span>·</span> '+esc(S.name);
+  $('#brSide').innerHTML=(next?`<div class=next>${t.box?`<img src="${esc(t.box)}" alt="" onerror="this.style.visibility='hidden'">`:''}<div><div class=k>Up next</div><div class=g>${esc(t.gameName||'Next game')}</div></div></div>`:'')+
+    (S.games.length?`<div class=h2>Tonight so far</div><div class=games style="--gi:64px;--gt:26px">${S.games.slice(-5).map(gameRow).join('')}</div>`:'');
+  // ending: tonight's games with winners; more than 4 get smaller, more than 8 go into two columns
+  $('#enTitle').textContent=S.end.title||'Thanks for watching!';$('#enSub').textContent=S.end.sub||(S.games.length?`Tonight on ${S.name}`:'');
+  const n=S.games.length,g=$('#enGames'),two=!PORTRAIT&&n>8;
+  g.style.gridTemplateColumns=two?'1fr 1fr':'1fr';g.style.setProperty('--gi',n>4?'64px':'96px');g.style.setProperty('--gt',n>4?'28px':'38px');
+  g.innerHTML=S.games.map(gameRow).join('');
+}
+function tick(){
+  if(!S)return;const at=S.start.at,left=at?at-(Date.now()+tOff):0,c=$('#stCount');
+  if(!at||left<=0){c.innerHTML='<small>Starting soon</small>';return}
+  const s=Math.ceil(left/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,p=n=>String(n).padStart(2,'0');
+  c.innerHTML='<small>Starting in</small>'+(h?h+':'+p(m):m)+':'+p(x);
+}
+setInterval(tick,500);
+(async()=>{try{const a=Date.now(),j=await(await fetch('/time',{cache:'no-store'})).json();tOff=j.now-(a+Date.now())/2}catch{}})();
+
+// ---- OBS: with #obs=PASSWORD in the URL, the overlay drives OBS through obs-websocket v5 (OBS 28+, ws://127.0.0.1:4455):
+// points the "BGA table" Browser source at the current table, sizes it to the hole, and hides it on every scene but Game.
+// The password stays in the fragment (never sent to our server). Without it this does nothing.
+const OH=new URLSearchParams(location.hash.slice(1)),OBS_PASS=OH.get('obs'),OBS_SRC=OH.get('source')||'BGA table',OBS_PORT=+OH.get('port')||4455;
+let obs=null,obsOk=false,obsMsg='',obsReq=0,obsWait=new Map(),obsLast='';
+async function sha64(s){return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))))}
+function obsCall(requestType,requestData){return new Promise((ok,no)=>{if(!obs||!obsOk)return no(new Error('not connected'));const id='r'+(++obsReq);obsWait.set(id,{ok,no});obs.send(JSON.stringify({op:6,d:{requestType,requestId:id,requestData}}));setTimeout(()=>{if(obsWait.has(id)){obsWait.delete(id);no(new Error('timeout'))}},8000)})}
+function obsConnect(){
+  if(!OBS_PASS&&OBS_PASS!=='')return;
+  let ws;try{ws=obs=new WebSocket('ws://127.0.0.1:'+OBS_PORT)}catch(e){obsMsg='cannot reach OBS';report();return}
+  ws.onmessage=async e=>{const m=JSON.parse(e.data);
+    if(m.op===0){const a=m.d.authentication,d={rpcVersion:1};if(a)d.authentication=await sha64((await sha64(OBS_PASS+a.salt))+a.challenge);ws.send(JSON.stringify({op:1,d}))}
+    else if(m.op===2){obsOk=true;obsMsg='';obsLast='';report();obsSync()}
+    else if(m.op===7){const w=obsWait.get(m.d.requestId);if(w){obsWait.delete(m.d.requestId);m.d.requestStatus.result?w.ok(m.d.responseData||{}):w.no(new Error(m.d.requestStatus.comment||'OBS said no'))}}};
+  ws.onclose=e=>{obsOk=false;obs=null;obsMsg=e.code===4009?'wrong password':e.code===4008?'needs a password':'not reachable (is the WebSocket server on?)';report();setTimeout(obsConnect,5000)};
+}
+let syncing=false,again=false;
+async function obsSync(){
+  if(!obsOk||!S)return;if(syncing){again=true;return}syncing=true;
+  try{
+    const t=S.table,want=JSON.stringify([t&&t.url,S.scene,hole]);
+    if(want!==obsLast){
+      const cs=await obsCall('GetCurrentProgramScene',{}),scene=cs.sceneName||cs.currentProgramSceneName;
+      const item=(await obsCall('GetSceneItemId',{sceneName:scene,sourceName:OBS_SRC})).sceneItemId;
+      const show=S.scene==='game'&&!!t&&hole.w>0;
+      if(t){const cur=(await obsCall('GetInputSettings',{inputName:OBS_SRC})).inputSettings||{};
+        if(cur.url!==t.url||cur.width!==hole.w||cur.height!==hole.h)await obsCall('SetInputSettings',{inputName:OBS_SRC,inputSettings:{url:t.url,width:hole.w||1280,height:hole.h||720}})}
+      if(show)await obsCall('SetSceneItemTransform',{sceneName:scene,sceneItemId:item,sceneItemTransform:{positionX:hole.x,positionY:hole.y,scaleX:1,scaleY:1,rotation:0,boundsType:'OBS_BOUNDS_NONE',cropLeft:0,cropRight:0,cropTop:0,cropBottom:0}});
+      await obsCall('SetSceneItemEnabled',{sceneName:scene,sceneItemId:item,sceneItemEnabled:show});
+      obsLast=want;obsMsg='';
+    }
+  }catch(e){obsMsg=/No source|not found|No scene items/i.test(e.message)?`no source named "${OBS_SRC}" in this scene`:e.message;obsLast=''}
+  finally{syncing=false;report();if(again){again=false;obsSync()}}
+}
+let lastReport='';
+function report(){
+  if(!OBS_PASS&&OBS_PASS!=='')return;const o={ok:obsOk&&!obsMsg,msg:obsMsg,hole},sig=JSON.stringify(o);if(sig===lastReport)return;lastReport=sig;
+  fetch(API+'/obs',{method:'POST',body:JSON.stringify(o)}).catch(()=>{lastReport=''});
+}
+setInterval(()=>{lastReport='';report()},50e3);
+obsConnect();
+// ---- music (state.music, assets/music.js): plays on the scenes it's ticked for and fades out for the game. ?nomusic turns it off here.
+const NOMUSIC=Q.has('nomusic');let npTitle='';
+const music=nmjMusic($('#music'),{onTitle:t=>{npTitle=t;nowPlaying()},onBlocked:()=>{blocked=true;$('#sound').hidden=false}});
+const musicOn=m=>!NOMUSIC&&S.scene!=='game'&&!!m[musicKey(S.scene)]&&!m.paused;
+function tune(){const m=Object.assign({},MUSIC0,S.music);music.set(m,musicOn(m));nowPlaying()}
+function nowPlaying(){
+  if(!S)return;const m=Object.assign({},MUSIC0,S.music),c=music.credit(),on=musicOn(m)&&m.show&&musicSource(m)&&(npTitle||c);
+  $('#np span').textContent=npTitle||c;$('#np small').textContent=npTitle&&c?c:'';$('#np').classList.toggle('on',!!on);
+}
+// ---- banner from a host
+let bannerT=0;
+function banner(o){
+  const el=$('#banner');el.querySelector('.t').textContent=o.title||'';el.querySelector('.s').textContent=o.sub||'';
+  if(!PORTRAIT)el.style.top=(S&&S.scene==='game'&&hole.h?hole.y+30:110)+'px'; // in Game: under the cameras, over the top of the table
+  el.style.background=o.color||'#3a5a8c';el.classList.toggle('light',o.color==='#f2b84b');
+  el.classList.add('on');clearTimeout(bannerT);bannerT=setTimeout(()=>el.classList.remove('on'),o.ms||6000);
+}
+// ---- live state
+function listen(){
+  const es=new EventSource(API+'/events');
+  es.addEventListener('state',e=>{S=JSON.parse(e.data);vid.config(S);render()});
+  es.addEventListener('fx',e=>{const o=JSON.parse(e.data);if(o.kind==='banner')banner(o);if(o.kind==='obs'&&o.cmd==='reload'&&obsOk)obsCall('PressInputPropertiesButton',{inputName:OBS_SRC,propertyName:'refreshnocache'}).catch(()=>{});if(o.kind==='obs'&&o.cmd==='sync'){obsLast='';obsSync()}});
+  es.addEventListener('closed',()=>{es.close();document.body.innerHTML=''});
+}
+listen();
+</script>
