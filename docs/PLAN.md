@@ -31,7 +31,7 @@ Dropped from StreamOverlay: tokens, challenges, turn entries, submissions, the t
    - the overlay and players' pages put a ring on that camera, plus "PLAYING" and "Alice is playing";
    - the player whose turn it is gets a "Your turn" banner with "Go to BGA" (visual only: no sound, no vibration, no Discord ping);
    - more than one active player (simultaneous turns) highlights all of them.
-7. **Game ends:** the watcher sees the table finish. The overlay can switch to the ending scene with BGA's final standings (no scoring of our own). The game is added to tonight's list (`games[]`: game, table id, winner, ended at).
+7. **Game ends:** the watcher sees the table finish and the winner is taken from BGA's final standings (no scoring of our own). The game is added to tonight's list (`games[]`: game, table id, winner, ended at).
 8. **Next game:** the host presses "Next game" and pastes a new link. The seats are cleared and the people stay. Everyone's phone moves back to step 1 for the new table. Claimed BGA names are remembered for the night, so a player's seat is pre-selected when the same BGA name sits at the next table.
 
 ## Host controls (in the normal app, no control panel)
@@ -86,7 +86,7 @@ The host uses the player app like everyone else (`/host`, password-protected, ke
 3. Player app: waiting room, open table, claim seat, in-game view with the turn banner.
 4. Host tools in the same app (`host.js`): top bar, tile menu, and the Table / Join requests / Stream panel (a bottom sheet on phones).
 5. Overlay: the landscape and portrait layouts above, and the turn ring.
-6. Ending scene with BGA final standings; "Next game" and tonight's game list.
+6. Ending scene: tonight's games with their winners; "Next game".
 7. Playwright smoke tests with the SDK stub (as in StreamOverlay), and the Easypanel deploy.
 
 ## Decided
@@ -95,8 +95,5 @@ The host uses the player app like everyone else (`/host`, password-protected, ke
 - No sound or vibration on "Your turn", and no Discord ping.
 - OBS shows BGA's spectator view.
 - No separate control panel: the host's tools live in the normal app.
-
-## Open questions
-
-- Should the starting screen list everyone in the room, or only those who have claimed seats?
-- Should tonight's game list (with winners) show anywhere on stream, e.g. on the ending screen?
+- The starting screen doesn't list the people playing: it shows the title, the countdown and the background only.
+- The ending screen shows tonight's games, in order, each with its box art, who played and the winner (from BGA's final standings). A tie shows every joint winner. With more than 4 games the rows get smaller, then go into two columns.
