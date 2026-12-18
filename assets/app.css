@@ -22,3 +22,4 @@ input.field:focus,select.field:focus,textarea.field:focus{outline:0;border-color
 .pill.amber{background:var(--amber);color:#1b1404}.pill.red{background:var(--red);color:#fff}.pill.green{background:var(--green);color:#fff}
 .dots::after{content:'';animation:dots 1.5s steps(4) infinite}@keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+input[type=range],input[type=checkbox]{accent-color:var(--amber,#f2b84b)}

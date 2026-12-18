@@ -51,6 +51,22 @@ ok(S.music.src==='ncs'&&S.music.vol===100&&S.music.brk===false&&S.music.url===''
 r=await j(`/r/${C}/host`,{key:BK,action:'banner',title:'Hi'});ok(r.s===403,'player cannot banner');
 r=await j(`/r/${C}/host`,{key:OK,action:'banner',title:'',sub:''});ok(r.s===409,'empty banner refused');
 r=await j(`/r/${C}/host`,{key:OK,action:'banner',title:'Back in 5',color:'amber'});ok(r.s===200,'banner sent');
+// background: settings clamped, bad links refused, upload by a host only, the old upload deleted when replaced
+r=await j(`/r/${C}/host`,{key:OK,action:'bg',mode:'gradient',zoom:9,x:-5,dim:3,blur:99,game:true});S=(await j(`/r/${C}/state`)).v;
+ok(S.bg.mode==='gradient'&&S.bg.zoom===2.5&&S.bg.x===0&&S.bg.dim===0.85&&S.bg.blur===20&&S.bg.game===true,'background settings clamped');
+r=await j(`/r/${C}/host`,{key:OK,action:'bg',url:'javascript:alert(1)'});ok(r.s===409,'bad background link refused');
+r=await j(`/r/${C}/host`,{key:BK,action:'bg',mode:'default'});ok(r.s===403,'player cannot change the background');
+const PNG=Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a1e1c6f30000000049454e44ae426082','hex');
+const up=k=>fetch(`${B}/r/${C}/bgimg`,{method:'POST',headers:{'X-Key':k},body:PNG});
+ok((await up(BK)).status===403,'player cannot upload a background');
+const u1=(await(await up(OK)).json()).url;S=(await j(`/r/${C}/state`)).v;
+ok(/\/av\/bg-\w+\.png$/.test(u1)&&S.bg.url===u1&&S.bg.mode==='custom','background uploaded');
+ok((await fetch(B+u1)).status===200,'uploaded background served');
+const u2=(await(await up(OK)).json()).url;await sleep(200);
+ok(u2!==u1&&(await fetch(B+u1)).status===404,'replaced background deleted');
+r=await j(`/r/${C}/host`,{key:OK,action:'bg',url:'https://example.com/pic.jpg'});await sleep(200);S=(await j(`/r/${C}/state`)).v;
+ok(S.bg.url==='https://example.com/pic.jpg'&&(await fetch(B+u2)).status===404,'link replaces the upload');
+await j(`/r/${C}/host`,{key:OK,action:'bg',mode:'default',zoom:1,x:50,dim:0,blur:0,game:false,url:''});
 // owner handover, leave, close
 r=await j(`/r/${C}/host`,{key:OK,action:'owner',id:AID});S=(await j(`/r/${C}/state`)).v;ok(S.ownerId===AID&&S.people.find(p=>p.id===AID).role==='owner','owner handed to alice');
 r=await j(`/r/${C}/act`,{key:BK,action:'leave'});ok(r.s===200,'bob leaves');

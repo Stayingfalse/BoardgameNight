@@ -41,7 +41,7 @@ node test/browser.mjs    # Playwright: start page, host, phone join, let in, tab
   claim your seat, tonight's games; "Your turn" banner; status chip). Setup/video/voice code comes from StreamOverlay's play page.
 - `assets/host.js`: host tools, inert unless this person is owner/host: scene buttons, join requests (badge, toast, camera previews), link box,
   Next game, Record result, Refresh, seat pickers, camera tile menu (seat, not playing, mute on stream, co-host, owner, remove), ⋯ extras
-  (summary download, reload OBS source, close room), Stream tab (scene, countdown, automatic switching, OBS links/status, texts, video, rename).
+  (summary download, reload OBS source, close room), Stream tab (scene, countdown, automatic switching, OBS links/status, background (link or upload, sliders follow live), music, texts, video, rename).
 - `overlay.html`: `/r/CODE/overlay[/portrait]`, the one OBS source per room. Scenes starting/game/break/ending; one set of camera tiles moved
   between them. Game = cameras across the top (≤5) and down the right side (6+, two columns when one would be too small), a transparent hole with
   opaque bands round it, turn ring + "PLAYING", and a turn bar (`?nobar`). Music plays on the scenes ticked (never Game) with a "now playing" tag; host banners show for a few seconds.
@@ -56,8 +56,11 @@ node test/browser.mjs    # Playwright: start page, host, phone join, let in, tab
 ## Rooms
 - Code: 6 chars from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`, shown `XXX-XXX`; typing ignores case and dashes; `/r/kq7-m2x` redirects to `/r/KQ7M2X`.
 - Storage: `DATA_DIR/rooms/<CODE>/room.json` (+ `.bak`) and `av/` pictures. Written with `saveSoon` (debounced, atomic, flushed on SIGTERM).
-- State: `{code,name,created,ownerId,lastSeen,vdo,people[],table,seats[],active[],games[],known{},scene,start,end,auto{brk,game},obs,music}`.
+- State: `{code,name,created,ownerId,lastSeen,vdo,people[],table,seats[],active[],games[],known{},scene,start,end,auto{brk,game},obs,music,bg}`.
   `music` = `{src:''|preset id|'custom',url,credit,vol,starting,brk,ending,shuffle,show,paused}`.
+  `bg` = `{mode:default|gradient|custom,url,zoom 1–2.5,x,y 0–100,dim 0–0.85,blur 0–20,game}`: the overlay's background behind Starting/Break/Ending
+  (`default` = the amber/blue glow); `game` also shows it round the table in Game (bands go transparent, `#bgl` gets a clip-path with the hole cut out).
+  Uploaded pictures are `av/bg-*.jpg|png|webp` in the room folder (one at a time: the old one is deleted when replaced, unused ones at startup).
   `people[]` = `{id,name,sid,key,avatar,camOff,micOff,joined,role:owner|host|player,away,muted}` (`muted` = muted on stream only).
   `table` = `{id,url,game,gameName,box,status:loading|recruiting|playing|finished|gone,openedBy[],turns,note,error,ended,cancelled}`.
   `seats[]` = `{bgaId,bgaName,order,personId}` (server-owned, rebuilt from the roster, claims kept by bgaId). `active[]` = BGA ids whose turn it is.
@@ -71,12 +74,12 @@ Public: `/`, `/health`, `/time`, `/assets/*`, `POST /rooms {name,hostName,hostCo
 `/r/CODE` (room.html, also for unknown codes: the page says the room is gone), `/r/CODE/overlay[/portrait]`, `/r/CODE/state` (public state),
 `/r/CODE/events[?k=KEY&back=1]` (SSE: `state`, `lobby` (hosts only), `me` {denied|removed}, `fx` {kind:'obs'|'banner'}, `closed`), `/r/CODE/bga` (302 to the
 table's spectator URL, or "No game yet"), `/r/CODE/av/*`, `POST /r/CODE/join {name,key}` → `in` or `waiting`, `POST /r/CODE/me|media {key,…}`,
-`POST /r/CODE/avatar` (raw JPEG/PNG/WebP ≤300 KB, key in `X-Key`), `POST /r/CODE/obs {ok,msg,hole}` (the overlay reports OBS status).
+`POST /r/CODE/avatar` (raw JPEG/PNG/WebP ≤300 KB, key in `X-Key`), `POST /r/CODE/bgimg` (hosts: background picture, raw JPEG/PNG/WebP ≤8 MB, key in `X-Key`), `POST /r/CODE/obs {ok,msg,hole}` (the overlay reports OBS status).
 Signed with a person's key: `POST /r/CODE/act {key, action}`: `opened`, `claim {bgaId}`, `unclaim`, `playing`, `leave` (not the owner).
 Hosts: `POST /r/CODE/host {key, action}`: `admit|deny {id}`, `table {url}`, `nextGame`, `refresh`, `finish {winners?}`, `delGame {i}`, `winner {i,bgaId}`,
 `assign {bgaId, personId|null}`, `role {id, role}`, `owner {id}` (owner only), `remove {id}`, `away {id,away}`, `mute {id,muted}`, `scene {scene}`,
 `countdown {min|add|clear, auto?}`, `room {name}`, `stream {title,sub,endTitle,endSub,brk,game}`, `vdo {mode,res,kbps,liteKbps,mcBase}`,
-`obs {cmd:reload|sync}`, `music {src,url,credit,vol,starting,brk,ending,shuffle,show,paused}`,
+`obs {cmd:reload|sync}`, `bg {mode,url,zoom,x,y,dim,blur,game}` (url: http(s) or the room's own upload), `music {src,url,credit,vol,starting,brk,ending,shuffle,show,paused}`,
 `banner {title,sub,color:blue|amber|green|red,sec}` (fx `banner`: big on the overlay, a toast on room pages; the 🏳 button in the host bar), `summary` (returns tonight's JSON), `close` (owner only). Operator: `/admin`, `POST /admin/close {code}` (Basic auth, `ADMIN_PASSWORD`).
 
 ## Automatic scenes
@@ -107,5 +110,5 @@ The fragment never reaches the server. Fallback without obs-websocket: point the
 ## Gotchas
 - Don't declare page globals named like window properties (`top`, `name`, `status`, `open`, `close`).
 - A CSS `display` overrides `hidden`: `[hidden]{display:none!important}` is in app.css.
-- The Game tab re-renders when state changes; it keeps a half-typed link in `#hLink`. The Stream tab doesn't redraw while an input in it has focus.
+- The Game tab re-renders when state changes; it keeps a half-typed link in `#hLink`. The Stream tab doesn't redraw while a text box or slider in it has focus.
 - Headless tests: each page holds an SSE connection (6 per host per browser), so the overlay runs in its own context.

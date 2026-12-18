@@ -60,6 +60,19 @@ await phone.waitForFunction(() => document.querySelector('#toast.on .t')?.textCo
 // music settings in the Stream tab
 await host.selectOption('#muSrc', 'streambeats'); await host.waitForSelector('#muVol'); ok(true, 'music settings');
 await host.evaluate(() => document.querySelector('#muSrc').scrollIntoView({ block: 'start' })); await sleep(300); await host.screenshot({ path: SHOTS + '/6b-host-music.png' });
+// background: upload a picture, then show it round the table during the game
+const pic = await ov.evaluate(() => { const c = document.createElement('canvas'); c.width = 1920; c.height = 1080; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 1920, 1080);
+  g.addColorStop(0, '#3b2a6b'); g.addColorStop(.5, '#a8452f'); g.addColorStop(1, '#1f5d6b'); x.fillStyle = g; x.fillRect(0, 0, 1920, 1080);
+  for (let i = 0; i < 40; i++) { x.fillStyle = `hsla(${i * 37},70%,60%,.35)`; x.beginPath(); x.arc((i * 211) % 1920, (i * 137) % 1080, 40 + (i % 5) * 30, 0, 7); x.fill(); }
+  return c.toDataURL('image/jpeg', .85).split(',')[1]; });
+await host.selectOption('#bgMode', 'custom'); await host.waitForSelector('#bgFile', { state: 'attached' });
+await host.setInputFiles('#bgFile', { name: 'bg.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(pic, 'base64') });
+await ov.waitForFunction(() => /\/av\/bg-/.test(document.querySelector('#bgi').style.backgroundImage)); ok(true, 'overlay shows the uploaded background');
+await host.waitForSelector('.bgprev'); await host.check('#bgGame');
+await ov.waitForFunction(() => document.querySelector('#bgl.on') && document.querySelector('#bgl').style.clipPath.includes('evenodd')); await sleep(1000);
+ok(await ov.evaluate(() => getComputedStyle(document.querySelector('#bTop')).opacity === '0'), 'background round the table in Game');
+await ov.screenshot({ path: SHOTS + '/5c-overlay-game-bg.png' });
+await host.evaluate(() => document.querySelector('#bgMode').scrollIntoView({ block: 'start' })); await sleep(300); await host.screenshot({ path: SHOTS + '/6c-host-background.png' });
 // game ends -> Break (BREAK_DELAY), tonight's list, ending
 await ctl({ id: '555555', status: 'finished', result: [{ id: '11', name: 'AliceBGA', rank: 1, score: 99 }, { id: '22', name: 'Cez', rank: 2, score: 80 }, { id: '33', name: 'Guest42', rank: 3, score: 3 }] });
 await ov.waitForFunction(() => S.scene === 'break', null, { timeout: 15000 }); await sleep(1200); ok(true, 'overlay went to Break');

@@ -8,7 +8,7 @@ Screen mockups are on the design canvas, "Boardgame Night: screen mockups".
 
 Built: steps 1 to 6 of the build order, plus API and browser smoke tests against a fake BGA (`test/`). Where the build differs from this plan:
 - Join requests reach hosts over SSE (a `lobby` event), so there is no `/feed` polling; admit and deny are host actions (`POST /r/<code>/host`).
-- Music (Starting, Break and Ending, from StreamOverlay) and the host banner (🏳 in the host bar) are built; the background picture isn't yet.
+- Music (Starting, Break and Ending, from StreamOverlay) and the host banner (🏳 in the host bar) and the background (glow, drifting gradient or a picture, optionally round the table in Game) are built.
 - The overlay also sizes the OBS "BGA table" source to the gap between the cameras (`SetSceneItemTransform` and the source's width/height),
   since that gap changes with the number of people.
 - **BGA login wall:** from the build sandbox, BGA sent anonymous visitors of every live game page (`/<n>/<game>?table=ID`) to its login page

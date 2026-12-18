@@ -193,13 +193,50 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
     box.querySelectorAll('[data-mu]').forEach(c => c.onchange = () => hostCall('music', { [c.dataset.mu]: c.checked }));
     if (q('#muPrev')) q('#muPrev').onclick = e => listen(e.target);
   }
+  // ---- background picture: default glow, drifting gradient or a picture (link or upload), with zoom/position/darken/blur
+  const BG0 = { mode: 'default', url: '', zoom: 1, x: 50, y: 50, dim: 0, blur: 0, game: false };
+  const bgSliders = [['zoom', 'Zoom', 1, 2.5, .05], ['x', 'Left ↔ right', 0, 100, 1], ['y', 'Top ↕ bottom', 0, 100, 1], ['dim', 'Darken', 0, .85, .05], ['blur', 'Blur', 0, 20, 1]];
+  function bgHTML() {
+    const g = Object.assign({}, BG0, S.bg), own = /^\/r\/[A-Z0-9]{6}\/av\/bg-/.test(g.url);
+    return `<div class=sec><h3>Background</h3>
+      <select class=field id=bgMode><option value=default>Boardgame Night glow</option><option value=gradient>Drifting gradient</option><option value=custom>Picture</option></select>
+      ${g.mode === 'custom' ? `${g.url ? `<div class=bgprev style="background-image:url(${esc(JSON.stringify(g.url))});background-position:${g.x}% ${g.y}%"></div>` : ''}
+        <label class=lb>Picture link${own ? ' (uploaded)' : ''}</label><div class=copyrow><input class=field id=bgUrl maxlength=500 value="${own ? '' : esc(g.url)}" placeholder="${own ? 'Uploaded picture' : 'https://…'}"><button class="btn sm" id=bgSave>Use link</button></div>
+        <div class=row2 style="margin-top:6px"><label class="btn sm ghost" style="cursor:pointer">Upload a picture<input type=file id=bgFile accept="image/jpeg,image/png,image/webp" hidden></label><span class="small muted">JPEG, PNG or WebP, 8 MB at most. 1920×1080 or bigger looks best.</span></div>` : ''}
+      ${bgSliders.filter(([k]) => g.mode === 'custom' || k === 'dim').map(([k, n, lo, hi, st]) => `<label class=lb>${n} <span id=bgv_${k}>${k === 'dim' ? Math.round(g[k] * 100) + '%' : g[k]}</span></label><input type=range data-bg=${k} min=${lo} max=${hi} step=${st} value=${g[k]} style="width:100%">`).join('')}
+      <label class=chk style="margin-top:8px"><input type=checkbox id=bgGame${g.game ? ' checked' : ''}> Also round the table during the game</label>
+      ${g.mode === 'custom' ? '<div style="margin-top:8px"><button class="btn sm ghost" id=bgReset>Reset zoom and position</button></div>' : ''}
+      <p class="small muted" style="margin:6px 0 0">Shows behind the Starting, Break and Ending screens.</p></div>`;
+  }
+  function wireBg(box) {
+    const q = s => box.querySelector(s);
+    q('#bgMode').value = (S.bg && S.bg.mode) || 'default';
+    q('#bgMode').onchange = e => hostCall('bg', { mode: e.target.value });
+    q('#bgGame').onchange = e => hostCall('bg', { game: e.target.checked });
+    let t = 0;
+    box.querySelectorAll('[data-bg]').forEach(r => {
+      const k = r.dataset.bg, show = () => { const v = box.querySelector('#bgv_' + k); if (v) v.textContent = k === 'dim' ? Math.round(r.value * 100) + '%' : r.value; };
+      r.oninput = () => { show(); clearTimeout(t); t = setTimeout(() => hostCall('bg', { [k]: +r.value }), 150); }; // the overlay follows while dragging
+      r.onchange = () => { clearTimeout(t); hostCall('bg', { [k]: +r.value }); r.blur(); };
+    });
+    if (q('#bgSave')) q('#bgSave').onclick = e => hostCall('bg', { url: q('#bgUrl').value.trim(), mode: 'custom' }, e.target);
+    if (q('#bgReset')) q('#bgReset').onclick = e => hostCall('bg', { zoom: 1, x: 50, y: 50, blur: 0 }, e.target);
+    if (q('#bgFile')) q('#bgFile').onchange = async e => {
+      const f = e.target.files[0]; if (!f) return; if (f.size > 8e6) return toast('Picture too big', '8 MB at most');
+      try {
+        const r = await fetch(API + '/bgimg', { method: 'POST', headers: { 'X-Key': mineR.key, 'Content-Type': 'application/octet-stream' }, body: f }), j = await r.json().catch(() => ({}));
+        if (!r.ok) return toast('Upload failed', j.error || '');
+        toast('Background set');
+      } catch { toast('Upload failed'); }
+    };
+  }
   // ---- Stream tab: scene, countdown, automatic switching, OBS links and status, texts, video, room
   let streamSig = '';
   function drawStream() {
     const box = $('#pStream'); if (box.hidden) return;
-    const sig = JSON.stringify([S.scene, S.start, S.end, S.auto, S.obs, S.vdo, S.name, mine().role, S.store, S.music]);
+    const sig = JSON.stringify([S.scene, S.start, S.end, S.auto, S.obs, S.vdo, S.name, mine().role, S.store, S.music, S.bg]);
     if (sig === streamSig) return;
-    if (box.contains(document.activeElement) && document.activeElement.matches('input:not([type]),input[type=text],textarea')) return; // don't redraw under someone typing
+    if (box.contains(document.activeElement) && document.activeElement.matches('input:not([type]),input[type=text],input[type=range],textarea')) return; // don't redraw under someone typing or dragging
     streamSig = sig;
     const base = location.origin + '/r/' + CODE, v = S.vdo, obsSeen = S.obs && S.obs.t && Date.now() - S.obs.t < 120e3;
     const cp = (id, val) => `<div class=copyrow><input class=field readonly value="${esc(val)}" id=${id}><button class="btn sm" data-copy=${id}>Copy</button></div>`;
@@ -219,6 +256,7 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
       <p class="small muted" style="margin:8px 0 0">To switch tables by itself, turn on OBS's WebSocket server (Tools → WebSocket Server Settings), name the BGA source <b>BGA table</b>, and add <span class=code>#obs=PASSWORD</span> to the overlay's URL. Without it, tick "Refresh browser when scene becomes active" on the BGA source.</p>
       <div style="margin-top:8px">${obsSeen ? (S.obs.ok ? '<span class="pill green">OBS connected</span>' : `<span class="pill red">OBS: ${esc(S.obs.msg || 'not connected')}</span>`) : '<span class=pill>No overlay with an OBS password running</span>'}
        <button class="btn sm ghost" id=sReload>Reload BGA source</button></div>${obsSeen && S.obs.hole && S.obs.hole.w ? `<p class="small muted" style="margin:6px 0 0">Table area: ${S.obs.hole.w}×${S.obs.hole.h} at ${S.obs.hole.x},${S.obs.hole.y}</p>` : ''}</div>
+     ${bgHTML()}
      ${musicHTML()}
      <div class=sec><h3>Screens</h3>
       <label class=lb>Starting screen title</label><input class=field id=sT1 maxlength=60 value="${esc(S.start.title)}" placeholder="${esc(S.name)}">
@@ -247,7 +285,7 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
     $('#vRes').onchange = e => hostCall('vdo', { res: +e.target.value });
     $('#vKbps').onchange = e => hostCall('vdo', { kbps: +e.target.value });
     $('#rSave').onclick = e => hostCall('room', { name: $('#rN').value }, e.target);
-    wireMusic(box);
+    wireMusic(box); wireBg(box);
   }
   window.hostRender = () => { if (preview) preview.set(Object.assign({}, MUSIC0, S.music, { paused: false }), true); if (!H()) return; drawBar(); if (curTab === 'join') drawJoin(); if (curTab === 'stream') drawStream(); };
 })();

@@ -56,12 +56,14 @@ const defaults = (code, name) => ({
   scene: 'starting', start: { at: null, auto: true, title: '', sub: '' }, end: { title: '', sub: '' },
   auto: { brk: true, game: true }, obs: { ok: false, msg: '', t: 0 },
   music: { src: '', url: '', credit: '', vol: 35, starting: true, brk: true, ending: true, shuffle: true, show: true, paused: false },
+  bg: { mode: 'default', url: '', zoom: 1, x: 50, y: 50, dim: 0, blur: 0, game: false },
 });
 function runtime(s) { return { s, lobby: new Map(), clients: new Set(), online: new Map(), offSince: new Map(), unwatch: null, brkT: null }; }
 for (const c of (() => { try { return fs.readdirSync(ROOMS); } catch { return []; } })()) {
   const code = normCode(c), s = code && readJSON(fileOf(code), v => v && v.code === code && Array.isArray(v.people));
   if (!s) continue;
   const d = defaults(code, s.name); for (const k of Object.keys(d)) if (s[k] === undefined) s[k] = d[k];
+  for (const k of ['music', 'bg']) s[k] = Object.assign(d[k], s[k]);
   const R = runtime(s); rooms.set(code, R);
   if (s.table && !s.table.ended) watchTable(R);
 }
@@ -148,6 +150,8 @@ const sha = s => crypto.createHash('sha256').update(String(s)).digest();
 const same = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
 const esc = s => String(s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 const avUrl = (code, f) => `/r/${code}/av/${f}`;
+const bgFile = (code, u) => { const m = typeof u === 'string' && u.match(/^\/r\/([A-Z0-9]{6})\/av\/(bg-\w+\.(?:jpg|png|webp))$/); return m && m[1] === code ? m[2] : ''; };
+const dropBg = (code, u) => { const f = bgFile(code, u); if (f) fs.unlink(path.join(avDir(code), f), () => {}); };
 const dropAvatar = (code, u) => { const m = typeof u === 'string' && u.match(/^\/r\/[A-Z0-9]{6}\/av\/(av-\w+\.(?:jpg|png|webp))$/); if (m) fs.unlink(path.join(avDir(code), m[1]), () => {}); };
 const meOf = (p, status) => ({ status, id: p.id, sid: p.sid, name: p.name, role: p.role || 'player', avatar: p.avatar || '' });
 
@@ -274,6 +278,23 @@ function hostAct(R, me, b) {
       if (b.credit !== undefined) m.credit = clean(b.credit, 120);
       if (b.vol !== undefined) m.vol = Math.max(0, Math.min(100, Math.round(+b.vol) || 0));
       for (const k of ['starting', 'brk', 'ending', 'shuffle', 'show', 'paused']) if (b[k] !== undefined) m[k] = !!b[k];
+      break;
+    }
+    case 'bg': { // background picture of the starting/break/ending scenes (and round the table in Game when bg.game)
+      const g = s.bg, num = (v, lo, hi, d) => { const n = +v; return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+      if (b.url !== undefined) {
+        const u = clean(b.url, 500), own = bgFile(s.code, u);
+        if (u && !own && !/^https?:\/\/[^\s"'()\\]+$/i.test(u)) return 'Use an http(s) link to a picture';
+        if (u !== g.url) dropBg(s.code, g.url);
+        g.url = u; if (u && b.mode === undefined) g.mode = 'custom';
+      }
+      if (b.mode !== undefined) g.mode = ['default', 'gradient', 'custom'].includes(b.mode) ? b.mode : 'default';
+      if (b.zoom !== undefined) g.zoom = num(b.zoom, 1, 2.5, 1);
+      if (b.x !== undefined) g.x = Math.round(num(b.x, 0, 100, 50));
+      if (b.y !== undefined) g.y = Math.round(num(b.y, 0, 100, 50));
+      if (b.dim !== undefined) g.dim = num(b.dim, 0, 0.85, 0);
+      if (b.blur !== undefined) g.blur = Math.round(num(b.blur, 0, 20, 0));
+      if (b.game !== undefined) g.game = !!b.game;
       break;
     }
     case 'banner': { // a big message over the stream (and a toast on everyone's page) for a few seconds
@@ -448,6 +469,16 @@ const server = http.createServer(async (req, res) => {
       if (s.people.includes(who)) commit(R); else pushLobby(R);
       return json(res, { avatar: who.avatar });
     }
+    if (rest === '/bgimg') { // a host uploads a background picture (raw JPEG/PNG/WebP, key in X-Key); the overlay shows it straight away
+      const who = personBy(R, String(req.headers['x-key'] || ''));
+      if (!isHost(who)) return fail(res, 'Only hosts can do that', 403);
+      const buf = await raw(req, 8e6); if (!buf) return fail(res, 'Picture too big (8 MB at most)', 413);
+      const ext = buf[0] === 0xff && buf[1] === 0xd8 ? 'jpg' : buf.slice(0, 4).toString('hex') === '89504e47' ? 'png' : buf.slice(8, 12).toString() === 'WEBP' ? 'webp' : '';
+      if (!ext) return fail(res, 'Send a JPEG, PNG or WebP picture');
+      const f = 'bg-' + rnd(8) + '.' + ext; fs.mkdirSync(avDir(code), { recursive: true }); fs.writeFileSync(path.join(avDir(code), f), buf);
+      dropBg(code, s.bg.url); Object.assign(s.bg, { url: avUrl(code, f), mode: 'custom' }); commit(R);
+      return json(res, { url: s.bg.url });
+    }
     const b = await body(req), k = String(b.key || ''), me = personBy(R, k);
     if (rest === '/me') {
       if (me) return json(res, { key: me.key, ...meOf(me, 'in') });
@@ -482,8 +513,8 @@ const server = http.createServer(async (req, res) => {
 // pictures nobody uses any more (lobby entries are gone after a restart)
 setTimeout(() => {
   for (const R of rooms.values()) fs.readdir(avDir(R.s.code), (e, names) => {
-    if (e) return; const used = new Set(R.s.people.map(p => (p.avatar || '').split('/').pop()));
-    names.filter(n => n.startsWith('av-') && !used.has(n)).forEach(n => fs.unlink(path.join(avDir(R.s.code), n), () => {}));
+    if (e) return; const used = new Set(R.s.people.map(p => (p.avatar || '').split('/').pop()).concat(bgFile(R.s.code, R.s.bg.url)));
+    names.filter(n => (n.startsWith('av-') || n.startsWith('bg-')) && !used.has(n)).forEach(n => fs.unlink(path.join(avDir(R.s.code), n), () => {}));
   });
 }, 5000);
 server.listen(PORT, HOST, () => console.log(`Boardgame Night on http://${HOST}:${PORT}`));
