@@ -34,7 +34,7 @@ It also imitates Codenames (lobby at `/cn`, a shard at `/cn/0`, Socket.IO over `
 active:'team/role', clue, tip {i,pid,on}, reveal:i, gameover {team,reason}, next}`, `GET /_cn?room=` → `{players, match, watchers}`. Fake rooms outlive a test run, so the tests use a new room name each time.
 `sh-players.mjs`: scripted Secret Hitler players (`play({base, lobby, names, start, gate})`, also a CLI); they take free pictures and only
 make legal moves, once per situation (the server disconnects a player for a refused move). The Secret Hitler tests are skipped when nothing answers on `SH`/`SH_BASE`.
-Gradle: the wrapper (7.4.2) fails on Java 21; use a Gradle 8 (`gradle`). Maven Central sometimes answers 429: try again.
+Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Maven Central sometimes answers 429: try again.
 `sdk-stub.js` replaces the VDO.Ninja SDK in the browser test (canvas video per stream id). Kill test servers by PID, not `pkill -f` (it matches your own shell).
 
 ## Files
