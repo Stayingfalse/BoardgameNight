@@ -13,8 +13,13 @@ const nameKey = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''
 
 // ---- room codes: 6 characters from an alphabet without look-alikes (no 0/O, 1/I/L), shown as XXX-XXX
 const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const normCode = s => { const c = String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return c.length === 6 && [...c].every(ch => ALPHA.includes(ch)) ? c : ''; };
+// Or a name the host picks (3-20 letters and digits, e.g. Benwell): the same room every week, so OBS links never change.
+// The code (folder, keys) is always upper case; `slug` keeps the name as the host typed it, for links. Case and dashes are ignored when typed.
+const normCode = s => { const c = String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return c.length >= 3 && c.length <= 20 ? c : ''; };
 const showCode = c => c.slice(0, 3) + '-' + c.slice(3);
+const disp = st => st.named ? st.slug : showCode(st.code), linkOf = st => st.named ? st.slug : st.code;
+const NAME_RE = /^[A-Za-z0-9]{3,20}$/;
+const NAMED_IDLE = (+process.env.NAMED_IDLE || 3 * 3600) * 1000; // a named room empty this long closes (its name is free: whoever opens /r/NAME next can create it again)
 const newCode = () => { for (;;) { const b = crypto.randomBytes(6); const c = [...b].map(x => ALPHA[x % ALPHA.length]).join(''); if (!rooms.has(c)) return c; } };
 
 // ---- persistence: one folder per room (room.json + pictures), written atomically (tmp + rename) with a rolling .bak,
@@ -75,6 +80,7 @@ for (const c of (() => { try { return fs.readdirSync(ROOMS); } catch { return []
   if (!s) continue;
   const d = defaults(code, s.name); for (const k of Object.keys(d)) if (s[k] === undefined) s[k] = d[k];
   for (const k of ['music', 'bg']) s[k] = Object.assign(d[k], s[k]);
+  if (s.named && !NAME_RE.test(s.slug || '')) s.slug = code;
   const R = runtime(s); rooms.set(code, R);
   if (s.table && (!s.table.ended || isCn(s.table))) watchTable(R); // a Codenames room is followed after a game too (Play again)
 }
@@ -166,9 +172,9 @@ const sha = s => crypto.createHash('sha256').update(String(s)).digest();
 const same = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
 const esc = s => String(s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 const avUrl = (code, f) => `/r/${code}/av/${f}`;
-const bgFile = (code, u) => { const m = typeof u === 'string' && u.match(/^\/r\/([A-Z0-9]{6})\/av\/(bg-\w+\.(?:jpg|png|webp))$/); return m && m[1] === code ? m[2] : ''; };
+const bgFile = (code, u) => { const m = typeof u === 'string' && u.match(/^\/r\/([A-Z0-9]{3,20})\/av\/(bg-\w+\.(?:jpg|png|webp))$/); return m && m[1] === code ? m[2] : ''; };
 const dropBg = (code, u) => { const f = bgFile(code, u); if (f) fs.unlink(path.join(avDir(code), f), () => {}); };
-const dropAvatar = (code, u) => { const m = typeof u === 'string' && u.match(/^\/r\/[A-Z0-9]{6}\/av\/(av-\w+\.(?:jpg|png|webp))$/); if (m) fs.unlink(path.join(avDir(code), m[1]), () => {}); };
+const dropAvatar = (code, u) => { const m = typeof u === 'string' && u.match(/^\/r\/[A-Z0-9]{3,20}\/av\/(av-\w+\.(?:jpg|png|webp))$/); if (m) fs.unlink(path.join(avDir(code), m[1]), () => {}); };
 const meOf = (p, status) => ({ status, id: p.id, sid: p.sid, name: p.name, role: p.role || 'player', avatar: p.avatar || '' });
 
 function closeRoom(code, why) {
@@ -179,15 +185,16 @@ function closeRoom(code, why) {
   fs.rm(dirOf(code), { recursive: true, force: true }, () => {});
   console.log('closed room', code, why || '');
 }
-// rooms close after 24 hours with nobody online; lobby entries go after 90 s with their page closed
+// rooms close after 24 hours with nobody online (named rooms: after NAMED_IDLE, 3 hours); lobby entries go after 90 s with their page closed
 setInterval(() => {
   const now = Date.now();
   for (const [code, R] of rooms) {
     const anyone = R.s.people.some(p => isOn(R, p.key));
     if (anyone) { R.s.lastSeen = now; saveSoon(fileOf(code), () => R.s); }
-    else if (now - (R.s.lastSeen || R.s.created) > 864e5) closeRoom(code, 'Nobody has been in this room for 24 hours');
+    else if (!R.s.named && now - (R.s.lastSeen || R.s.created) > 864e5) closeRoom(code, 'Nobody has been in this room for 24 hours');
+    else if (R.s.named && now - (R.s.lastSeen || R.s.created) > NAMED_IDLE) closeRoom(code, 'Nobody has been in this room for a while');
   }
-}, 5 * 60e3);
+}, Math.min(5 * 60e3, NAMED_IDLE / 4));
 setInterval(() => {
   const now = Date.now();
   for (const R of rooms.values()) {
@@ -381,7 +388,7 @@ function adminAuth(req, res) {
 function adminPage() {
   const rows = [...rooms.values()].sort((a, b) => b.s.created - a.s.created).map(R => {
     const on = R.s.people.filter(p => isOn(R, p.key)).length, age = Math.round((Date.now() - R.s.created) / 36e5 * 10) / 10;
-    return `<tr><td><b>${showCode(R.s.code)}</b></td><td>${esc(R.s.name)}</td><td>${R.s.people.length} (${on} online)</td><td>${R.s.games.length}</td><td>${age} h</td><td><button data-c="${R.s.code}">Close</button></td></tr>`;
+    return `<tr><td><b>${esc(disp(R.s))}</b></td><td>${esc(R.s.name)}</td><td>${R.s.people.length} (${on} online)</td><td>${R.s.games.length}</td><td>${age} h</td><td><button data-c="${R.s.code}">Close</button></td></tr>`;
   }).join('');
   return `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Boardgame Night admin</title>
 <style>body{font:15px system-ui,sans-serif;background:#12141a;color:#e8e6e1;padding:20px}table{border-collapse:collapse}td,th{padding:6px 12px;border-bottom:1px solid #2a2e38;text-align:left}button{cursor:pointer}</style>
@@ -406,33 +413,45 @@ const server = http.createServer(async (req, res) => {
     if (p === '/rooms' && M === 'POST') {
       const b = await body(req), ip = ipOf(req);
       if (HOST_CODE && !same(String(b.hostCode || ''), HOST_CODE)) return fail(res, 'Wrong host code', 403);
-      const name = clean(b.name, 40), host = clean(b.hostName, 30);
+      const name = clean(b.name, 40), host = clean(b.hostName, 30), slug = String(b.slug || '').trim().replace(/[\s-]+/g, '');
+      if (slug) { // a named room: already yours (your key) → back into it; someone else's → taken
+        if (!NAME_RE.test(slug)) return fail(res, 'A room link name is 3 to 20 letters and numbers, like Benwell.');
+        const ex = rooms.get(slug.toUpperCase()), mine = ex && b.key && ex.s.people.find(q => q.key && same(q.key, String(b.key)));
+        if (mine) return json(res, { code: ex.s.code, slug: linkOf(ex.s), show: disp(ex.s), key: mine.key, again: true, ...meOf(mine, 'in') });
+        if (ex) return fail(res, 'There is already a room called ' + ex.s.slug + '. Pick another name, or join it from Join a room.', 409);
+      }
       if (!name || !host) return fail(res, 'Give the room a name and enter your name');
       if (rooms.size >= MAX_ROOMS) return fail(res, 'This server has as many rooms open as it can take. Try again later.', 503);
       if (limited('host', ip, MAX_PER_IP, 864e5)) return fail(res, `You can host ${MAX_PER_IP} rooms a day from here. Rejoin one you already have from the start page.`, 429);
-      const code = newCode(), s = defaults(code, name), me = { id: uid(), name: host, sid: 'bgn' + rnd(5), key: rnd(16), avatar: '', joined: true, role: 'owner', away: false, muted: false };
-      s.people.push(me); s.ownerId = me.id;
+      const code = slug ? slug.toUpperCase() : newCode(), s = defaults(code, name), me = { id: uid(), name: host, sid: 'bgn' + rnd(5), key: rnd(16), avatar: '', joined: true, role: 'owner', away: false, muted: false };
+      s.people.push(me); s.ownerId = me.id; if (slug) { s.named = true; s.slug = slug; }
       const R = runtime(s); rooms.set(code, R); writeNow(fileOf(code), s);
       console.log('new room', code);
-      return json(res, { code, show: showCode(code), key: me.key, ...meOf(me, 'in') });
+      return json(res, { code, slug: linkOf(s), show: disp(s), key: me.key, ...meOf(me, 'in') });
     }
     // does a code exist? (rate-limited; an unknown code and a full room give different answers only after this limit)
-    let m = p.match(/^\/rooms\/([A-Za-z0-9-]{6,7})$/);
+    let m = p.match(/^\/rooms\/([A-Za-z0-9-]{3,24})$/);
     if (m && M === 'GET') {
       if (limited('lookup', ipOf(req), 20, 60e3)) return fail(res, 'Too many tries. Wait a minute and try again.', 429);
-      const R = rooms.get(normCode(m[1])); if (!R) return fail(res, 'No open room with that code. Check it with your host.', 404);
-      return json(res, { code: R.s.code, show: showCode(R.s.code), name: R.s.name, full: R.s.people.length >= ROOM_SIZE });
+      const R = rooms.get(normCode(m[1])); if (!R) return fail(res, 'No open room with that code or name. Check it with your host.', 404);
+      return json(res, { code: R.s.code, slug: linkOf(R.s), show: disp(R.s), name: R.s.name, full: R.s.people.length >= ROOM_SIZE });
     }
 
-    m = p.match(/^\/r\/([A-Za-z0-9-]{6,7})(\/.*)?$/);
+    m = p.match(/^\/r\/([A-Za-z0-9-]{3,24})(\/.*)?$/);
     if (!m) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found'); }
     const code = normCode(m[1]), rest = m[2] || '', R = rooms.get(code);
-    if (code && m[1] !== code && M === 'GET' && !rest.startsWith('/av/')) { // canonical form in the address bar: /r/KQ7M2X
-      res.writeHead(301, { Location: '/r/' + code + rest + u.search }); return res.end();
+    const canon = R ? linkOf(R.s) : m[1].replace(/-/g, ''); // the address bar shows /r/KQ7M2X or /r/Benwell (an unknown room keeps its case: it may be hosted again)
+    if (code && m[1] !== canon && M === 'GET' && !rest.startsWith('/av/')) {
+      res.writeHead(302, { Location: '/r/' + canon + rest + u.search }); return res.end();
     }
     if (!R) {
       if (M === 'GET' && (rest === '' || rest === '/')) return page(res, 'room.html'); // the page explains the room is gone
+      if (M === 'GET' && /^\/overlay(\/portrait)?\/?$/.test(rest)) return page(res, 'overlay.html'); // OBS keeps it open: it waits for the room to open
       if (M === 'GET' && rest === '/bga') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<body style="background:#12141a"></body>'); }
+      if (M === 'GET' && rest === '/state') { // 404, with a stand-in for the overlay: the Starting scene of an empty room named after the link
+        const ph = defaults(code, m[1].replace(/-/g, '')); delete ph.vdo; ph.placeholder = true;
+        res.writeHead(404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ error: 'No open room with that code', placeholder: ph }));
+      }
       return fail(res, 'No open room with that code', 404);
     }
     const s = R.s;
@@ -461,7 +480,7 @@ const server = http.createServer(async (req, res) => {
       req.on('close', () => {
         R.clients.delete(res);
         if (who || lob) {
-          const n = (R.online.get(k) || 1) - 1; if (n > 0) R.online.set(k, n); else { R.online.delete(k); R.offSince.set(k, Date.now()); }
+          const n = (R.online.get(k) || 1) - 1; if (n > 0) R.online.set(k, n); else { R.online.delete(k); R.offSince.set(k, Date.now()); if (who) s.lastSeen = Date.now(); }
           if (rooms.get(code) === R) { if (who) commit(R, false); else pushLobby(R); }
         }
       });
@@ -528,7 +547,7 @@ const server = http.createServer(async (req, res) => {
     if (rest === '/host') {
       if (!isHost(me)) return fail(res, 'Only hosts can do that', 403);
       if (b.action === 'table') { const e = await setTable(R, String(b.url || '').slice(0, 500)); return e ? fail(res, e) : json(res, { ok: true }); }
-      if (b.action === 'summary') return json(res, { room: s.name, code: showCode(code), created: s.created, people: s.people.map(p => p.name), games: s.games });
+      if (b.action === 'summary') return json(res, { room: s.name, code: disp(s), created: s.created, people: s.people.map(p => p.name), games: s.games });
       const e = hostAct(R, me, b);
       if (e === 'closed') return json(res, { ok: true });
       return e ? fail(res, e, 409) : json(res, { ok: true });

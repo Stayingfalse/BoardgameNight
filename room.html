@@ -5,6 +5,7 @@ html,body{height:100%;overflow:hidden}
 /* full-screen panels: welcome, camera setup, waiting room, messages */
 .panel{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(20px + env(safe-area-inset-top)) 18px calc(20px + env(safe-area-inset-bottom));text-align:center;background:var(--bg);overflow:auto}
 .panel h1{font-size:28px;color:var(--amber)}.panel p{margin:0;max-width:460px;color:var(--dim)}
+#mk{display:flex;flex-direction:column;gap:10px;width:min(360px,100%);margin-top:6px}#mk p{margin:0 0 2px}
 .panel .room{font-size:14px;color:var(--dim)}.panel .room b{color:var(--ink)}
 #nameIn{font-size:20px;text-align:center;width:min(320px,100%)}
 #setup{justify-content:flex-start}
@@ -124,7 +125,11 @@ html,body{height:100%;overflow:hidden}
  <p class=small>Keep this page open. You'll go straight in when you're admitted.</p>
  <button class=link id=waitSetup>Camera &amp; mic settings</button>
 </div>
-<div id=msgbox class=panel hidden><h1 id=mH></h1><p id=mP></p><button id=mGo class="btn pri big">Ask to join again</button><a class=link href="/">Start page</a></div>
+<div id=msgbox class=panel hidden><h1 id=mH></h1><p id=mP></p><button id=mGo class="btn pri big">Ask to join again</button>
+ <div id=mk hidden><p class=small>Hosting tonight? Create <b class=code id=mkLink></b> and share the link: people who join wait until you let them in.</p>
+  <input id=mkRoom class=field maxlength=40 placeholder="Room name, e.g. Friday Games"><input id=mkName class=field maxlength=30 placeholder="Your name" autocomplete=nickname>
+  <input id=mkHc class=field maxlength=60 placeholder="Host code (ask the person who runs this server)" hidden>
+  <button id=mkGo class="btn pri big">Create this room</button><div id=mkErr class=err></div></div><a class=link href="/">Start page</a></div>
 
 <div id=bar>
  <div class=rn><b id=rName></b><button id=rCode title="Copy the join link"></button></div>
@@ -156,7 +161,10 @@ html,body{height:100%;overflow:hidden}
 // This browser keeps one key per room (localStorage bgn.rooms = {CODE: {key, name, room}}); a host link (#k=KEY) signs in as that person.
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}},keep=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
-const CODE=(location.pathname.match(/^\/r\/([A-Z0-9]{6})/)||[])[1]||'',SHOW=CODE.slice(0,3)+'-'+CODE.slice(3),API='/r/'+CODE;
+// the address is /r/KQ7M2X (a code, shown KQ7-M2X) or /r/Benwell (a room name the host picked); CODE is the upper-case key the server and bgn.rooms use
+const SEG=(location.pathname.match(/^\/r\/([A-Za-z0-9]{3,20})/)||[])[1]||'',CODE=SEG.toUpperCase(),API='/r/'+SEG;
+let LINK=SEG,SHOW=/^[A-Z2-9]{6}$/.test(SEG)?SEG.slice(0,3)+'-'+SEG.slice(3):SEG;
+const roomIds=st=>{LINK=st.named?st.slug:st.code;SHOW=st.named?st.slug:st.code.slice(0,3)+'-'+st.code.slice(3)};
 const nameKey=s=>String(s||'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
 let rooms=load('bgn.rooms',{}),mineR=rooms[CODE]||{},me=null,S=null,phase='welcome',local=null,es=null,audioCtx=null,meterSrc=null,micOn=true,camOn=true,els=[],lobby=[];
 const fromHash=(location.hash.match(/[#&]k=([0-9a-f]{16,64})/)||[])[1];
@@ -184,7 +192,23 @@ function setPhase(ph){
   if(ph==='wait'){$('#waitH').textContent='Hi '+me.name+'!';const v=$('#waitPrev video');if(local)v.srcObject=local}
   if(ph==='game')render();
 }
-function msg(h,p,btn){$('#mH').textContent=h;$('#mP').textContent=p;$('#mGo').hidden=!btn;if(btn)$('#mGo').textContent=btn;setPhase('msg')}
+// a room that isn't open (closed, or never made): anyone can create it under this name, and becomes its owner
+function offerCreate(){
+  $('#mk').hidden=false;$('#mkLink').textContent=location.host+'/r/'+SEG;$('#mkName').value=load('bgn.name','');
+  $('#mkGo').onclick=async()=>{
+    const room=$('#mkRoom').value.trim()||SEG,me=$('#mkName').value.trim();$('#mkErr').textContent='';
+    if(!me){$('#mkName').focus();$('#mkErr').textContent='Enter your name';return}
+    $('#mkGo').disabled=true;
+    try{
+      const r=await fetch('/rooms',{method:'POST',body:JSON.stringify({name:room,hostName:me,slug:SEG,hostCode:$('#mkHc').value})}),j=await r.json();
+      if(r.status===403){$('#mkHc').hidden=false;$('#mkHc').focus();throw new Error($('#mkHc').value?'Wrong host code':'This server asks for a host code to create rooms')}
+      if(!r.ok)throw new Error(j.error||'Could not create the room');
+      keep('bgn.name',me);rooms=load('bgn.rooms',{});rooms[j.code]={key:j.key,name:me,room,slug:j.slug,show:j.show};keep('bgn.rooms',rooms);
+      location.replace('/r/'+j.slug);
+    }catch(e){$('#mkErr').textContent=e.message;$('#mkGo').disabled=false}
+  };
+}
+function msg(h,p,btn){$('#mk').hidden=true;$('#mH').textContent=h;$('#mP').textContent=p;$('#mGo').hidden=!btn;if(btn)$('#mGo').textContent=btn;setPhase('msg')}
 
 // ---- server events (opened with our key, so hosts see we're online)
 function listen(){
@@ -201,7 +225,7 @@ function listen(){
 }
 let wasHost=null,lastActive='',lastTable='';
 function onState(){
-  document.title=S.name+' · Boardgame Night';$('#rName').textContent=S.name;$('#rCode').textContent=SHOW;
+  roomIds(S);document.title=S.name+' · Boardgame Night';$('#rName').textContent=S.name;$('#rCode').textContent=SHOW;
   $('#wRoom').innerHTML=$('#waitRoom').innerHTML='Room <b>'+esc(S.name)+'</b> · <span class=code>'+SHOW+'</span>';
   if(mineR.room!==S.name&&mineR.key){mineR.room=S.name;saveMine()}
   if(me&&local)vid.config(S);
@@ -223,7 +247,7 @@ function onState(){
   if(!window.isSecureContext)$('#wErr').textContent='This page is not on HTTPS, so your browser will block the camera. Use the https:// address.';
   $('#nameIn').value=mineR.name||load('bgn.name','');
   const r=await fetch(API+'/state').catch(()=>null);
-  if(!r||r.status===404){delete rooms[CODE];keep('bgn.rooms',rooms);msg('No open room with that code',"It may have closed. Check the code with your host.");return}
+  if(!r||r.status===404){delete rooms[CODE];keep('bgn.rooms',rooms);msg(SHOW+" isn't open right now","Nobody is hosting it at the moment. If you were invited, check the code or name with your host.");if(r)offerCreate();return}
   listen();
   if(!mineR.key)return;
   try{const r2=await fetch(API+'/me',{method:'POST',body:JSON.stringify({key:mineR.key})});if(!r2.ok)throw 0;me=await r2.json()}catch{me=null;return}
@@ -337,7 +361,7 @@ $('#mGo').onclick=async()=>{setPhase('setup');await openDevices()};
 $('#bMic').onclick=()=>{micOn=!micOn;local&&local.getAudioTracks().forEach(t=>t.enabled=micOn);$('#bMic').classList.toggle('off',!micOn);sendMedia();render()};
 $('#bCam').onclick=()=>{if(!hasCam()){setPhase('setup');openDevices();return}camOn=!camOn;local.getVideoTracks().forEach(t=>t.enabled=camOn);$('#bCam').classList.toggle('off',!camOn);sendMedia();render()};
 const copyText=(t,label)=>navigator.clipboard.writeText(t).then(()=>toast('Copied',label||''),()=>prompt('Copy this:',t));
-$('#rCode').onclick=()=>copyText(location.origin+'/r/'+CODE,'Join link for '+SHOW);
+$('#rCode').onclick=()=>copyText(location.origin+'/r/'+LINK,'Join link for '+SHOW);
 const unmute=()=>{$('#sound').hidden=true;document.querySelectorAll('.cam:not(.me) video').forEach(v=>{v.muted=false;v.play().catch(()=>{})})};
 $('#sound').onclick=unmute;onGesture(()=>{if(!$('#sound').hidden)unmute()});
 function toast(t,s,ms){const el=$('#toast');el.querySelector('.t').textContent=t||'';el.querySelector('.s').textContent=s||'';el.classList.add('on');clearTimeout(T.toast);T.toast=setTimeout(()=>el.classList.remove('on'),ms||4500)}
@@ -357,7 +381,7 @@ $('#bMore').onclick=e=>{
    ${window.hostMenu?hostMenu():''}<div class=sep></div>${m&&m.role!=='owner'?'<button data-a=leave class=danger>Leave the room</button>':''}<a href="/">Start page</a>`,menu=>{
     menu.onclick=async ev=>{const a=ev.target.closest('[data-a]');if(!a)return;const k=a.dataset.a;
       if(k==='set'){closeMenu();setPhase('setup');openDevices()}
-      else if(k==='dev'){closeMenu();copyText(location.origin+'/r/'+CODE+'#k='+mineR.key,'Open this link on the other device to be you there. Keep it private.')}
+      else if(k==='dev'){closeMenu();copyText(location.origin+'/r/'+LINK+'#k='+mineR.key,'Open this link on the other device to be you there. Keep it private.')}
       else if(k==='leave'){closeMenu();if(!confirm('Leave '+S.name+'?'))return;const r=await act('leave');if(r){delete rooms[CODE];keep('bgn.rooms',rooms);location.href='/'}}
       else if(window.hostMenuAct)hostMenuAct(k,a)}});
 };

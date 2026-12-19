@@ -83,6 +83,24 @@ r=await j(`/r/${C}/host`,{key:OK,action:'nextGame'});await sleep(200);fk=await(a
 {const {createRequire}=await import('node:module');const cnm=createRequire(import.meta.url)('../codenames.js');
 const sh=[[['p#2',3],'2,3'],[{'p#4':true,'p#5':false},'4'],[[{playerID:'6'}],'6'],[null,''],['x','']];
 ok(sh.every(([v,e])=>cnm.tipIds(v).join()===e),'marks: the likely shapes of tips are read');}
+// named rooms: the same room (and OBS links) every week
+{const NM='Potato'+Math.random().toString(36).replace(/[^a-z]/g,'').slice(0,5),NU=NM.toUpperCase(),raw=u=>fetch(B+u,{redirect:'manual'});
+let n=await j('/rooms',{name:'Potato night',hostName:'Cez',slug:NM});ok(n.s===200&&n.v.code===NU&&n.v.slug===NM&&n.v.show===NM,'named room created: '+n.v.slug);
+const NK=n.v.key;
+r=await j('/rooms/'+NM.toLowerCase());ok(r.s===200&&r.v.slug===NM,'found by name, any case');
+let h=await raw('/r/'+NU);ok(h.status===302&&h.headers.get('location')==='/r/'+NM,'address bar shows the name as typed');
+h=await raw('/r/'+NM+'/overlay');ok(h.status===200,'overlay at /r/'+NM+'/overlay');
+r=await j('/rooms',{name:'Mine now',hostName:'Eve',slug:NM.toLowerCase()});ok(r.s===409,'the name is taken for anyone else');
+r=await j('/rooms',{name:'x',hostName:'Cez',slug:NM,key:NK});ok(r.s===200&&r.v.again&&r.v.code===NU&&r.v.key===NK,'the owner gets the same room back');
+r=await j('/rooms',{name:'x',hostName:'Cez',slug:'ab'});ok(r.s===400,'too short a name refused');
+r=await j('/rooms',{name:'x',hostName:'Cez',slug:'Ben!well'});ok(r.s===400,'only letters and numbers');
+h=await raw('/r/Nobodyhere42/overlay');ok(h.status===200&&(await h.text()).includes('noRoom'),'overlay page served for a room not open yet');
+r=await j('/r/Nobodyhere42/state');ok(r.s===404&&r.v.placeholder&&r.v.placeholder.name==='Nobodyhere42'&&r.v.placeholder.scene==='starting'&&!r.v.placeholder.vdo,'a room that is not open: 404 with a stand-in for the overlay');
+r=await j(`/r/${NU}/host`,{key:NK,action:'close'});r=await j('/rooms/'+NM);ok(r.s===404,'owner closes: the name is free');
+r=await j('/rooms',{name:'Mine now',hostName:'Eve',slug:NM});ok(r.s===200,'and someone else can take it');await j(`/r/${NU}/host`,{key:r.v.key,action:'close'});
+// empty for NAMED_IDLE (8 s in the test, 3 h for real): the room closes and the name is free
+const N2='Empty'+Math.random().toString(36).replace(/[^a-z]/g,'').slice(0,5);r=await j('/rooms',{name:'Quiet',hostName:'Cez',slug:N2});ok(r.s===200,'second named room');
+await sleep(11000);r=await j('/rooms/'+N2);ok(r.s===404,'an empty named room closes after NAMED_IDLE');}
 // music and banner
 r=await j(`/r/${C}/host`,{key:OK,action:'music',src:'ncs',vol:250,brk:false,url:'javascript:alert(1)'});S=(await j(`/r/${C}/state`)).v;
 ok(S.music.src==='ncs'&&S.music.vol===100&&S.music.brk===false&&S.music.url==='','music settings clamped');

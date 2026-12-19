@@ -132,7 +132,7 @@ html.portrait #banner{top:470px;min-width:0;width:900px;padding:22px 30px}html.p
 <script src=/assets/music.js></script>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-const CODE=(location.pathname.match(/^\/r\/([A-Z0-9]{6})/)||[])[1]||'',API='/r/'+CODE,Q=new URLSearchParams(location.search);
+const SEG=(location.pathname.match(/^\/r\/([A-Za-z0-9]{3,20})/)||[])[1]||'',CODE=SEG.toUpperCase(),API='/r/'+SEG,Q=new URLSearchParams(location.search);
 const PORTRAIT=/\/portrait\/?$/.test(location.pathname);if(PORTRAIT)document.documentElement.classList.add('portrait');
 const W=PORTRAIT?1080:1920,H=PORTRAIT?1920:1080,PAD=16,GAP=12;
 const SAFE=PORTRAIT?{t:230,b:400,l:56,r:56}:{t:0,b:0,l:0,r:0};
@@ -440,11 +440,19 @@ function banner(o){
   el.classList.add('on');clearTimeout(bannerT);bannerT=setTimeout(()=>el.classList.remove('on'),o.ms||6000);
 }
 // ---- live state
+// The overlay doesn't need the room to be open: when it isn't (closed, or a named room not hosted yet), it shows what it can (the server's
+// stand-in: the Starting scene of an empty room named after the link) and checks every 15 s; once the room is open it connects as usual.
+let waitT=null;
+async function noRoom(){
+  try{const r=await fetch(API+'/state',{cache:'no-store'}),j=await r.json();if(r.ok)return listen();if(j.placeholder){S=j.placeholder;vid.setWant([]);render()}}catch{}
+  clearTimeout(waitT);waitT=setTimeout(noRoom,15000);
+}
 function listen(){
   const es=new EventSource(API+'/events');
+  es.onerror=()=>{if(es.readyState===EventSource.CLOSED)noRoom()}; // the server answered 404: no room (yet, or any more)
   es.addEventListener('state',e=>{S=JSON.parse(e.data);vid.config(S);render()});
   es.addEventListener('fx',e=>{const o=JSON.parse(e.data);if(o.kind==='banner')banner(o);if(o.kind==='obs'&&o.cmd==='reload'&&obsOk)obsCall('PressInputPropertiesButton',{inputName:OBS_SRC,propertyName:'refreshnocache'}).catch(()=>{});if(o.kind==='obs'&&o.cmd==='sync'){obsLast='';obsSync()}});
-  es.addEventListener('closed',()=>{es.close();document.body.innerHTML=''});
+  es.addEventListener('closed',()=>{es.close();noRoom()});
 }
 listen();
 </script>
