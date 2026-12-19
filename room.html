@@ -5,6 +5,7 @@ html,body{height:100%;overflow:hidden}
 /* full-screen panels: welcome, camera setup, waiting room, messages */
 .panel{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(20px + env(safe-area-inset-top)) 18px calc(20px + env(safe-area-inset-bottom));text-align:center;background:var(--bg);overflow:auto}
 .panel h1{font-size:28px;color:var(--amber)}.panel p{margin:0;max-width:460px;color:var(--dim)}
+#mk{display:flex;flex-direction:column;gap:10px;width:min(360px,100%);margin-top:6px}#mk p{margin:0 0 2px}
 .panel .room{font-size:14px;color:var(--dim)}.panel .room b{color:var(--ink)}
 #nameIn{font-size:20px;text-align:center;width:min(320px,100%)}
 #setup{justify-content:flex-start}
@@ -124,7 +125,11 @@ html,body{height:100%;overflow:hidden}
  <p class=small>Keep this page open. You'll go straight in when you're admitted.</p>
  <button class=link id=waitSetup>Camera &amp; mic settings</button>
 </div>
-<div id=msgbox class=panel hidden><h1 id=mH></h1><p id=mP></p><button id=mGo class="btn pri big">Ask to join again</button><a class=link href="/">Start page</a></div>
+<div id=msgbox class=panel hidden><h1 id=mH></h1><p id=mP></p><button id=mGo class="btn pri big">Ask to join again</button>
+ <div id=mk hidden><p class=small>Hosting tonight? Create <b class=code id=mkLink></b> and share the link: people who join wait until you let them in.</p>
+  <input id=mkRoom class=field maxlength=40 placeholder="Room name, e.g. Friday Games"><input id=mkName class=field maxlength=30 placeholder="Your name" autocomplete=nickname>
+  <input id=mkHc class=field maxlength=60 placeholder="Host code (ask the person who runs this server)" hidden>
+  <button id=mkGo class="btn pri big">Create this room</button><div id=mkErr class=err></div></div><a class=link href="/">Start page</a></div>
 
 <div id=bar>
  <div class=rn><b id=rName></b><button id=rCode title="Copy the join link"></button></div>
@@ -187,7 +192,23 @@ function setPhase(ph){
   if(ph==='wait'){$('#waitH').textContent='Hi '+me.name+'!';const v=$('#waitPrev video');if(local)v.srcObject=local}
   if(ph==='game')render();
 }
-function msg(h,p,btn){$('#mH').textContent=h;$('#mP').textContent=p;$('#mGo').hidden=!btn;if(btn)$('#mGo').textContent=btn;setPhase('msg')}
+// a room that isn't open (closed, or never made): anyone can create it under this name, and becomes its owner
+function offerCreate(){
+  $('#mk').hidden=false;$('#mkLink').textContent=location.host+'/r/'+SEG;$('#mkName').value=load('bgn.name','');
+  $('#mkGo').onclick=async()=>{
+    const room=$('#mkRoom').value.trim()||SEG,me=$('#mkName').value.trim();$('#mkErr').textContent='';
+    if(!me){$('#mkName').focus();$('#mkErr').textContent='Enter your name';return}
+    $('#mkGo').disabled=true;
+    try{
+      const r=await fetch('/rooms',{method:'POST',body:JSON.stringify({name:room,hostName:me,slug:SEG,hostCode:$('#mkHc').value})}),j=await r.json();
+      if(r.status===403){$('#mkHc').hidden=false;$('#mkHc').focus();throw new Error($('#mkHc').value?'Wrong host code':'This server asks for a host code to create rooms')}
+      if(!r.ok)throw new Error(j.error||'Could not create the room');
+      keep('bgn.name',me);rooms=load('bgn.rooms',{});rooms[j.code]={key:j.key,name:me,room,slug:j.slug,show:j.show};keep('bgn.rooms',rooms);
+      location.replace('/r/'+j.slug);
+    }catch(e){$('#mkErr').textContent=e.message;$('#mkGo').disabled=false}
+  };
+}
+function msg(h,p,btn){$('#mk').hidden=true;$('#mH').textContent=h;$('#mP').textContent=p;$('#mGo').hidden=!btn;if(btn)$('#mGo').textContent=btn;setPhase('msg')}
 
 // ---- server events (opened with our key, so hosts see we're online)
 function listen(){
@@ -226,7 +247,7 @@ function onState(){
   if(!window.isSecureContext)$('#wErr').textContent='This page is not on HTTPS, so your browser will block the camera. Use the https:// address.';
   $('#nameIn').value=mineR.name||load('bgn.name','');
   const r=await fetch(API+'/state').catch(()=>null);
-  if(!r||r.status===404){delete rooms[CODE];keep('bgn.rooms',rooms);msg('No room '+SHOW+' is open',"It may have closed. Check the code or name with your host.");return}
+  if(!r||r.status===404){delete rooms[CODE];keep('bgn.rooms',rooms);msg(SHOW+" isn't open right now","Nobody is hosting it at the moment. If you were invited, check the code or name with your host.");if(r)offerCreate();return}
   listen();
   if(!mineR.key)return;
   try{const r2=await fetch(API+'/me',{method:'POST',body:JSON.stringify({key:mineR.key})});if(!r2.ok)throw 0;me=await r2.json()}catch{me=null;return}

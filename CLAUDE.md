@@ -17,12 +17,12 @@ DATA_DIR=./data HOST=127.0.0.1 PORT=3000 node server.js
 ```
 Env: `PORT`, `HOST`, `DATA_DIR`, `HOST_CODE` (optional: needed to create a room), `ADMIN_PASSWORD` (optional: `/admin`), `MAX_ROOMS` (50),
 `MAX_ROOMS_PER_IP` (3 a day), `ROOM_SIZE` (12), `BGA_COOKIE` (optional, see bga.js), `CN_LOBBY` (Codenames lobby, default `https://server-discord.gke.codenames.game`).
-`NIGHT_GAP` (seconds a named room is empty before a new night, 43200). Test-only: `BGA_BASE`, `BGA_INFO_BASE`, `BGA_WS`, `BGA_POLL_SCALE`, `CN_POLL_SCALE`, `BREAK_DELAY` (seconds).
+`NAMED_IDLE` (seconds a named room may stay empty before it closes, 10800). Test-only: `BGA_BASE`, `BGA_INFO_BASE`, `BGA_WS`, `BGA_POLL_SCALE`, `CN_POLL_SCALE`, `BREAK_DELAY` (seconds).
 
 ## Tests (`test/`)
 ```
 PORT=4100 node test/fake-bga.js &
-CN_LOBBY=http://127.0.0.1:4100/cn CN_POLL_SCALE=0.05 BGA_BASE=http://127.0.0.1:4100 BGA_INFO_BASE=http://127.0.0.1:4100 BGA_WS=ws://127.0.0.1:4100/ws BGA_POLL_SCALE=0.05 BREAK_DELAY=1 NIGHT_GAP=2 \
+CN_LOBBY=http://127.0.0.1:4100/cn CN_POLL_SCALE=0.05 BGA_BASE=http://127.0.0.1:4100 BGA_INFO_BASE=http://127.0.0.1:4100 BGA_WS=ws://127.0.0.1:4100/ws BGA_POLL_SCALE=0.05 BREAK_DELAY=1 NAMED_IDLE=8 \
   MAX_ROOMS_PER_IP=100 ADMIN_PASSWORD=adm DATA_DIR=/tmp/bgn-data HOST=127.0.0.1 PORT=3100 node server.js &
 node test/api.mjs        # rooms, roles, lobby, table, claims, live turns over the fake websocket, finish, login wall, owner, close, admin
 node test/browser.mjs    # Playwright: start page, host, phone join, let in, table, claim, your turn, overlay scenes (SHOTS=dir for screenshots)
@@ -75,14 +75,16 @@ active:'team/role', clue, tip {i,pid,on}, reveal:i, gameover {team,reason}, next
 
 ## Rooms
 - Code: 6 chars from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`, shown `XXX-XXX`; typing ignores case and dashes; `/r/kq7-m2x` redirects to `/r/KQ7M2X`.
-- **Named rooms**: the host can pick the link instead (`slug`, 3–20 letters/digits, e.g. `Benwell` → `/r/Benwell`), so the room, its settings and the
-  OBS URLs are the same every week. `code` = the name in upper case (folder, `bgn.rooms` key); `named:true`, `slug` = as typed (links, `disp()`/`linkOf()`);
+- **Named rooms**: the host can pick the link instead (`slug`, 3–20 letters/digits, e.g. `Benwell` → `/r/Benwell`), so the links and OBS URLs
+  stay the same every week. `code` = the name in upper case (folder, `bgn.rooms` key); `named:true`, `slug` = as typed (links, `disp()`/`linkOf()`);
   `/r/benwell` redirects (302) to `/r/Benwell`. The name is taken while the room exists (409); `POST /rooms` with the owner's `key` returns the room
-  (`again`). A named room doesn't close after 24 h: when someone comes back after it was empty for `NIGHT_GAP` (12 h), `newNight()` clears tonight's
-  games, the table and seats, sets Starting and clears the countdown and `away` (people, roles, keys and settings stay). It closes after 60 days unused
-  or when the owner closes it; then the name is free for anyone.
-- The overlay page is also served for a room that isn't open (closed, or named and not hosted yet): it shows nothing and checks `/r/X/state` every
-  20 s, then reloads, so an OBS source can stay open from one week to the next.
+  (`again`). A named room closes once it has been empty for `NAMED_IDLE` (3 h; `lastSeen` is set when the last person's page closes), or when the
+  owner closes it; people, games and settings go with it and the name is free again. Random-code rooms close after 24 h with nobody online.
+- Opening `/r/NAME` (or joining it from the start page) when no such room is open says "NAME isn't open right now" and offers to create it
+  (`#mk` in room.html: `POST /rooms {slug:NAME}`, the creator becomes owner). Only 3–20 letters/digits can be created this way.
+- Overlays don't care whether the room is open: `/r/X/overlay[/portrait]` is served for any name, and `/r/X/state` for an unknown room is a 404
+  with `placeholder` (default state for that name, no `vdo`), which the overlay draws (Starting scene with the name). It checks every 15 s
+  (`noRoom()`) and connects when the room opens; when a room closes under it (`closed` event or SSE gone) it goes back to the placeholder.
 - Storage: `DATA_DIR/rooms/<CODE>/room.json` (+ `.bak`) and `av/` pictures. Written with `saveSoon` (debounced, atomic, flushed on SIGTERM).
 - State: `{code,named?,slug?,name,created,ownerId,lastSeen,vdo,people[],table,seats[],active[],games[],known{},scene,start,end,auto{brk,game},obs,music,bg}`.
   `music` = `{src:''|preset id|'custom',url,credit,vol,starting,brk,ending,shuffle,show,paused}`.
@@ -97,12 +99,12 @@ active:'team/role', clue, tip {i,pid,on}, reveal:i, gameover {team,reason}, next
   `games[]` = `{tableId,game,gameName,box,ended,cancelled,winner?,standings:[{bgaId,name,rank,score,personId,team?}]}` (rank 1 = winner, ties allowed;
   Codenames: `winner` = 'red'|'blue', standings = the team members).
   `known{personId:[bgaNames]}` pre-selects seats at the next table (also a seat whose BGA name matches the person's name, letters/digits only).
-- Lobby (join requests) is in memory; an entry whose page is closed for 90 s is dropped. Rooms close after 24 h with nobody online, or by the owner.
+- Lobby (join requests) is in memory; an entry whose page is closed for 90 s is dropped. Rooms close after 24 h with nobody online (named rooms: `NAMED_IDLE`), or by the owner.
 - Limits: `MAX_ROOMS`, `MAX_ROOMS_PER_IP` per day, `ROOM_SIZE`, code lookups and joins 20/IP/min, lobby 20 waiting.
 
 ## Routes
 Public: `/`, `/health`, `/time`, `/assets/*`, `POST /rooms {name,hostName,hostCode?,slug?,key?}` → `{code,slug,show,key,…}`, `GET /rooms/<code or name>` → `{code,slug,show,name,full}`,
-`/r/CODE` (room.html, also for unknown codes: the page says the room is gone), `/r/CODE/overlay[/portrait]`, `/r/CODE/state` (public state),
+`/r/CODE` (room.html, also for unknown codes/names: the page says it isn't open and offers to create it), `/r/CODE/overlay[/portrait]` (any name), `/r/CODE/state` (public state; 404 + `placeholder` if not open),
 `/r/CODE/events[?k=KEY&back=1]` (SSE: `state`, `lobby` (hosts only), `me` {denied|removed}, `fx` {kind:'obs'|'banner'}, `closed`), `/r/CODE/bga` (302 to the
 table's spectator URL, or "No game yet"; no redirect for Codenames), `/r/CODE/av/*`, `POST /r/CODE/join {name,key}` → `in` or `waiting`, `POST /r/CODE/me|media {key,…}`,
 `POST /r/CODE/avatar` (raw JPEG/PNG/WebP ≤300 KB, key in `X-Key`), `POST /r/CODE/bgimg` (hosts: background picture, raw JPEG/PNG/WebP ≤8 MB, key in `X-Key`), `POST /r/CODE/obs {ok,msg,hole}` (the overlay reports OBS status).

@@ -19,8 +19,7 @@ const normCode = s => { const c = String(s || '').toUpperCase().replace(/[^A-Z0-
 const showCode = c => c.slice(0, 3) + '-' + c.slice(3);
 const disp = st => st.named ? st.slug : showCode(st.code), linkOf = st => st.named ? st.slug : st.code;
 const NAME_RE = /^[A-Za-z0-9]{3,20}$/;
-const NIGHT_GAP = (+process.env.NIGHT_GAP || 12 * 3600) * 1000; // a named room empty this long starts a new night when someone comes back
-const NAMED_DAYS = 60; // a named room nobody has opened for this long closes (and its name is free again)
+const NAMED_IDLE = (+process.env.NAMED_IDLE || 3 * 3600) * 1000; // a named room empty this long closes (its name is free: whoever opens /r/NAME next can create it again)
 const newCode = () => { for (;;) { const b = crypto.randomBytes(6); const c = [...b].map(x => ALPHA[x % ALPHA.length]).join(''); if (!rooms.has(c)) return c; } };
 
 // ---- persistence: one folder per room (room.json + pictures), written atomically (tmp + rename) with a rolling .bak,
@@ -186,23 +185,16 @@ function closeRoom(code, why) {
   fs.rm(dirOf(code), { recursive: true, force: true }, () => {});
   console.log('closed room', code, why || '');
 }
-// a new night in a named room: tonight's games, the table and the scene start again; people, roles and settings stay
-function newNight(R) {
-  const s = R.s; if (R.unwatch) { R.unwatch(); R.unwatch = null; } clearTimeout(R.brkT);
-  s.table = null; s.seats = []; s.active = []; s.games = []; s.scene = 'starting'; s.start.at = null;
-  for (const p of s.people) p.away = false;
-  console.log('new night', s.code);
-}
-// rooms close after 24 hours with nobody online (named rooms: after NAMED_DAYS); lobby entries go after 90 s with their page closed
+// rooms close after 24 hours with nobody online (named rooms: after NAMED_IDLE, 3 hours); lobby entries go after 90 s with their page closed
 setInterval(() => {
   const now = Date.now();
   for (const [code, R] of rooms) {
     const anyone = R.s.people.some(p => isOn(R, p.key));
     if (anyone) { R.s.lastSeen = now; saveSoon(fileOf(code), () => R.s); }
     else if (!R.s.named && now - (R.s.lastSeen || R.s.created) > 864e5) closeRoom(code, 'Nobody has been in this room for 24 hours');
-    else if (R.s.named && now - (R.s.lastSeen || R.s.created) > NAMED_DAYS * 864e5) closeRoom(code, `Nobody has been in this room for ${NAMED_DAYS} days`);
+    else if (R.s.named && now - (R.s.lastSeen || R.s.created) > NAMED_IDLE) closeRoom(code, 'Nobody has been in this room for a while');
   }
-}, 5 * 60e3);
+}, Math.min(5 * 60e3, NAMED_IDLE / 4));
 setInterval(() => {
   const now = Date.now();
   for (const R of rooms.values()) {
@@ -456,6 +448,10 @@ const server = http.createServer(async (req, res) => {
       if (M === 'GET' && (rest === '' || rest === '/')) return page(res, 'room.html'); // the page explains the room is gone
       if (M === 'GET' && /^\/overlay(\/portrait)?\/?$/.test(rest)) return page(res, 'overlay.html'); // OBS keeps it open: it waits for the room to open
       if (M === 'GET' && rest === '/bga') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<body style="background:#12141a"></body>'); }
+      if (M === 'GET' && rest === '/state') { // 404, with a stand-in for the overlay: the Starting scene of an empty room named after the link
+        const ph = defaults(code, m[1].replace(/-/g, '')); delete ph.vdo; ph.placeholder = true;
+        res.writeHead(404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ error: 'No open room with that code', placeholder: ph }));
+      }
       return fail(res, 'No open room with that code', 404);
     }
     const s = R.s;
@@ -475,7 +471,6 @@ const server = http.createServer(async (req, res) => {
       res.write('retry: 3000\n\n'); res.key = k; R.clients.add(res);
       const who = personBy(R, k), lob = !who && k && [...R.lobby.values()].find(e => e.key === k);
       if (who || lob) {
-        if (who && s.named && !s.people.some(p => isOn(R, p.key)) && Date.now() - (s.lastSeen || s.created) > NIGHT_GAP && (s.games.length || s.table)) newNight(R);
         R.online.set(k, (R.online.get(k) || 0) + 1);
         if (who) { who.joined = true; if (who.away && u.searchParams.get('back') === '1') who.away = false; s.lastSeen = Date.now(); commit(R); }
         else pushLobby(R);

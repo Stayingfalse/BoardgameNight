@@ -2,8 +2,8 @@
 
 Play Board Game Arena together on camera, and stream it.
 
-- **Host a room** at the start page: you get a code like `KQ7-M2X` and a link, or pick the link yourself (`/r/Benwell`) to keep the same room,
-  settings and OBS links every week. Friends join with it and you let them in.
+- **Host a room** at the start page: you get a code like `KQ7-M2X` and a link, or pick the link yourself (`/r/Benwell`) so your links and
+  OBS sources stay the same every week. A named room closes 3 hours after everyone leaves; opening its link again offers to create it. Friends join with it and you let them in.
 - **Post the BGA table link.** Everyone gets an "Open table on BGA" button (BGA can't be embedded, so it opens in a tab).
 - **Claim your seat.** Each player taps their BGA name, so everyone can see whose turn it is: a ring on their camera, "Your turn" on their phone.
 - **Tonight's games** and their winners are read from BGA's final standings, game after game, all night.
@@ -28,6 +28,7 @@ Put it behind HTTPS (browsers only allow cameras on HTTPS). Or without Docker: `
 | `MAX_ROOMS` | 50 | Open rooms on the server |
 | `MAX_ROOMS_PER_IP` | 3 | Rooms one address can create per day |
 | `ROOM_SIZE` | 12 | People in a room |
+| `NAMED_IDLE` | 10800 | Seconds a named room may stay empty before it closes |
 
 ## OBS
 

@@ -440,19 +440,19 @@ function banner(o){
   el.classList.add('on');clearTimeout(bannerT);bannerT=setTimeout(()=>el.classList.remove('on'),o.ms||6000);
 }
 // ---- live state
-// The OBS source stays open between game nights: when the room isn't open (closed, or a named room not hosted yet), the overlay
-// shows nothing and checks every 20 s; when the room is open again, it reloads and carries on.
-let waiting=false;
-function waitForRoom(){
-  if(waiting)return;waiting=true;
-  const t=setInterval(async()=>{try{const r=await fetch(API+'/state',{cache:'no-store'});if(r.ok){clearInterval(t);location.reload()}}catch{}},20000);
+// The overlay doesn't need the room to be open: when it isn't (closed, or a named room not hosted yet), it shows what it can (the server's
+// stand-in: the Starting scene of an empty room named after the link) and checks every 15 s; once the room is open it connects as usual.
+let waitT=null;
+async function noRoom(){
+  try{const r=await fetch(API+'/state',{cache:'no-store'}),j=await r.json();if(r.ok)return listen();if(j.placeholder){S=j.placeholder;vid.setWant([]);render()}}catch{}
+  clearTimeout(waitT);waitT=setTimeout(noRoom,15000);
 }
 function listen(){
   const es=new EventSource(API+'/events');
-  es.onerror=()=>{if(es.readyState===EventSource.CLOSED)waitForRoom()}; // the server answered 404: no room (yet, or any more)
+  es.onerror=()=>{if(es.readyState===EventSource.CLOSED)noRoom()}; // the server answered 404: no room (yet, or any more)
   es.addEventListener('state',e=>{S=JSON.parse(e.data);vid.config(S);render()});
   es.addEventListener('fx',e=>{const o=JSON.parse(e.data);if(o.kind==='banner')banner(o);if(o.kind==='obs'&&o.cmd==='reload'&&obsOk)obsCall('PressInputPropertiesButton',{inputName:OBS_SRC,propertyName:'refreshnocache'}).catch(()=>{});if(o.kind==='obs'&&o.cmd==='sync'){obsLast='';obsSync()}});
-  es.addEventListener('closed',()=>{es.close();vid.setWant&&vid.setWant([]);document.body.innerHTML='';waitForRoom()});
+  es.addEventListener('closed',()=>{es.close();noRoom()});
 }
 listen();
 </script>

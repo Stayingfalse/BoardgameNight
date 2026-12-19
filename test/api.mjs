@@ -94,14 +94,13 @@ r=await j('/rooms',{name:'Mine now',hostName:'Eve',slug:NM.toLowerCase()});ok(r.
 r=await j('/rooms',{name:'x',hostName:'Cez',slug:NM,key:NK});ok(r.s===200&&r.v.again&&r.v.code===NU&&r.v.key===NK,'the owner gets the same room back');
 r=await j('/rooms',{name:'x',hostName:'Cez',slug:'ab'});ok(r.s===400,'too short a name refused');
 r=await j('/rooms',{name:'x',hostName:'Cez',slug:'Ben!well'});ok(r.s===400,'only letters and numbers');
-h=await raw('/r/Nobodyhere42/overlay');ok(h.status===200&&(await h.text()).includes('waitForRoom'),'overlay page served for a room not open yet (it waits)');
-// a new night: the room was empty for NIGHT_GAP (2 s in the test) and someone comes back → tonight's games, table and scene start again
-await j(`/r/${NU}/host`,{key:NK,action:'table',url:'https://boardgamearena.com/table?table=424242'});await j(`/r/${NU}/host`,{key:NK,action:'scene',scene:'game'});
-const visit=async()=>{const ac=new AbortController(),rs=await fetch(B+`/r/${NM}/events?k=${NK}`,{signal:ac.signal}),rd=rs.body.getReader();let t='';while(!/event: state\ndata: .*\n/.test(t)){const x=await rd.read();if(x.done)break;t+=new TextDecoder().decode(x.value)}ac.abort();return JSON.parse(t.match(/event: state\ndata: (.*)\n/)[1])};
-let st=await visit();ok(st.table&&st.scene==='game','same night: table and scene kept');
-await sleep(2600);st=await visit();ok(!st.table&&st.scene==='starting'&&st.games.length===0&&st.people.length===1&&st.named,'new night after the room was empty: table, games and scene reset, people kept');
+h=await raw('/r/Nobodyhere42/overlay');ok(h.status===200&&(await h.text()).includes('noRoom'),'overlay page served for a room not open yet');
+r=await j('/r/Nobodyhere42/state');ok(r.s===404&&r.v.placeholder&&r.v.placeholder.name==='Nobodyhere42'&&r.v.placeholder.scene==='starting'&&!r.v.placeholder.vdo,'a room that is not open: 404 with a stand-in for the overlay');
 r=await j(`/r/${NU}/host`,{key:NK,action:'close'});r=await j('/rooms/'+NM);ok(r.s===404,'owner closes: the name is free');
-r=await j('/rooms',{name:'Mine now',hostName:'Eve',slug:NM});ok(r.s===200,'and someone else can take it');await j(`/r/${NU}/host`,{key:r.v.key,action:'close'});}
+r=await j('/rooms',{name:'Mine now',hostName:'Eve',slug:NM});ok(r.s===200,'and someone else can take it');await j(`/r/${NU}/host`,{key:r.v.key,action:'close'});
+// empty for NAMED_IDLE (8 s in the test, 3 h for real): the room closes and the name is free
+const N2='Empty'+Math.random().toString(36).replace(/[^a-z]/g,'').slice(0,5);r=await j('/rooms',{name:'Quiet',hostName:'Cez',slug:N2});ok(r.s===200,'second named room');
+await sleep(11000);r=await j('/rooms/'+N2);ok(r.s===404,'an empty named room closes after NAMED_IDLE');}
 // music and banner
 r=await j(`/r/${C}/host`,{key:OK,action:'music',src:'ncs',vol:250,brk:false,url:'javascript:alert(1)'});S=(await j(`/r/${C}/state`)).v;
 ok(S.music.src==='ncs'&&S.music.vol===100&&S.music.brk===false&&S.music.url==='','music settings clamped');

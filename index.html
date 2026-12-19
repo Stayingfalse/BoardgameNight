@@ -36,7 +36,7 @@ label.lbl{display:block;font-size:13px;color:var(--dim);margin:10px 0 5px}
   <label class=lbl for=roomIn>Room name</label><input id=roomIn class=field maxlength=40 placeholder="Friday Night Games">
   <label class=lbl for=slugIn>Room link <span class=muted>(optional)</span></label>
   <div class=slugrow><span class=muted id=slugPre></span><input id=slugIn class=field maxlength=20 placeholder="Benwell" autocomplete=off autocapitalize=off spellcheck=false></div>
-  <p class="small muted" style="margin:6px 0 0">Letters and numbers. Use the same name every time and your room, its settings and your OBS links stay the same. Leave it empty for a random code.</p>
+  <p class="small muted" style="margin:6px 0 0">Letters and numbers. Use the same name every time and your links and OBS sources stay the same. The room closes 3 hours after everyone leaves; opening the link again lets you create it again. Leave it empty for a random code.</p>
   <label class=lbl for=hostIn>Your name</label><input id=hostIn class=field maxlength=30 placeholder="Your name" autocomplete=nickname>
   <div id=hcWrap hidden><label class=lbl for=hcIn>Host code</label><input id=hcIn class=field maxlength=60 placeholder="Ask the person who runs this server"></div>
   <div style="margin-top:14px" class=row><button id=hostGo class="btn pri big" style="flex:1">Create room</button></div>
@@ -74,7 +74,9 @@ $('#joinGo').onclick=async()=>{
   const c=norm($('#codeIn').value);$('#joinErr').textContent='';
   if(c.length<3||c.length>20){$('#joinErr').textContent='Type a room code like KQ7-M2X or a room name like Benwell.';return}
   $('#joinGo').disabled=true;
-  try{const r=await fetch('/rooms/'+c),j=await r.json();if(!r.ok)throw new Error(j.error||'Could not find that room');location.href='/r/'+j.slug}
+  try{const r=await fetch('/rooms/'+c),j=await r.json();
+    if(r.status===404){const nm=$('#codeIn').value.replace(/[^A-Za-z0-9]/g,'');$('#joinErr').innerHTML=`No room <b>${esc(nm)}</b> is open right now. Check it with your host, or <a href="/r/${esc(nm)}">create it</a>.`;return}
+    if(!r.ok)throw new Error(j.error||'Could not find that room');location.href='/r/'+j.slug}
   catch(e){$('#joinErr').textContent=e.message}finally{$('#joinGo').disabled=false}
 };
 // host
