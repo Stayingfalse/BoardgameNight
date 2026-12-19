@@ -47,12 +47,13 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
   // ---- Game tab: the link box, seat pickers, tonight's list
   window.hostGameTop = () => {
     if (!H()) return '';
-    const t = S.table;
+    const t = S.table, cnT = t && t.kind === 'codenames', src = cnT ? 'Codenames' : 'BGA';
     return `<div class=card><div class=sec><h3>Game table</h3></div>
-      <div class=copyrow><input class=field id=hLink placeholder="Paste the BGA table link" autocomplete=off spellcheck=false><button class="btn pri" id=hSend>${t ? 'Change' : 'Send to players'}</button></div>
-      <div class="small muted" style="margin-top:6px">${t ? `Table ${esc(t.id)} · <a href="${esc(t.url)}" target=bga rel=noopener>open</a>` : 'On BGA: create the table, then copy the address of its page (it has table= and a number).'}</div>
+      <div class=copyrow><input class=field id=hLink placeholder="Paste a BGA table or Codenames room link" autocomplete=off spellcheck=false><button class="btn pri" id=hSend>${t ? 'Change' : 'Send to players'}</button></div>
+      <div class="small muted" style="margin-top:6px">${t ? `${cnT ? 'Codenames room ' + esc(t.id.slice(3)) : 'Table ' + esc(t.id)} · <a href="${esc(t.url)}" target=bga rel=noopener>open</a>` : 'On BGA: create the table, then copy the address of its page (it has table= and a number). For Codenames: create a room on codenames.game and copy its link (codenames.game/r/…).'}</div>
+      ${cnT ? `<div class="small muted" style="margin-top:4px">A spectator called <b>🤖 Boardgame Night</b> joins the room to follow the game. Leave it off the teams.</div>` : ''}
       ${t ? `<div class=row2 style="margin-top:10px"><button class="btn sm" id=hNext title="Clears the table and seats; tonight's list stays">Next game</button>
-        ${!t.ended ? `<button class="btn sm ghost" id=hFinish title="Use this if the result didn't come through from BGA">Record result…</button>` : ''}<button class="btn sm ghost" id=hRefresh title="Read the table from BGA again now">Refresh</button></div>` : ''}</div>`;
+        ${!t.ended ? `<button class="btn sm ghost" id=hFinish title="Use this if the result didn't come through from ${src}">Record result…</button>` : ''}<button class="btn sm ghost" id=hRefresh title="Read the game from ${src} again now">Refresh</button></div>` : ''}</div>`;
   };
   window.hostWireGame = box => {
     if (!H()) return;
@@ -64,6 +65,11 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
     const nx = box.querySelector('#hNext'); if (nx) nx.onclick = () => { if (confirm('Clear this table and its seats for the next game? Tonight\'s list is kept.')) hostCall('nextGame', {}, nx); };
     const rf = box.querySelector('#hRefresh'); if (rf) rf.onclick = () => hostCall('refresh', {}, rf);
     const fi = box.querySelector('#hFinish'); if (fi) fi.onclick = () => {
+      if (S.table && S.table.kind === 'codenames') { // Codenames is won by a team
+        menuAt(fi, `<div class=mh>Which team won?</div><button data-t=red>🏆 Red team</button><button data-t=blue>🏆 Blue team</button><div class=sep></div><button data-t="">No winner</button>`,
+          m => m.onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; closeMenu(); hostCall('finish', { team: b.dataset.t || null }); });
+        return;
+      }
       if (!S.seats.length) { if (confirm('Record this game with no winner?')) hostCall('finish', {}, fi); return; }
       menuAt(fi, `<div class=mh>Who won?</div>${S.seats.map(x => `<button data-w="${esc(x.bgaId)}">🏆 ${esc(x.bgaName)}</button>`).join('')}<div class=sep></div><button data-w="">No winner</button>`,
         m => m.onclick = e => { const b = e.target.closest('[data-w]'); if (!b) return; closeMenu(); hostCall('finish', { winners: b.dataset.w ? [b.dataset.w] : [] }); });

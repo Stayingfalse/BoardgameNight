@@ -84,6 +84,65 @@ await ov.waitForFunction(() => S.scene === 'ending'); await sleep(1200); await o
 const ovp = await ctx({ viewport: { width: 540, height: 960 } });
 await ovp.goto(B + '/r/' + code + '/overlay/portrait'); await host.click('#pStream [data-scene=starting]'); await host.click('#pStream [data-min="10"]');
 await ovp.waitForFunction(() => S && S.scene === 'starting' && S.start.at); await sleep(1200); await ovp.screenshot({ path: SHOTS + '/9-overlay-portrait-starting.png' });
+// ---- Codenames: same journey with a codenames.game room; cameras split by team with team-coloured borders, the board drawn by the overlay
+const CR = 'tango-' + Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 6);
+const cnc = o => fetch(F + '/_cn', { method: 'POST', body: JSON.stringify(o) });
+const post = (u, o) => fetch(B + u, { method: 'POST', body: JSON.stringify(o) }).then(r => r.json());
+const hk = await host.evaluate(() => mineR.key), extra = {};
+for (const n of ['Dan', 'Erin', 'Finn']) { const r = await post(`/r/${code}/join`, { name: n }); await post(`/r/${code}/host`, { key: hk, action: 'admit', id: r.id }); extra[n] = r.id; }
+await cnc({ room: CR, players: [{ id: 0, name: 'Cez' }, { id: 1, name: 'Alice' }, { id: 2, name: 'Dan' }, { id: 3, name: 'Erin' }, { id: 4, name: 'Finn' }, { id: 5, name: 'Gus' }] });
+await host.click('[data-t=game]');
+await post(`/r/${code}/host`, { key: hk, action: 'nextGame' });
+await host.fill('#hLink', 'https://codenames.game/r/' + CR); await host.click('#hSend');
+await phone.waitForSelector('[data-claim="1"]'); ok((await phone.textContent('#pGame')).includes('Open Codenames'), 'phone sees Open Codenames');
+await phone.click('[data-claim="1"]');
+await host.locator('[data-claim="0"]').click(); await host.waitForSelector('.seat.mine');
+for (const [n, id] of [['Dan', '2'], ['Erin', '3'], ['Finn', '4']]) await post(`/r/${code}/host`, { key: hk, action: 'assign', bgaId: id, personId: extra[n] });
+await cnc({ room: CR, teams: { 0: 'red/spymasters', 1: 'red/operatives', 2: 'blue/spymasters', 3: 'blue/operatives' } });
+await cnc({ room: CR, phase: 'game', active: 'red/spymasters' });
+await cnc({ room: CR, active: 'red/operatives', clue: { word: 'castle', number: 2 } });
+for (const i of [0, 2, 4, 8]) await cnc({ room: CR, reveal: i });
+for (const [i, pid] of [[1, 1], [1, 5], [6, 1]]) await cnc({ room: CR, tip: { i, pid } });
+await host.click('[data-t=stream]'); await host.click('#pStream [data-scene=game]');
+await ov.waitForFunction(() => document.querySelector('#cnb.on') && document.querySelectorAll('#cnb .card').length === 25 && document.querySelectorAll('.cam.tm').length === 5); await sleep(1300);
+const tiles = await ov.evaluate(() => [...document.querySelectorAll('.cam')].map(d => ({ n: d.querySelector('.tag .n').textContent, x: d.getBoundingClientRect().x, c: getComputedStyle(d).borderTopColor })));
+const tx = n => tiles.find(t => t.n === n);
+ok(tx('Cez').x < 300 && tx('Alice').x < 300 && tx('Dan').x > 1500 && tx('Erin').x > 1500, 'overlay: red team left, blue team right');
+ok(tx('Cez').c === 'rgb(224, 70, 60)' && tx('Dan').c === 'rgb(63, 127, 224)' && tx('Finn').c === 'rgb(216, 199, 163)', 'overlay: red, blue and beige borders');
+ok(/castle · 2/i.test(await ov.textContent('#cnb .mid')), 'overlay shows the clue');
+await ov.waitForFunction(() => document.querySelectorAll('#cnb .tip').length === 3);
+{ const b = await ov.evaluate(() => { const cs = [...document.querySelectorAll('#cnb .card')]; return { t1: [...cs[1].querySelectorAll('.tip')].map(e => e.textContent), last: cs.findIndex(e => e.hasAttribute('data-last')), ring: getComputedStyle(cs[8]).boxShadow }; });
+  ok(b.t1.join() === 'Alice,Gus' && b.last === 8 && /242, 184, 75/.test(b.ring), 'overlay: marks on cards, last flip ringed: ' + JSON.stringify(b)); }
+await ov.screenshot({ path: SHOTS + '/10-overlay-codenames.png' });
+await ovp.waitForFunction(() => document.querySelector('#cnb.on')); await sleep(1200); await ovp.screenshot({ path: SHOTS + '/10b-overlay-codenames-portrait.png' });
+await phone.waitForSelector('#turnBan:not([hidden])'); ok((await phone.textContent('#turnBan')).includes('guess'), 'Alice: your turn to guess');
+await sleep(400); await phone.screenshot({ path: SHOTS + '/11-phone-codenames.png' });
+await host.click('[data-t=game]'); await sleep(600);
+const hx = await host.evaluate(() => [...document.querySelectorAll('#cams .cam')].map(d => ({ n: d.querySelector('.nm').textContent, x: d.getBoundingClientRect().x })));
+ok(hx.find(t => t.n.startsWith('Cez')).x < hx.find(t => t.n.startsWith('Dan')).x, 'room app: red left, blue right');
+await host.screenshot({ path: SHOTS + '/11b-host-codenames.png' });
+await cnc({ room: CR, reveal: 5 }); // FIRE, red: lifts, turns, lands; the score waits for it
+await ov.waitForSelector('#cnb .card.lift');
+{ const f = await ov.evaluate(() => { const cs = [...document.querySelectorAll('#cnb .card')]; return { i: cs.indexOf(document.querySelector('#cnb .card.lift')), dim: !!document.querySelector('#cnb .grid.focus'), red: document.querySelector('#cnb .sc.r').firstChild.textContent }; });
+  ok(f.i === 5 && f.dim && f.red === '7', 'flip: FIRE lifts, board dims, score held back: ' + JSON.stringify(f)); }
+await sleep(450); await ov.screenshot({ path: SHOTS + '/13-overlay-codenames-flip.png' });
+await ov.waitForFunction(() => !document.querySelector('#cnb .card.busy') && !document.querySelector('#cnb .grid.focus'), null, { timeout: 5000 });
+{ const f = await ov.evaluate(() => { const cs = [...document.querySelectorAll('#cnb .card')]; return { rv: cs[5].className, last: cs.findIndex(e => e.hasAttribute('data-last')), red: document.querySelector('#cnb .sc.r').firstChild.textContent }; });
+  ok(/c-red/.test(f.rv) && f.last === 5 && f.red === '6', 'flip: FIRE lands red and ringed, score now 6: ' + JSON.stringify(f)); }
+// the assassin (GHOST): turns over as a beige card, then the board goes dark, the assassin jumps out, Blue team wins
+await post(`/r/${code}/host`, { key: hk, action: 'stream', brk: false }); // the test's 1 s automatic Break would hide the board mid-sequence
+await cnc({ room: CR, reveal: 6 }); await cnc({ room: CR, gameover: { team: 'blue', reason: 'assassin' } });
+await ov.waitForSelector('#cnb .card.lift'); await sleep(400);
+ok(await ov.evaluate(() => !document.querySelector('#cnb .card.key') && !document.querySelector('#cnb .win')), 'assassin: no key and no winner while the card turns');
+await ov.waitForFunction(() => document.querySelectorAll('#cnb .card')[6].classList.contains('c-neutral'), null, { timeout: 4000 });
+ok(true, 'assassin: lands as a beige card first');
+await ov.waitForSelector('#cnb .assn', { timeout: 4000 }); await sleep(1300); await ov.screenshot({ path: SHOTS + '/14-overlay-assassin.png' }); await ovp.screenshot({ path: SHOTS + '/14p-overlay-assassin-portrait.png' });
+ok(/c-black/.test(await ov.evaluate(() => document.querySelectorAll('#cnb .card')[6].className)), 'assassin: the card turns black, the assassin jumps out');
+await ov.waitForFunction(() => /Blue team wins/.test(document.querySelector('#cnb .assn .won')?.textContent || ''), null, { timeout: 5000 }); await sleep(500);
+await ov.screenshot({ path: SHOTS + '/14b-overlay-assassin-won.png' });
+await ov.waitForFunction(() => !document.querySelector('#cnb .assn') && /Blue team wins/.test(document.querySelector('#cnb .win')?.textContent || '') && document.querySelectorAll('#cnb .card.key').length > 0, null, { timeout: 8000 });
+ok(true, 'assassin: then the header says Blue team wins and the key shows');
+await sleep(400); await ov.screenshot({ path: SHOTS + '/12-overlay-codenames-won.png' });
 for (const [n, p] of [['host', host], ['phone', phone], ['overlay', ov], ['portrait', ovp]]) ok(!p.errs.length, n + ' page errors: ' + p.errs.join(' | '));
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'all passed', '· screenshots in', SHOTS);

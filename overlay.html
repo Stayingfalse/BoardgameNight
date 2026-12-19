@@ -42,6 +42,38 @@ html.preview #hole::after{content:'BGA table shows here (OBS source "BGA table")
 .cam.turn .tag .n{background:var(--amber);color:#1b1404}
 .cam .pl{position:absolute;right:8px;top:8px;z-index:3;background:var(--amber);color:#1b1404;font-weight:800;letter-spacing:.08em;font-size:max(11px,6cqh);padding:3px 9px;border-radius:6px;display:none}.cam.turn .pl{display:block}
 .cam .dot{position:absolute;left:10px;top:10px;width:14px;height:14px;border-radius:50%;z-index:3;border:2px solid rgba(0,0,0,.4)}
+/* Codenames: team colour round each camera (beige = no team yet); whose turn it is glows amber outside it */
+.cam.tm{border-width:5px;border-color:var(--tc)}.cam.tm.turn{border-color:var(--tc);box-shadow:0 0 0 4px var(--amber),0 0 36px rgba(242,184,75,.65)}
+/* Codenames: the board, drawn in the hole (OBS shows no browser source for it) */
+#cnb{position:absolute;z-index:4;display:none;flex-direction:column;gap:14px;padding:16px;background:var(--bg);border-radius:10px;opacity:0;transition:opacity .4s}
+#cnb.on{display:flex;opacity:1}
+#cnb .hd{display:flex;align-items:center;gap:16px;min-height:var(--hh,64px)}
+#cnb .sc{font-weight:800;font-size:calc(var(--hh,64px)*.5);padding:4px 18px;border-radius:12px;color:#fff;white-space:nowrap}#cnb .sc small{font-size:.5em;opacity:.85;margin-left:6px;letter-spacing:.1em}
+#cnb .r{background:#c93c33}#cnb .b{background:#2f66c4}
+#cnb .mid{flex:1;text-align:center;min-width:0;font-size:calc(var(--hh,64px)*.42);font-weight:700;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cnb .mid b{color:var(--ink)}#cnb .clue{display:inline-block;color:#fff;padding:2px 18px;border-radius:10px;margin-right:12px;font-size:1.25em;letter-spacing:.06em;text-transform:uppercase}
+#cnb .grid{flex:1;display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(5,1fr);gap:var(--cg,10px);min-height:0}
+#cnb .card{border-radius:10px;display:flex;align-items:center;justify-content:center;text-align:center;padding:4px;background:#e8dcc0;color:#2a2418;font-weight:800;letter-spacing:.04em;
+ text-transform:uppercase;font-size:var(--cf,24px);box-shadow:inset 0 -6px 0 rgba(0,0,0,.12);overflow:hidden;line-height:1.05;word-break:break-word;transition:background .4s,color .4s,filter .3s}
+#cnb .card.c-red{background:#c93c33;color:#ffe3e0}#cnb .card.c-blue{background:#2f66c4;color:#e0ebff}#cnb .card.c-neutral{background:#b9aa83;color:#4a4232}#cnb .card.c-black{background:#151515;color:#888}
+#cnb .card.rv{font-size:calc(var(--cf,24px)*.8)}#cnb .card.rv span{opacity:.7}
+#cnb .card.key{box-shadow:inset 0 0 0 5px var(--k);background:#e8dcc0;color:#2a2418}#cnb .card.key span{opacity:.55}
+#cnb .card{position:relative}
+#cnb .tips{position:absolute;left:5px;right:5px;bottom:max(3px,calc(var(--cf,24px)*.3));display:flex;justify-content:center;gap:4px;flex-wrap:nowrap;overflow:hidden}
+#cnb .tip{font-size:max(12px,calc(var(--cf,24px)*.66));line-height:1.25;padding:2px 9px;border-radius:99px;color:#fff;background:var(--tc);letter-spacing:0;text-transform:none;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+#cnb .card.tipped{padding-bottom:max(20px,calc(var(--cf,24px)*1.3));box-shadow:inset 0 -6px 0 rgba(0,0,0,.12),inset 0 0 0 3px var(--tc)}
+#cnb .card.last{box-shadow:0 0 0 4px var(--amber),0 0 22px 2px rgba(242,184,75,.6);z-index:1}#cnb .card.last span{opacity:.95}
+#cnb .bd{flex:1;display:flex;flex-direction:column;min-height:0}
+#cnb .card.busy{transition:none}#cnb .card.lift{z-index:3;box-shadow:0 18px 40px rgba(0,0,0,.55),0 0 0 4px var(--amber),0 0 30px rgba(242,184,75,.7)}
+#cnb .grid.focus .card:not(.busy){filter:brightness(.55) saturate(.8)}
+#cnb .card.doom{box-shadow:0 0 0 4px #c93c33,0 0 40px 8px rgba(255,40,30,.7)}
+#cnb .assn{position:absolute;inset:0;z-index:10;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2%;pointer-events:none;overflow:hidden}
+#cnb .assn .fig{height:56%;aspect-ratio:200/230;filter:drop-shadow(0 0 30px rgba(255,40,30,.45))}#cnb .assn svg{display:block;width:100%;height:100%}
+#cnb .assn .eyes{animation:glare 1.2s ease-in-out infinite alternate}@keyframes glare{from{opacity:.55}to{opacity:1;filter:drop-shadow(0 0 6px #ff3b30)}}
+#cnb .assn .say{color:#ff3b30;font-weight:900;font-size:calc(var(--hh,64px)*1.05);letter-spacing:.14em;text-shadow:0 0 24px rgba(255,40,30,.6)}
+#cnb .assn .won{position:absolute;bottom:12%;color:#fff;font-weight:900;font-size:calc(var(--hh,64px)*1.1);padding:10px 40px;border-radius:16px;opacity:0;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+#cnb .empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--dim);font-size:34px;font-weight:700}#cnb .empty b{font-size:90px;color:var(--ink);letter-spacing:.04em}
+#cnb .win{color:#fff;padding:4px 20px;border-radius:12px}
 /* game scene: turn bar at the bottom-left of the hole */
 #tbar{position:absolute;z-index:6;display:flex;gap:14px;align-items:center;background:rgba(18,20,26,.92);border:1px solid var(--line);border-left:5px solid var(--amber);padding:10px 20px;border-radius:12px;font-size:26px;font-weight:700;transition:opacity .4s;opacity:0}
 #tbar.on{opacity:1}#tbar img{width:44px;height:44px;border-radius:8px;object-fit:cover}#tbar b{color:var(--amber)}#tbar .g{color:var(--dim);font-weight:600}
@@ -85,6 +117,7 @@ html.portrait #banner{top:470px;min-width:0;width:900px;padding:22px 30px}html.p
  <div class=band id=bTop></div><div class=band id=bRight></div><div class=band id=bLeft></div><div class=band id=bBot></div>
  <div id=hole></div>
  <div id=tbar></div>
+ <div id=cnb></div>
  <div class="layer full" id=lStart><div class=center><div class=kick id=stKick>Boardgame Night</div><div class=big id=stTitle></div><div class=sub id=stSub></div><div class=count id=stCount></div></div></div>
  <div class="layer full" id=lBreak><div class=brk-title id=brTitle></div><div class=side id=brSide></div></div>
  <div class="layer full" id=lEnd><div class=center style="justify-content:flex-start;padding-top:70px"><div class=big id=enTitle></div><div class=sub id=enSub></div><div class=games id=enGames style="width:100%;max-width:1400px;margin-top:20px"></div></div></div>
@@ -134,6 +167,8 @@ function render(){
     const seat=S.seats.find(x=>x.personId===p.id);
     d.querySelector('.tag').innerHTML=`<span class=n>${esc(p.name)}</span>${seat&&seat.bgaName.toLowerCase().replace(/[^a-z0-9]/g,'')!==p.name.toLowerCase().replace(/[^a-z0-9]/g,'')?`<span class=b>${esc(seat.bgaName)}</span>`:''}`;
     d.classList.toggle('turn',S.scene==='game'&&act.includes(p.id));face(d,p);
+    d.classList.toggle('tm',isCn());d.style.setProperty('--tc',TC[seat&&seat.team||'none']);
+    if(isCn()&&seat&&seat.role==='spymasters')d.querySelector('.tag').insertAdjacentHTML('beforeend','<span class=b>Spymaster</span>');
   });
   for(const id in tiles)if(!keep.has(id)){tiles[id].remove();delete tiles[id];voice.unwatch(id)}
   vid.setWant(list.map(p=>p.sid));
@@ -142,12 +177,34 @@ function render(){
 const place=(d,x,y,w,h)=>{Object.assign(d.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});d.classList.remove('gone')};
 const box=(el,x,y,w,h)=>Object.assign(el.style,{left:x+'px',top:y+'px',width:Math.max(0,w)+'px',height:Math.max(0,h)+'px'});
 let hole={x:0,y:0,w:0,h:0};
+// Codenames: team colours (beige until a player picks a team)
+const isCn=()=>!!(S&&S.table&&S.table.kind==='codenames'),TC={red:'#e0463c',blue:'#3f7fe0',none:'#d8c7a3'},TN={red:'Red',blue:'Blue'};
+const teamOfP=p=>{const x=S.seats.find(y=>y.personId===p.id);return x&&x.team||'none'};
 // Game, landscape: up to 5 in a row across the top; 6+ put 5 on top and the rest down the right side (2 columns when one would be too small).
 // Game, portrait: a 2-row grid at the top, inside the safe zone. Break: one big grid. Starting/Ending: cameras off screen.
 function layout(list){
   const n=list.length,els=list.map(p=>tiles[p.id]),sc=S.scene;
   let hx=PAD,hy=PAD,hw=W-2*PAD,hh=H-2*PAD;
-  if(sc==='game'){
+  const byTeam=t=>list.map((p,i)=>teamOfP(p)===t?els[i]:null).filter(Boolean);
+  const cnSplit=sc==='game'&&isCn()&&list.some(p=>teamOfP(p)!=='none');
+  if(cnSplit){
+    // Codenames: Red team down the left, Blue team down the right, people without a team in a row over the board
+    const red=byTeam('red'),blue=byTeam('blue'),none=byTeam('none');
+    if(PORTRAIT){
+      const aw=W-SAFE.l-SAFE.r,half=(aw-GAP)/2,nh=none.length?150:0,y0=SAFE.t+(nh?nh+GAP:0),th=560;
+      const half1=(arr,x0)=>{const g=pack(half,th,arr.length,GAP);let y=y0+(th-(g.rows.length*g.h+(g.rows.length-1)*GAP))/2;g.rows.forEach(r=>{let x=x0+(half-(r.length*g.w+(r.length-1)*GAP))/2;r.forEach(i=>{place(arr[i],x,y,g.w,g.h);x+=g.w+GAP});y+=g.h+GAP})};
+      half1(red,SAFE.l);half1(blue,SAFE.l+half+GAP);
+      if(none.length){const tw=Math.min(240,(aw-(none.length-1)*GAP)/none.length),t9=tw*9/16,x0=SAFE.l+(aw-(none.length*tw+(none.length-1)*GAP))/2;none.forEach((d,i)=>place(d,x0+i*(tw+GAP),SAFE.t+(nh-t9)/2,tw,t9))}
+      hy=y0+th+GAP;hx=PAD;hw=W-2*PAD;hh=H-SAFE.b-hy;
+    }else{
+      const side=Math.max(red.length,blue.length,1),th=Math.min(225,(H-2*PAD-(side-1)*GAP)/side),tw=th*16/9;
+      const col=(arr,x)=>{const y0=(H-(arr.length*th+(arr.length-1)*GAP))/2;arr.forEach((d,i)=>place(d,x,y0+i*(th+GAP),tw,th))};
+      col(red,PAD);col(blue,W-PAD-tw);
+      hx=PAD+tw+GAP;hw=W-2*hx;hy=PAD;
+      if(none.length){const nw=Math.min(300,(hw-(none.length-1)*GAP)/none.length),n9=nw*9/16,x0=hx+(hw-(none.length*nw+(none.length-1)*GAP))/2;none.forEach((d,i)=>place(d,x0+i*(nw+GAP),PAD,nw,n9));hy=PAD+n9+GAP}
+      hh=H-PAD-hy;
+    }
+  }else if(sc==='game'){
     if(PORTRAIT){
       const cols=n<=2?n:Math.ceil(n/2),rows=n>2?2:1,aw=W-SAFE.l-SAFE.r,tw=n?Math.min(480,(aw-(cols-1)*GAP)/cols):0,th=tw*9/16;
       els.forEach((d,i)=>{const r=Math.floor(i/cols),c=i%cols,inRow=r===rows-1?n-cols*(rows-1):cols,x0=SAFE.l+(aw-(inRow*tw+(inRow-1)*GAP))/2;place(d,x0+c*(tw+GAP),SAFE.t+r*(th+GAP),tw,th)});
@@ -181,10 +238,99 @@ function layout(list){
   bl.style.clipPath=on?`path(evenodd,"M0 0H${W}V${H}H0Z M${hole.x} ${hole.y}h${hole.w}v${hole.h}h${-hole.w}Z")`:'none';
   // turn bar: bottom-left of the hole (portrait: under it)
   const tb=$('#tbar'),act=active(),t=S.table,names=act.map(id=>(S.people.find(p=>p.id===id)||{}).name).filter(Boolean);
-  const showBar=on&&!Q.has('nobar')&&t&&t.status==='playing'&&names.length;
+  const showBar=on&&!isCn()&&!Q.has('nobar')&&t&&t.status==='playing'&&names.length;
   if(showBar){tb.innerHTML=`${t.box?`<img src="${esc(t.box)}" alt="" onerror="this.remove()">`:''}<span><b>${esc(names.join(' & '))}</b> ${names.length>1?'are':'is'} playing</span><span class=g>· ${esc(t.gameName||'')}</span>`}
   tb.classList.toggle('on',!!showBar);
   if(PORTRAIT)Object.assign(tb.style,{left:SAFE.l+'px',top:(H-SAFE.b-74)+'px',bottom:'auto'});else Object.assign(tb.style,{left:hole.x+18+'px',top:(hole.y+hole.h-82)+'px'});
+  drawBoard(on&&isCn());
+}
+// ---- Codenames board in the hole: scores, the clue or what's happening, and the 25 cards as a spectator sees them
+// (colours appear as cards are revealed; when the game ends the whole key shows, the unrevealed ones as outlines)
+// Cards stay in the page between updates (only their look changes), so a flip in progress isn't cut off by the next update.
+// A newly revealed card: lifts and wobbles with the rest of the board dimmed, turns edge-on, takes its colour, lands. The header
+// (scores, who's guessing, "X team wins") waits until it has landed, so it doesn't give the card away.
+let boardSig='',cardsKey='',cardEls=[],flipping=0,hdNext=null;
+const KC={red:'#c93c33',blue:'#2f66c4',neutral:'#b9aa83',black:'#151515'};
+function drawBoard(show){
+  const el=$('#cnb');el.classList.toggle('on',show);if(!show){boardSig='';cardsKey='';cardEls=[];hdNext=null;el.innerHTML='';return}
+  box(el,hole.x,hole.y,hole.w,hole.h);
+  const t=S.table,c=t.cn,sig=JSON.stringify([c,t.status,hole.w,hole.h,S.seats.map(x=>[x.team,x.role,x.personId])]);if(sig===boardSig)return;boardSig=sig;
+  const hh=Math.max(44,Math.min(70,hole.h*.075)),gh=hole.h-32-hh-14,cg=Math.max(6,Math.min(12,hole.w/120)),ch=(gh-4*cg)/5,cw=(hole.w-32-4*cg)/5;
+  el.style.setProperty('--hh',hh+'px');el.style.setProperty('--cg',cg+'px');el.style.setProperty('--cf',Math.max(12,Math.min(ch*.3,cw*.13))+'px');
+  const names=(team,role)=>S.seats.filter(x=>x.team===team&&(!role||x.role===role)).map(x=>{const p=x.personId&&S.people.find(q=>q.id===x.personId);return p?p.name:x.bgaName});
+  const sc=(k,n)=>`<span class="sc ${k[0]}">${n==null?'':n}<small>${TN[k].toUpperCase()}</small></span>`;
+  let mid='';
+  if(!c||t.status==='loading')mid='Connecting to the Codenames room…';
+  else if(t.status==='recruiting')mid='Picking teams…';
+  else if(t.status==='finished')mid=c.winner?`<span class=win style="background:${TC[c.winner]}">${TN[c.winner]} team wins!</span>${c.reason==='assassin'?' <b>The assassin was found</b>':''}`:'Game over';
+  else if(c.role==='spymasters')mid=`<b style="color:${TC[c.team]}">${esc(names(c.team,'spymasters').join(' & ')||TN[c.team]+' spymaster')}</b> is thinking of a clue…`;
+  else mid=(c.clue?`<span class=clue style="background:${TC[c.team]}">${esc(c.clue.word)} · ${esc(c.clue.number)}</span>`:'')+`<b>${TN[c.team]} team</b> guessing${c.guessesLeft!=null?` · ${c.guessesLeft} left`:''}`;
+  const cards=c&&c.board&&c.board.length===25?c.board:null,over=t.status==='finished';
+  // operatives' marks: a tag per player in their team's colour (up to 3, then +N)
+  const seatOf=id=>S.seats.find(x=>String(x.bgaId)===String(id)),short=v=>{v=String(v||'').trim().split(/\s+/)[0]||'?';return v.length>9?v.slice(0,8)+'…':v};
+  const tipsHTML=k=>{if(!k.t||!k.t.length)return '';const tags=k.t.map(id=>{const x=seatOf(id),p=x&&x.personId&&S.people.find(q=>q.id===x.personId);return{n:p?p.name:x?x.bgaName:'',c:TC[x&&x.team||c.team]||TC.none}});
+    return tags.slice(0,3).map(g=>`<span class=tip style="--tc:${g.c}">${esc(short(g.n)||'●')}</span>`).join('')+(tags.length>3?`<span class=tip style="--tc:#555">+${tags.length-3}</span>`:'')};
+  const last=c&&Number.isInteger(c.last)?c.last:null;
+  if(!el.firstChild)el.innerHTML='<div class=hd></div><div class=bd></div>';
+  const hd=`${sc('red',c&&c.remaining?c.remaining.red:'')}<div class=mid>${mid}</div>${sc('blue',c&&c.remaining?c.remaining.blue:'')}`,bd=el.lastChild;
+  if(!cards){cardsKey='';cardEls=[];bd.innerHTML=`<div class=empty><b>CODENAMES</b>${t.status==='recruiting'?'Teams are being picked':'Waiting for the game to start'}</div>`}
+  else{
+    const key=cards.map(k=>k.w).join('|'),fresh=key!==cardsKey;
+    if(fresh){cardsKey=key;bd.innerHTML='<div class=grid>'+'<div class=card><span></span><div class=tips></div></div>'.repeat(25)+'</div>';cardEls=[...bd.querySelectorAll('.card')]}
+    const starts=cards.map((k,i)=>!fresh&&k.r&&cardEls[i]._r===false&&!cardEls[i]._busy),hold=flipping||starts.includes(true); // a flip this update holds every other card's change
+    cards.forEach((k,i)=>{
+      const d=cardEls[i],paint=()=>{
+        const tp=!over&&!k.r&&k.t&&k.t.length,lc=i===last&&k.r,ky=!k.r&&k.c&&over;
+        d.className='card'+(k.r&&k.c?' rv c-'+k.c:'')+(ky?' key':'')+(tp?' tipped':'')+(lc?' last':'');
+        d.style.cssText=(ky?'--k:'+(KC[k.c]||'#888')+';':'')+(tp?'--tc:'+(TC[c.team]||TC.none):'');
+        d.toggleAttribute('data-last',lc);d.firstChild.textContent=k.w;d.lastChild.innerHTML=tp?tipsHTML(k):'';
+      };
+      if(d._busy)d._next=paint;else if(starts[i])flipCard(d,paint,k.c,c.team);else if(hold)d._next=paint;else paint();
+      d._r=k.r;
+    });
+  }
+  if(flipping)hdNext=hd;else el.firstChild.innerHTML=hd;
+}
+// The assassin: it turns over as a plain beige card, then the board goes dark, the assassin jumps out of the card, and the winners are announced.
+const ASSASSIN=`<svg viewBox="0 0 200 230" aria-hidden=true><defs><radialGradient id=ag cx=50% cy=42% r=60%><stop offset=0 stop-color=#3a0d0d /><stop offset=1 stop-color=#050506 /></radialGradient></defs>
+ <path d="M100 8C52 8 30 52 34 100c2 26-10 56-26 80v50h184v-50c-16-24-28-54-26-80C170 52 148 8 100 8Z" fill=url(#ag) stroke=#c93c33 stroke-width=4 />
+ <path d="M100 40c-28 0-44 26-42 58 2 30 20 52 42 52s40-22 42-52c2-32-14-58-42-58Z" fill=#000 />
+ <path d="M70 96l26 8-4 7-24-6Z M130 96l-26 8 4 7 24-6Z" fill=#ff3b30 class=eyes />
+ <path d="M150 230l-10-70 6-4 12 72Z" fill=#9aa0a8 /><path d="M136 158h22v7h-22Z" fill=#c93c33 /></svg>`;
+async function flipCard(d,paint,col,guessing){
+  d._busy=true;d._next=null;flipping++;const g=d.parentNode,T=(y,s,r,ry)=>`perspective(900px) translateY(${y}px) scale(${s}) rotate(${r}deg) rotateY(${ry}deg)`;
+  d.className='card busy lift';d.style.cssText='';d.lastChild.innerHTML='';g.classList.add('focus'); // as it was, face down, while it lifts
+  const A=(el,kf,o)=>el.animate(kf,{fill:'forwards',...o}).finished,wait=ms=>new Promise(r=>setTimeout(r,ms)),black=col==='black';
+  try{
+    await A(d,[{transform:T(0,1,0,0)},{transform:T(-8,1.1,0,0),offset:.3},{transform:T(-8,1.1,-1.6,0),offset:.5},{transform:T(-8,1.1,1.6,0),offset:.7},{transform:T(-8,1.1,-.6,0),offset:.85},{transform:T(-8,1.1,0,0)}],{duration:900,easing:'ease-out'});
+    await A(d,[{transform:T(-8,1.1,0,0)},{transform:T(-8,1.1,0,90)}],{duration:200,easing:'ease-in'});
+    if(black)d.className='card rv c-neutral busy lift';else{(d._next||paint)();d._next=null;d.classList.add('busy','lift')}
+    await A(d,[{transform:T(-8,1.1,0,-90),filter:'brightness(1.8)'},{transform:T(-2,1.04,0,10),filter:'brightness(1.25)',offset:.65},{transform:T(0,1,0,0),filter:'brightness(1)'}],{duration:520,easing:'ease-out'});
+    if(black)await assassin(d,paint,guessing,A,wait);
+  }catch(e){}
+  d.getAnimations().forEach(a=>a.cancel());d._busy=false;d.classList.remove('busy','lift');
+  if(d._next){d._next();d._next=null}
+  if(--flipping===0){g.classList.remove('focus');for(const e of cardEls)if(e._next&&!e._busy){e._next();e._next=null}
+    if(hdNext!=null&&$('#cnb').firstChild){$('#cnb').firstChild.innerHTML=hdNext;hdNext=null}}
+}
+async function assassin(d,paint,guessing,A,wait){
+  await wait(550); // a beige card: relief, for a moment
+  const el=$('#cnb'),eb=el.getBoundingClientRect(),cb=d.getBoundingClientRect(),L=document.createElement('div');L.className='assn';
+  L.innerHTML=`<div class=fig>${ASSASSIN}</div><div class=say>ASSASSIN!</div><div class=won></div>`;el.appendChild(L);
+  const fig=L.querySelector('.fig'),say=L.querySelector('.say'),won=L.querySelector('.won');
+  const dx=cb.x+cb.width/2-(eb.x+eb.width/2),dy=cb.y+cb.height/2-(eb.y+eb.height*.42);
+  (d._next||paint)();d._next=null;d.classList.add('busy','lift','doom'); // the card shows what it really is
+  A(L,[{background:'rgba(0,0,0,0)'},{background:'rgba(0,0,0,.86)'}],{duration:260});
+  A(el,[{transform:'none'},{transform:'translateX(-12px)'},{transform:'translateX(10px)'},{transform:'translateX(-7px)'},{transform:'translateX(4px)'},{transform:'none'}],{duration:480,fill:'none'});
+  await A(fig,[{transform:`translate(${dx}px,${dy}px) scale(.12)`,opacity:0},{transform:`translate(${dx*.3}px,${dy*.3-40}px) scale(1.15)`,opacity:1,offset:.6},{transform:'translate(0,0) scale(1)',opacity:1}],{duration:650,easing:'cubic-bezier(.2,.9,.3,1.2)'});
+  A(say,[{transform:'scale(2.2)',opacity:0,letterSpacing:'.6em'},{transform:'scale(1)',opacity:1,letterSpacing:'.14em'}],{duration:320,easing:'ease-out'});
+  await wait(1500);
+  const w=(S.table&&S.table.cn&&S.table.cn.winner)||(guessing==='red'?'blue':guessing==='blue'?'red':null);
+  if(w){won.textContent=TN[w]+' team wins!';won.style.background=TC[w];
+    A(say,[{opacity:1},{opacity:0}],{duration:250});A(fig,[{transform:'scale(1)'},{transform:'translateY(-6%) scale(.82)'}],{duration:400,easing:'ease-out'});
+    await A(won,[{transform:'scale(.4)',opacity:0},{transform:'scale(1.08)',opacity:1,offset:.7},{transform:'scale(1)',opacity:1}],{duration:450,easing:'ease-out'});
+    await wait(1900)}
+  await A(L,[{opacity:1},{opacity:0}],{duration:600});L.remove();d.classList.remove('doom');
 }
 let bgSig='';
 function applyBg(){
@@ -205,6 +351,8 @@ function pack(Wd,Ht,n,G){
 const nameOf=(r)=>{const p=r.personId&&S.people.find(q=>q.id===r.personId);return p?p.name:r.name};
 function gameRow(g){
   const w=g.standings.filter(r=>r.rank===1).map(nameOf),pl=g.standings.map(nameOf);
+  if(g.winner)return `<div class=gm>${g.box?`<img src="${esc(g.box)}" alt="" onerror="this.style.visibility='hidden'">`:''}<div><div class=t>${esc(g.gameName||'Codenames')}</div>
+    <div class=w style="color:${TC[g.winner]||'var(--amber)'}">🏆 ${esc(TN[g.winner]||g.winner)} team${w.length?': '+esc(w.join(' & ')):''}</div><div class=p>${esc(g.standings.filter(r=>r.rank!==1).map(nameOf).join(' · '))}</div></div></div>`;
   return `<div class=gm>${g.box?`<img src="${esc(g.box)}" alt="" onerror="this.style.visibility='hidden'">`:''}<div><div class=t>${esc(g.gameName||g.game||'Game')}</div>
     <div class=w>${g.cancelled?'Abandoned':w.length?'🏆 '+esc(w.join(' & ')):''}</div><div class=p>${esc(pl.join(' · '))}</div></div></div>`;
 }
@@ -253,7 +401,7 @@ let syncing=false,again=false;
 async function obsSync(){
   if(!obsOk||!S)return;if(syncing){again=true;return}syncing=true;
   try{
-    const t=S.table,want=JSON.stringify([t&&t.url,S.scene,hole]);
+    const t=S.table&&S.table.kind!=='codenames'?S.table:null,want=JSON.stringify([t&&t.url,S.scene,hole]); // Codenames: the overlay draws the board, so the BGA source stays hidden
     if(want!==obsLast){
       const cs=await obsCall('GetCurrentProgramScene',{}),scene=cs.sceneName||cs.currentProgramSceneName;
       const item=(await obsCall('GetSceneItemId',{sceneName:scene,sourceName:OBS_SRC})).sceneItemId;

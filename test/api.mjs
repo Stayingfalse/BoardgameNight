@@ -45,6 +45,44 @@ r=await fetch(B+`/r/${C}/bga`,{redirect:'manual'});ok(r.status===302&&r.headers.
 // login wall -> turns off
 await ctl({id:'777777',status:'play',login:true});await sleep(800);S=(await j(`/r/${C}/state`)).v;ok(S.table.turns==='off'&&S.table.status==='playing','login wall: turns '+S.table.turns);
 r=await j(`/r/${C}/host`,{key:OK,action:'finish',winners:['22']});S=(await j(`/r/${C}/state`)).v;ok(S.games.length===2&&S.games[1].standings[0].rank===1,'manual finish');
+// Codenames: the same journey with a codenames.game room (fake at CN_LOBBY)
+const CNR='juzaf-'+Math.random().toString(36).replace(/[^a-z]/g,'').slice(0,6);
+const cnc=o=>fetch(F+'/_cn',{method:'POST',body:JSON.stringify(o)});
+await cnc({room:CNR,players:[{id:0,name:'Alice'},{id:1,name:'bob_b'},{id:2,name:'Carol'}]});
+r=await j(`/r/${C}/host`,{key:OK,action:'table',url:'Join us: https://codenames.game/r/'+CNR+' !'});ok(r.s===200,'codenames room posted');
+await sleep(800);S=(await j(`/r/${C}/state`)).v;
+ok(S.table.kind==='codenames'&&S.table.status==='recruiting'&&S.seats.length===3&&!S.seats.some(x=>/Boardgame Night/.test(x.bgaName)),'codenames roster read (bot left out): '+S.table.status+' '+S.seats.map(x=>x.bgaName));
+ok(S.table.url==='https://codenames.game/r/'+CNR,'codenames link kept');
+r=await fetch(B+`/r/${C}/bga`,{redirect:'manual'});ok(r.status===200,'OBS fallback never sends OBS into a Codenames room');
+await j(`/r/${C}/act`,{key:AK,action:'claim',bgaId:'0'});await j(`/r/${C}/act`,{key:BK,action:'claim',bgaId:'1'});
+await cnc({room:CNR,teams:{0:'red/spymasters',1:'blue/operatives'}});await sleep(300);S=(await j(`/r/${C}/state`)).v;
+ok(S.seats[0].team==='red'&&S.seats[0].role==='spymasters'&&S.seats[1].team==='blue'&&S.seats[2].team===null,'teams read: '+S.seats.map(x=>x.team+'/'+x.role));
+await j(`/r/${C}/host`,{key:OK,action:'scene',scene:'break'});
+await cnc({room:CNR,phase:'game',active:'red/spymasters'});await sleep(400);S=(await j(`/r/${C}/state`)).v;
+ok(S.table.status==='playing'&&S.scene==='game'&&JSON.stringify(S.active)==='["0"]'&&S.table.cn.board.length===25,'codenames playing, red spymaster to act, auto Game: '+JSON.stringify(S.active));
+await cnc({room:CNR,active:'blue/operatives',clue:{word:'ocean',number:2}});await sleep(300);S=(await j(`/r/${C}/state`)).v;
+ok(JSON.stringify(S.active)==='["1"]'&&S.table.cn.clue&&S.table.cn.clue.word==='ocean'&&S.table.cn.guessesLeft===3,'clue and operatives: '+JSON.stringify(S.table.cn.clue));
+await cnc({room:CNR,tip:{i:3,pid:1}});await cnc({room:CNR,tip:{i:1,pid:1}});await sleep(300);S=(await j(`/r/${C}/state`)).v;
+ok(JSON.stringify(S.table.cn.board[3].t)==='["1"]'&&JSON.stringify(S.table.cn.board[1].t)==='["1"]'&&S.table.cn.last===null,'operative marks read, no flip yet');
+await cnc({room:CNR,tip:{i:3,pid:1,on:false}});
+await cnc({room:CNR,reveal:1});await sleep(300);S=(await j(`/r/${C}/state`)).v;
+ok(S.table.cn.last===1&&!S.table.cn.board[1].t&&!S.table.cn.board[3].t,'last flip is card 1, marks cleared: '+S.table.cn.last);
+ok(S.table.cn.board[1].r&&S.table.cn.board[1].c==='blue'&&S.table.cn.remaining.blue===7,'card revealed, blue left '+S.table.cn.remaining.blue);
+await cnc({room:CNR,gameover:{team:'blue',reason:'assassin'}});await sleep(400);S=(await j(`/r/${C}/state`)).v;
+const cg=S.games.find(g=>g.game==='codenames');
+ok(cg&&cg.winner==='blue'&&cg.standings.find(x=>x.rank===1).personId===BID&&cg.standings.length===2&&S.table.cn.board.every(c=>c.c),'codenames recorded: blue won, key shown');
+await sleep(1300);S=(await j(`/r/${C}/state`)).v;ok(S.scene==='break','auto break after Codenames');
+await cnc({room:CNR,next:true});await sleep(800);S=(await j(`/r/${C}/state`)).v;
+ok(!S.table.ended&&S.table.status==='recruiting'&&S.seats.find(x=>x.bgaId==='0').personId===AID,'play again: new game, claims kept');
+await cnc({room:CNR,phase:'game',active:'red/operatives'});await sleep(400);await cnc({room:CNR,gameover:{team:'red',reason:'cards'}});await sleep(400);
+S=(await j(`/r/${C}/state`)).v;ok(S.games.filter(g=>g.game==='codenames').length===2,'second Codenames game recorded');
+let fk=await(await fetch(F+'/_cn?room='+CNR)).json();ok(fk.players.filter(p=>/Boardgame Night/.test(p.name)).length===1,'one spectator seat in the room (credentials reused)');
+r=await j(`/r/${C}/host`,{key:OK,action:'table',url:'https://codenames.game/r/no-such-room'});await sleep(600);S=(await j(`/r/${C}/state`)).v;
+ok(S.table.status==='gone'&&/doesn't exist/.test(S.table.error),'unknown Codenames room: '+S.table.error);
+r=await j(`/r/${C}/host`,{key:OK,action:'nextGame'});await sleep(200);fk=await(await fetch(F+'/_cn?room='+CNR)).json();ok(fk.watchers===0,'watcher leaves when the table changes');
+{const {createRequire}=await import('node:module');const cnm=createRequire(import.meta.url)('../codenames.js');
+const sh=[[['p#2',3],'2,3'],[{'p#4':true,'p#5':false},'4'],[[{playerID:'6'}],'6'],[null,''],['x','']];
+ok(sh.every(([v,e])=>cnm.tipIds(v).join()===e),'marks: the likely shapes of tips are read');}
 // music and banner
 r=await j(`/r/${C}/host`,{key:OK,action:'music',src:'ncs',vol:250,brk:false,url:'javascript:alert(1)'});S=(await j(`/r/${C}/state`)).v;
 ok(S.music.src==='ncs'&&S.music.vol===100&&S.music.brk===false&&S.music.url==='','music settings clamped');

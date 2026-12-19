@@ -1,6 +1,8 @@
 // A fake Board Game Arena for tests: tableview (token + cookie), tableinfos, a game page with the spectator bootstrap, and a tiny
 // Centrifugo-like websocket. Control it with POST /_ctl {id, status?, players?, result?, active?, login?}.
 // Run: PORT=4100 node test/fake-bga.js, then start the app with BGA_BASE=BGA_INFO_BASE=http://127.0.0.1:4100 BGA_WS=ws://127.0.0.1:4100/ws
+// Also a fake codenames.game (Socket.IO v4, namespace /cno2) at CN_LOBBY=http://127.0.0.1:4100/cn: the lobby sends updateServerURL to /cn/0,
+// which answers createdMatch, sync, patch and matchData. Drive it with POST /_cn {room, players?, teams?, phase?, active?, clue?, tip? {i,pid,on}, reveal?, gameover?, next?, open?}.
 const http = require('http'), crypto = require('crypto');
 const PORT = +process.env.PORT || 4100;
 const tables = {}; // id -> {status, game, server, players:[{id,name,order}], result, active:[], login}
@@ -16,8 +18,69 @@ function push(id, events) {
   const msg = JSON.stringify({ push: { channel: '/table/t' + id, pub: { data: { data: events } } } }) + '\n';
   for (const s of subs.get('/table/t' + id) || []) wsSend(s, msg);
 }
+// ---- fake Codenames: room -> {match, n (state id), players [{id,name}], creds {creds: pid}, G, ctx, socks}
+const cn = {};
+const WORDS = 'APPLE BANK CASTLE DRAGON EAGLE FIRE GHOST HOTEL ICE JAM KING LEMON MOON NIGHT OCEAN PIANO QUEEN ROBOT SHARK TOWER UNICORN VAMPIRE WHALE YARD ZEBRA'.split(' ');
+const KEY = ['red', 'blue', 'red', 'neutral', 'blue', 'red', 'black', 'blue', 'neutral', 'red', 'blue', 'red', 'neutral', 'blue', 'red', 'neutral', 'blue', 'red', 'neutral', 'blue', 'red', 'neutral', 'blue', 'red', 'neutral'];
+const CNR = room => cn[room] = cn[room] || { match: 'm1', n: 0, players: [], creds: {}, G: { teams: { red: { spymasters: {}, operatives: {} }, blue: { spymasters: {}, operatives: {} } } }, ctx: { phase: 'lobby' }, socks: new Set() };
+const cnState = r => ({ _stateID: r.n, G: r.G, ctx: r.ctx });
+const cnSend = (sock, ev, ...a) => wsSend(sock, '42/cno2,' + JSON.stringify([ev, ...a]));
+const cnMeta = r => r.players.map(p => ({ id: +p.id, name: p.name, isConnected: true }));
+function cnPatch(r, logs) {
+  const prev = r.n; r.n++;
+  const ops = [{ op: 'replace', path: '/G', value: r.G }, { op: 'replace', path: '/ctx', value: r.ctx }, { op: 'replace', path: '/_stateID', value: r.n }];
+  for (const s of r.socks) cnSend(s, 'patch', r.match, prev, r.n, ops, logs || [], Date.now());
+}
+async function cnCtl(o) {
+  const r = CNR(o.room);
+  if (o.open !== undefined) r.closed = !o.open;
+  if (o.next) { // "Play again": a new match, teams kept as operatives, new board
+    r.match = 'm' + (+r.match.slice(1) + 1); r.n = 0; r.ctx = { phase: 'lobby' };
+    for (const t of ['red', 'blue']) { Object.assign(r.G.teams[t].operatives, r.G.teams[t].spymasters); r.G.teams[t].spymasters = {}; }
+    delete r.G.gameover; r.G.cardsDealed = false; r.G.grid = []; r.G.coverCards = [];
+    for (const s of r.socks) cnSend(s, 'playNextMatch', o.room); return;
+  }
+  let names = false;
+  if (o.players) { o.players.forEach(p => { if (!r.players.some(q => q.id === String(p.id))) r.players.push({ id: String(p.id), name: p.name }); }); names = true; }
+  if (o.teams) for (const [pid, tr] of Object.entries(o.teams)) { // {pid: 'red/spymasters' | null}
+    for (const t of ['red', 'blue']) for (const ro of ['spymasters', 'operatives']) delete r.G.teams[t][ro]['p#' + pid];
+    if (tr) { const [t, ro] = tr.split('/'); r.G.teams[t][ro]['p#' + pid] = true; }
+  }
+  if (o.phase === 'game') { r.ctx = { phase: 'game' }; r.G.cardsDealed = true; r.G.startingTeam = 'red'; r.G.grid = WORDS.map(w => ({ word: w, color: null, revealed: false }));
+    r.G.coverCards = KEY.filter(c => c === 'red' || c === 'blue').map(c => ({ color: c, location: c + 'Deck' })); }
+  if (o.active) { const [t, ro] = o.active.split('/'); r.G.activeTeam = t; r.G.activeRole = ro; r.G.guessLimit = ro === 'operatives' ? 3 : -1; }
+  if (o.tip) { const c = r.G.grid[o.tip.i], k = 'p#' + o.tip.pid; c.tips = c.tips || {}; if (o.tip.on === false) delete c.tips[k]; else c.tips[k] = true; }
+  if (o.reveal !== undefined) { const c = r.G.grid[o.reveal]; c.revealed = true; c.tips = {}; c.color = KEY[o.reveal]; const cc = r.G.coverCards.find(x => x.color === c.color && x.location !== 'grid'); if (cc) cc.location = 'grid'; }
+  if (o.gameover) { r.G.gameover = o.gameover; r.ctx = { phase: null, gameover: o.gameover }; r.G.grid.forEach((c, i) => { c.color = KEY[i]; }); }
+  const logs = o.clue ? [{ action: { payload: { type: 'giveClue', args: [o.clue, { team: r.G.activeTeam, name: 'Spy' }] } }, metadata: {} }] : [];
+  cnPatch(r, logs);
+  if (names) for (const s of r.socks) cnSend(s, 'matchData', r.match, cnMeta(r));
+}
+function cnSocket(sock, path) {
+  const shard = /\/cn\/0\//.test(path);
+  wsSend(sock, '0' + JSON.stringify({ sid: 'e' + crypto.randomBytes(3).toString('hex'), upgrades: [], pingInterval: 10000, pingTimeout: 20000 }));
+  let room = null;
+  return msg => {
+    if (msg === '3') return;
+    if (msg.startsWith('40/cno2')) return wsSend(sock, '40/cno2,{"sid":"x"}');
+    if (!msg.startsWith('42/cno2,')) return;
+    const [ev, match, , creds, inf] = JSON.parse(msg.slice(8));
+    if (ev !== 'sync') return;
+    const r = cn[inf && inf.roomID];
+    if (!r || r.closed) return cnSend(sock, 'sync-error', { error: 'match not found', matchID: match });
+    if (!shard) return cnSend(sock, 'updateServerURL', 'http://127.0.0.1:' + PORT + '/cn/0');
+    room = inf.roomID; r.socks.add(sock); sock.on('close', () => r.socks.delete(sock));
+    if (!r.creds[creds]) { const pid = String(100 + Object.keys(r.creds).length); r.creds[creds] = pid; r.players.push({ id: pid, name: inf.playerName }); }
+    if (match === 'default') return cnSend(sock, 'createdMatch', room, r.match, +r.creds[creds], creds, 'http://127.0.0.1:' + PORT + '/cn/0');
+    if (match !== r.match) return cnSend(sock, 'sync-error', { error: 'match not found', matchID: match });
+    cnSend(sock, 'sync', r.match, { state: cnState(r), log: [], filteredMetadata: cnMeta(r) });
+    cnSend(sock, 'matchData', r.match, cnMeta(r));
+  };
+}
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'), p = u.pathname;
+  if (p === '/_cn' && req.method === 'POST') { let b = ''; for await (const c of req) b += c; await cnCtl(JSON.parse(b || '{}')); res.end('ok'); return; }
+  if (p === '/_cn' && req.method === 'GET') { const r = cn[u.searchParams.get('room')]; res.end(JSON.stringify(r ? { players: r.players, match: r.match, watchers: r.socks.size } : null)); return; }
   if (p === '/_ctl' && req.method === 'POST') {
     let b = ''; for await (const c of req) b += c; const o = JSON.parse(b || '{}'), t = T(String(o.id));
     for (const k of ['status', 'players', 'result', 'login', 'game', 'server']) if (o[k] !== undefined) t[k] = o[k];
@@ -54,7 +117,7 @@ server.on('upgrade', (req, sock) => {
   const key = req.headers['sec-websocket-key'];
   const acc = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
   sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acc}\r\n\r\n`);
-  let buf = Buffer.alloc(0); const mine = new Set();
+  let buf = Buffer.alloc(0); const mine = new Set(), sio = req.url.includes('/socket.io/') ? cnSocket(sock, req.url) : null;
   sock.on('data', d => {
     buf = Buffer.concat([buf, d]);
     while (buf.length >= 2) {
@@ -65,6 +128,7 @@ server.on('upgrade', (req, sock) => {
       if (mask) for (let i = 0; i < data.length; i++) data[i] ^= mask[i % 4];
       if (op === 8) { sock.end(); return; }
       if (op !== 1) continue;
+      if (sio) { sio(data.toString()); continue; }
       for (const line of data.toString().split('\n')) {
         if (!line.trim()) continue; const o = JSON.parse(line);
         if (o.connect) wsSend(sock, JSON.stringify({ id: o.id, connect: { client: 'x' } }) + '\n');

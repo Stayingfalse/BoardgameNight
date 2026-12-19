@@ -15,6 +15,10 @@ Built: steps 1 to 6 of the build order, plus API and browser smoke tests against
   (`/account?warn&redirect=…`). Table info (status, players, results) still works anonymously, so seats, tonight's list and automatic scenes work;
   live turns need the game page. When BGA does this, the room shows "No live turns". Untested option: `BGA_COOKIE`, the cookie of a separate BGA
   account that never plays. To check on the real server first.
+- **Codenames** (codenames.game, classic only): same journey as BGA (paste the room link, open it, claim your name). The server joins the room
+  as a spectator (`🤖 Boardgame Night`) over the official app's Socket.IO protocol, as the Discord bot does, and follows teams, turns, clues and the board.
+  Cameras are split by team (red left, blue right) with team-coloured borders (beige for no team), and the overlay draws the board itself
+  instead of using an OBS source. "Play again" counts as another game. Tested against a fake server only.
 
 ## What it borrows
 

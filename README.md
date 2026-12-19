@@ -6,6 +6,8 @@ Play Board Game Arena together on camera, and stream it.
 - **Post the BGA table link.** Everyone gets an "Open table on BGA" button (BGA can't be embedded, so it opens in a tab).
 - **Claim your seat.** Each player taps their BGA name, so everyone can see whose turn it is: a ring on their camera, "Your turn" on their phone.
 - **Tonight's games** and their winners are read from BGA's final standings, game after game, all night.
+- **Codenames too:** paste a `codenames.game/r/…` room link instead. The app follows teams, clues and the board; cameras split red team left,
+  blue team right, each with a border in their team's colour (beige until they pick), and the overlay draws the board.
 - **Stream it:** one OBS overlay per room with Starting, Game, Break and Ending scenes. In Game, cameras sit across the top (and down the side
   for bigger groups) with BGA's spectator view in the middle.
 

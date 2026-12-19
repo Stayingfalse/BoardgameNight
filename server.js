@@ -2,7 +2,7 @@
 // Env: PORT (3000), HOST (0.0.0.0), DATA_DIR (/data in Docker), HOST_CODE (optional: needed to host a room), ADMIN_PASSWORD (optional: /admin),
 // MAX_ROOMS (50 open rooms), MAX_ROOMS_PER_IP (3 a day), ROOM_SIZE (12 people), BGA_COOKIE (optional, see bga.js).
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
-const bga = require('./bga');
+const bga = require('./bga'), cn = require('./codenames');
 const PORT = +process.env.PORT || 3000, HOST = process.env.HOST || '0.0.0.0', DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
 const HOST_CODE = process.env.HOST_CODE || '', ADMIN = process.env.ADMIN_PASSWORD || '';
 const MAX_ROOMS = +process.env.MAX_ROOMS || 50, MAX_PER_IP = +process.env.MAX_ROOMS_PER_IP || 3, ROOM_SIZE = +process.env.ROOM_SIZE || 12;
@@ -47,6 +47,17 @@ process.on('SIGTERM', () => { flushAll(); process.exit(0); });
 process.on('SIGINT', () => { flushAll(); process.exit(0); });
 const dirOf = c => path.join(ROOMS, c), fileOf = c => path.join(dirOf(c), 'room.json'), avDir = c => path.join(dirOf(c), 'av');
 
+// ---- Codenames: the watcher's credentials per Codenames room, kept so a restart gets the same spectator seat back
+const CN_FILE = path.join(DATA, 'codenames.json'), cnIds = readJSON(CN_FILE, v => v && typeof v === 'object') || {};
+cn.setIdentity(room => {
+  if (!cnIds[room]) cnIds[room] = { creds: cn.credentials(), name: cn.BOT_NAME };
+  cnIds[room].t = Date.now(); saveSoon(CN_FILE, () => cnIds); // last used: rooms nobody has watched for 30 days are forgotten at startup
+  return cnIds[room];
+});
+for (const [k, v] of Object.entries(cnIds)) if (!v || !v.creds || Date.now() - (v.t || 0) > 30 * 864e5) delete cnIds[k];
+const isCn = t => !!(t && t.kind === 'codenames'), cnRoom = t => String(t.id).slice(3); // table id 'cn:<room>'
+const watcher = t => isCn(t) ? cn : bga, watchId = t => isCn(t) ? cnRoom(t) : t.id;
+
 // ---- rooms. rooms: code -> R = {s (saved state), lobby, clients, online, offSince, unwatch, timers}
 const rooms = new Map();
 const defaults = (code, name) => ({
@@ -65,7 +76,7 @@ for (const c of (() => { try { return fs.readdirSync(ROOMS); } catch { return []
   const d = defaults(code, s.name); for (const k of Object.keys(d)) if (s[k] === undefined) s[k] = d[k];
   for (const k of ['music', 'bg']) s[k] = Object.assign(d[k], s[k]);
   const R = runtime(s); rooms.set(code, R);
-  if (s.table && !s.table.ended) watchTable(R);
+  if (s.table && (!s.table.ended || isCn(s.table))) watchTable(R); // a Codenames room is followed after a game too (Play again)
 }
 console.log(`Data: ${DATA} - ${rooms.size} open rooms${store.ok ? '' : ' (NOT WRITABLE)'}`);
 
@@ -88,21 +99,25 @@ const lobbyList = R => [...R.lobby.values()].map(e => {
 const pushLobby = R => { const l = lobbyList(R); R.clients.forEach(r => { if (isHost(personBy(R, r.key))) sse(r, 'lobby', l); }); };
 setInterval(() => rooms.forEach(R => R.clients.forEach(r => r.write(': ping\n\n'))), 20e3);
 
-// ---- the BGA table: one watcher per table id (shared between rooms); the room keeps a copy of what it needs
+// ---- the game table (a BGA table, or a Codenames room): one watcher per table id (shared between rooms); the room keeps a copy of what it needs
 function watchTable(R) {
   if (R.unwatch) { R.unwatch(); R.unwatch = null; }
   const t = R.s.table; if (!t) return;
   const id = t.id;
-  R.unwatch = bga.watch(id, info => { if (R.s.table && R.s.table.id === id && rooms.get(R.s.code) === R) onInfo(R, info); });
+  R.unwatch = watcher(t).watch(watchId(t), info => { if (R.s.table && R.s.table.id === id && rooms.get(R.s.code) === R) onInfo(R, info); });
 }
 const pretty = g => String(g || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 function onInfo(R, info) {
   const s = R.s, t = s.table, was = t.status;
-  Object.assign(t, { status: info.status, game: info.game || t.game, gameName: info.gameName || t.gameName || pretty(info.game), box: bga.box(info.game || t.game) || t.box,
+  if (isCn(t)) {
+    // "Play again" in the same Codenames room is a new match: a new game for tonight's list, seats and claims carry over
+    if (info.match && t.match !== info.match) { if (t.match && info.status !== 'finished') { t.ended = false; clearTimeout(R.brkT); } t.match = info.match; }
+    Object.assign(t, { status: info.status === 'loading' && t.status !== 'loading' ? t.status : info.status, turns: info.turns, note: info.note || '', error: info.error || '', cn: info.cn || null });
+  } else Object.assign(t, { status: info.status, game: info.game || t.game, gameName: info.gameName || t.gameName || pretty(info.game), box: bga.box(info.game || t.game) || t.box,
     url: info.server ? bga.spectUrl(info) : t.url, turns: info.turns, note: info.note || '', error: info.error || '', cancelled: !!info.cancelled });
   if (info.players.length) {
     const old = new Map(s.seats.map(x => [x.bgaId, x]));
-    s.seats = info.players.map(p => ({ bgaId: p.id, bgaName: p.name, order: p.order, personId: (old.get(p.id) || {}).personId || null }));
+    s.seats = info.players.map(p => ({ bgaId: p.id, bgaName: p.name, order: p.order, personId: (old.get(p.id) || {}).personId || null, ...(isCn(t) ? { team: p.team || null, role: p.role || null } : {}) }));
   }
   s.active = (info.active || []).filter(id => s.seats.some(x => x.bgaId === id));
   if (info.status === 'playing' && was !== 'playing' && s.auto.game && s.scene === 'break') s.scene = 'game'; // the next game has started
@@ -113,11 +128,12 @@ function onInfo(R, info) {
 function record(R, result, winners) {
   const s = R.s, t = s.table; if (!t || t.ended) return;
   t.ended = true; t.status = 'finished'; s.active = [];
+  const gid = isCn(t) ? t.id + ':' + (t.match || Date.now()) : t.id, win = isCn(t) && t.cn ? t.cn.winner : null;
   const who = id => (s.seats.find(x => x.bgaId === id) || {}).personId || null;
-  const standings = (result && result.length ? result : s.seats.map(x => ({ id: x.bgaId, name: x.bgaName, rank: winners && winners.includes(x.bgaId) ? 1 : 0, score: '' })))
-    .map(r => ({ bgaId: r.id, name: r.name || (s.seats.find(x => x.bgaId === r.id) || {}).bgaName || '', rank: r.rank, score: r.score, personId: who(r.id) }));
-  if (!s.games.some(g => g.tableId === t.id)) s.games.push({ tableId: t.id, game: t.game, gameName: t.gameName, box: t.box, ended: Date.now(), cancelled: !!t.cancelled, standings });
-  if (R.unwatch) { R.unwatch(); R.unwatch = null; }
+  const standings = (result && result.length ? result : s.seats.filter(x => !isCn(t) || x.team).map(x => ({ id: x.bgaId, name: x.bgaName, rank: winners && winners.includes(x.bgaId) ? 1 : 0, score: '', team: x.team || undefined })))
+    .map(r => ({ bgaId: r.id, name: r.name || (s.seats.find(x => x.bgaId === r.id) || {}).bgaName || '', rank: r.rank, score: r.score, personId: who(r.id), ...(r.team ? { team: r.team } : {}) }));
+  if (!s.games.some(g => g.tableId === gid)) s.games.push({ tableId: gid, game: t.game, gameName: t.gameName, box: t.box, ended: Date.now(), cancelled: !!t.cancelled, standings, ...(win ? { winner: win } : {}) });
+  if (R.unwatch && !isCn(t)) { R.unwatch(); R.unwatch = null; } // a Codenames room keeps being watched: "Play again" starts the next game there
   // show BGA's final scores for a moment, then the between-games scene
   if (s.auto.brk && s.scene === 'game') { clearTimeout(R.brkT); R.brkT = setTimeout(() => { if (R.s.scene === 'game' && R.s.table && R.s.table.id === t.id) { R.s.scene = 'break'; commit(R); } }, BREAK_DELAY); }
 }
@@ -207,10 +223,12 @@ function hostAct(R, me, b) {
     case 'nextGame':
       if (R.unwatch) { R.unwatch(); R.unwatch = null; }
       s.table = null; s.seats = []; s.active = []; break;
-    case 'refresh': if (s.table) bga.refresh(s.table.id); return null;
+    case 'refresh': if (s.table) watcher(s.table).refresh(watchId(s.table)); return null;
     case 'finish': { // record the table by hand (the watcher couldn't read the result, or the host wants it now)
       if (!s.table) return 'No table'; if (s.table.ended) return 'This game is already in tonight\'s list';
-      record(R, null, Array.isArray(b.winners) ? b.winners.map(String) : []); break;
+      const team = isCn(s.table) && ['red', 'blue'].includes(b.team) ? b.team : null;
+      if (team) s.table.cn = Object.assign({}, s.table.cn, { winner: team });
+      record(R, null, team ? s.seats.filter(x => x.team === team).map(x => x.bgaId) : Array.isArray(b.winners) ? b.winners.map(String) : []); break;
     }
     case 'delGame': { const i = +b.i; if (!(i >= 0 && i < s.games.length)) return 'No such game'; s.games.splice(i, 1); break; }
     case 'winner': { // fix tonight's winner of a game: {i, bgaId}
@@ -310,8 +328,16 @@ function hostAct(R, me, b) {
 // a person who became (or stopped being) a host gets (or loses) the join-request list straight away
 function pushLobbyTo(R, p) { const l = isHost(p) ? lobbyList(R) : []; R.clients.forEach(r => { if (r.key === p.key) sse(r, 'lobby', l); }); }
 async function setTable(R, url) {
-  const s = R.s, link = await bga.resolveLink(url);
-  if (!link || !link.id) return "That isn't a Board Game Arena table link. Copy the link from the table's page on BGA (it has table= and a number).";
+  const s = R.s, room = cn.parseLink(url);
+  if (room) { // a Codenames room on the official app: players join it there, we follow it as a spectator
+    const id = 'cn:' + room;
+    if (s.table && s.table.id === id) { cn.refresh(room); return null; }
+    s.table = { id, kind: 'codenames', url: cn.roomUrl(room), game: 'codenames', gameName: 'Codenames', box: '/assets/codenames.svg', status: 'loading', openedBy: [], turns: 'connecting',
+      note: '', error: '', ended: false, match: '', cn: null, t: Date.now() };
+    s.seats = []; s.active = []; clearTimeout(R.brkT); watchTable(R); commit(R); return null;
+  }
+  const link = await bga.resolveLink(url);
+  if (!link || !link.id) return "That isn't a Board Game Arena table or Codenames room link. Copy the link from the table's page on BGA (it has table= and a number), or the room link from codenames.game.";
   if (!rooms.has(s.code)) return 'Room closed';
   if (s.table && s.table.id === link.id) { bga.refresh(link.id); return null; }
   const done = s.games.find(g => g.tableId === link.id);
@@ -416,7 +442,7 @@ const server = http.createServer(async (req, res) => {
     if (M === 'GET' && rest.startsWith('/av/')) return serveFile(res, avDir(code), rest.slice(4));
     // OBS fallback: the BGA Browser source points here and follows the redirect to the current table's spectator view
     if (M === 'GET' && rest === '/bga') {
-      if (s.table && s.table.url) { res.writeHead(302, { Location: s.table.url, 'Cache-Control': 'no-store' }); return res.end(); }
+      if (s.table && s.table.url && !isCn(s.table)) { res.writeHead(302, { Location: s.table.url, 'Cache-Control': 'no-store' }); return res.end(); }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       return res.end('<!doctype html><body style="margin:0;background:#12141a;color:#9aa0ab;font:32px system-ui;display:flex;align-items:center;justify-content:center;height:100vh">No game yet</body>');
     }
