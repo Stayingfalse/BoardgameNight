@@ -10,9 +10,17 @@ services:
       MAX_ROOMS: ${MAX_ROOMS:-50}
       MAX_ROOMS_PER_IP: ${MAX_ROOMS_PER_IP:-3}
       ROOM_SIZE: ${ROOM_SIZE:-12}
+      SH_BASE: ${SH_BASE:-}                  # optional: the public https address of the secret-hitler service below
     stop_grace_period: 10s   # the server saves on SIGTERM
     volumes:
       - bgn-data:/data       # every room's state and pictures
+  # Secret Hitler's game server (our copy of Secret Hitler Online's backend, secret-hitler/). Players' pages connect to it
+  # directly over a websocket, so give it its own HTTPS address (e.g. a subdomain) and set SH_BASE to that address.
+  secret-hitler:
+    build: ./secret-hitler
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
 volumes:
   bgn-data:
     name: bgn-data   # a fixed name, so a deploy from another folder doesn't start with an empty volume

@@ -74,6 +74,9 @@ html.preview #hole::after{content:'BGA table shows here (OBS source "BGA table")
 #cnb .assn .won{position:absolute;bottom:12%;color:#fff;font-weight:900;font-size:calc(var(--hh,64px)*1.1);padding:10px 40px;border-radius:16px;opacity:0;box-shadow:0 12px 40px rgba(0,0,0,.6)}
 #cnb .empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--dim);font-size:34px;font-weight:700}#cnb .empty b{font-size:90px;color:var(--ink);letter-spacing:.04em}
 #cnb .win{color:#fff;padding:4px 20px;border-radius:12px}
+/* a game module's board (assets/game-*.js), drawn in the hole like Codenames' */
+#gmb{position:absolute;z-index:4;display:none;flex-direction:column;gap:14px;padding:18px;background:var(--bg);border-radius:10px}
+#gmb.on{display:flex}
 /* game scene: turn bar at the bottom-left of the hole */
 #tbar{position:absolute;z-index:6;display:flex;gap:14px;align-items:center;background:rgba(18,20,26,.92);border:1px solid var(--line);border-left:5px solid var(--amber);padding:10px 20px;border-radius:12px;font-size:26px;font-weight:700;transition:opacity .4s;opacity:0}
 #tbar.on{opacity:1}#tbar img{width:44px;height:44px;border-radius:8px;object-fit:cover}#tbar b{color:var(--amber)}#tbar .g{color:var(--dim);font-weight:600}
@@ -118,6 +121,7 @@ html.portrait #banner{top:470px;min-width:0;width:900px;padding:22px 30px}html.p
  <div id=hole></div>
  <div id=tbar></div>
  <div id=cnb></div>
+ <div id=gmb></div>
  <div class="layer full" id=lStart><div class=center><div class=kick id=stKick>Boardgame Night</div><div class=big id=stTitle></div><div class=sub id=stSub></div><div class=count id=stCount></div></div></div>
  <div class="layer full" id=lBreak><div class=brk-title id=brTitle></div><div class=side id=brSide></div></div>
  <div class="layer full" id=lEnd><div class=center style="justify-content:flex-start;padding-top:70px"><div class=big id=enTitle></div><div class=sub id=enSub></div><div class=games id=enGames style="width:100%;max-width:1400px;margin-top:20px"></div></div></div>
@@ -130,6 +134,7 @@ html.portrait #banner{top:470px;min-width:0;width:900px;padding:22px 30px}html.p
 <script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.1/whep-client.js"></script>
 <script src=/assets/vdo.js></script>
 <script src=/assets/music.js></script>
+<script src=/assets/game-secrethitler.js></script>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const SEG=(location.pathname.match(/^\/r\/([A-Za-z0-9]{3,20})/)||[])[1]||'',CODE=SEG.toUpperCase(),API='/r/'+SEG,Q=new URLSearchParams(location.search);
@@ -167,7 +172,9 @@ function render(){
     const seat=S.seats.find(x=>x.personId===p.id);
     d.querySelector('.tag').innerHTML=`<span class=n>${esc(p.name)}</span>${seat&&seat.bgaName.toLowerCase().replace(/[^a-z0-9]/g,'')!==p.name.toLowerCase().replace(/[^a-z0-9]/g,'')?`<span class=b>${esc(seat.bgaName)}</span>`:''}`;
     d.classList.toggle('turn',S.scene==='game'&&act.includes(p.id));face(d,p);
-    d.classList.toggle('tm',isCn());d.style.setProperty('--tc',TC[seat&&seat.team||'none']);
+    const gu=GUI(),gt=gu&&gu.tile?gu.tile(S,S.table,seat):null; // a game module's tags (President, Ja!…) and team colour (once roles are out)
+    d.classList.toggle('tm',isCn()||!!(gt&&gt.team));d.style.setProperty('--tc',gt&&gt.team?gu.teamColor(gt.team):TC[seat&&seat.team||'none']);
+    if(gt&&S.scene==='game')d.querySelector('.tag').insertAdjacentHTML('beforeend',gt.tags.map(x=>'<span class=b>'+esc(x)+'</span>').join(''));
     if(isCn()&&seat&&seat.role==='spymasters')d.querySelector('.tag').insertAdjacentHTML('beforeend','<span class=b>Spymaster</span>');
   });
   for(const id in tiles)if(!keep.has(id)){tiles[id].remove();delete tiles[id];voice.unwatch(id)}
@@ -178,7 +185,7 @@ const place=(d,x,y,w,h)=>{Object.assign(d.style,{left:x+'px',top:y+'px',width:w+
 const box=(el,x,y,w,h)=>Object.assign(el.style,{left:x+'px',top:y+'px',width:Math.max(0,w)+'px',height:Math.max(0,h)+'px'});
 let hole={x:0,y:0,w:0,h:0};
 // Codenames: team colours (beige until a player picks a team)
-const isCn=()=>!!(S&&S.table&&S.table.kind==='codenames'),TC={red:'#e0463c',blue:'#3f7fe0',none:'#d8c7a3'},TN={red:'Red',blue:'Blue'};
+const isCn=()=>!!(S&&S.table&&S.table.kind==='codenames'),GUI=()=>S&&S.table&&window.GAME_UI&&GAME_UI[S.table.kind]||null,TC={red:'#e0463c',blue:'#3f7fe0',none:'#d8c7a3'},TN={red:'Red',blue:'Blue'};
 const teamOfP=p=>{const x=S.seats.find(y=>y.personId===p.id);return x&&x.team||'none'};
 // Game, landscape: up to 5 in a row across the top; 6+ put 5 on top and the rest down the right side (2 columns when one would be too small).
 // Game, portrait: a 2-row grid at the top, inside the safe zone. Break: one big grid. Starting/Ending: cameras off screen.
@@ -238,11 +245,15 @@ function layout(list){
   bl.style.clipPath=on?`path(evenodd,"M0 0H${W}V${H}H0Z M${hole.x} ${hole.y}h${hole.w}v${hole.h}h${-hole.w}Z")`:'none';
   // turn bar: bottom-left of the hole (portrait: under it)
   const tb=$('#tbar'),act=active(),t=S.table,names=act.map(id=>(S.people.find(p=>p.id===id)||{}).name).filter(Boolean);
-  const showBar=on&&!isCn()&&!Q.has('nobar')&&t&&t.status==='playing'&&names.length;
+  const showBar=on&&!isCn()&&!GUI()&&!Q.has('nobar')&&t&&t.status==='playing'&&names.length;
   if(showBar){tb.innerHTML=`${t.box?`<img src="${esc(t.box)}" alt="" onerror="this.remove()">`:''}<span><b>${esc(names.join(' & '))}</b> ${names.length>1?'are':'is'} playing</span><span class=g>· ${esc(t.gameName||'')}</span>`}
   tb.classList.toggle('on',!!showBar);
   if(PORTRAIT)Object.assign(tb.style,{left:SAFE.l+'px',top:(H-SAFE.b-74)+'px',bottom:'auto'});else Object.assign(tb.style,{left:hole.x+18+'px',top:(hole.y+hole.h-82)+'px'});
   drawBoard(on&&isCn());
+  // a game module's board (Secret Hitler): drawn by assets/game-<kind>.js
+  const gb=$('#gmb'),gu=GUI(),gOn=on&&!!(gu&&gu.board);gb.classList.toggle('on',gOn);
+  if(gOn){box(gb,hole.x,hole.y,hole.w,hole.h);if(gu.css&&!document.getElementById('css-'+S.table.kind)){const st=document.createElement('style');st.id='css-'+S.table.kind;st.textContent=gu.css;document.head.append(st)}gu.board(gb,S,S.table,hole)}
+  else if(gb._sig){gb._sig='';gb._sh=null;gb.innerHTML=''}
 }
 // ---- Codenames board in the hole: scores, the clue or what's happening, and the 25 cards as a spectator sees them
 // (colours appear as cards are revealed; when the game ends the whole key shows, the unrevealed ones as outlines)
@@ -351,8 +362,9 @@ function pack(Wd,Ht,n,G){
 const nameOf=(r)=>{const p=r.personId&&S.people.find(q=>q.id===r.personId);return p?p.name:r.name};
 function gameRow(g){
   const w=g.standings.filter(r=>r.rank===1).map(nameOf),pl=g.standings.map(nameOf);
+  const gw=window.GAME_UI&&GAME_UI[g.game];
   if(g.winner)return `<div class=gm>${g.box?`<img src="${esc(g.box)}" alt="" onerror="this.style.visibility='hidden'">`:''}<div><div class=t>${esc(g.gameName||'Codenames')}</div>
-    <div class=w style="color:${TC[g.winner]||'var(--amber)'}">🏆 ${esc(TN[g.winner]||g.winner)} team${w.length?': '+esc(w.join(' & ')):''}</div><div class=p>${esc(g.standings.filter(r=>r.rank!==1).map(nameOf).join(' · '))}</div></div></div>`;
+    <div class=w style="color:${gw?gw.winColor(g.winner):TC[g.winner]||'var(--amber)'}">🏆 ${gw?esc(gw.winText(g.winner)):esc(TN[g.winner]||g.winner)+' team'}${w.length?': '+esc(w.join(' & ')):''}</div><div class=p>${esc(g.standings.filter(r=>r.rank!==1).map(nameOf).join(' · '))}</div></div></div>`;
   return `<div class=gm>${g.box?`<img src="${esc(g.box)}" alt="" onerror="this.style.visibility='hidden'">`:''}<div><div class=t>${esc(g.gameName||g.game||'Game')}</div>
     <div class=w>${g.cancelled?'Abandoned':w.length?'🏆 '+esc(w.join(' & ')):''}</div><div class=p>${esc(pl.join(' · '))}</div></div></div>`;
 }
@@ -401,7 +413,7 @@ let syncing=false,again=false;
 async function obsSync(){
   if(!obsOk||!S)return;if(syncing){again=true;return}syncing=true;
   try{
-    const t=S.table&&S.table.kind!=='codenames'?S.table:null,want=JSON.stringify([t&&t.url,S.scene,hole]); // Codenames: the overlay draws the board, so the BGA source stays hidden
+    const t=S.table&&!S.table.kind?S.table:null,want=JSON.stringify([t&&t.url,S.scene,hole]); // Codenames: the overlay draws the board, so the BGA source stays hidden
     if(want!==obsLast){
       const cs=await obsCall('GetCurrentProgramScene',{}),scene=cs.sceneName||cs.currentProgramSceneName;
       const item=(await obsCall('GetSceneItemId',{sceneName:scene,sourceName:OBS_SRC})).sceneItemId;

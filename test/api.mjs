@@ -123,6 +123,25 @@ ok(u2!==u1&&(await fetch(B+u1)).status===404,'replaced background deleted');
 r=await j(`/r/${C}/host`,{key:OK,action:'bg',url:'https://example.com/pic.jpg'});await sleep(200);S=(await j(`/r/${C}/state`)).v;
 ok(S.bg.url==='https://example.com/pic.jpg'&&(await fetch(B+u2)).status===404,'link replaces the upload');
 await j(`/r/${C}/host`,{key:OK,action:'bg',mode:'default',zoom:1,x:50,dim:0,blur:0,game:false,url:''});
+// Secret Hitler (needs SH_BASE on the server and our copy of Secret Hitler Online running there): played in the room page
+S=(await j(`/r/${C}/state`)).v;
+if((S.gm||[]).some(g=>g.kind==='secrethitler')){
+  r=await j(`/r/${C}/act`,{key:BK,action:'shJoin'});ok(r.s===409||r.s===400,'shJoin needs a Secret Hitler game');
+  r=await j(`/r/${C}/host`,{key:BK,action:'shNew'});ok(r.s===403,'players cannot start a lobby');
+  r=await j(`/r/${C}/host`,{key:OK,action:'shNew'});ok(r.s===200,'host opens a Secret Hitler lobby');
+  const a=(await j(`/r/${C}/act`,{key:AK,action:'shJoin'})).v,b=(await j(`/r/${C}/act`,{key:BK,action:'shJoin'})).v,a2=(await j(`/r/${C}/act`,{key:AK,action:'shJoin'})).v;
+  ok(/^[A-Z]{4}$/.test(a.lobby)&&b.lobby===a.lobby&&/^https?:/.test(a.base),'shJoin: lobby and server');
+  ok(a.name==='Alice'&&b.name==='Bob'&&a2.name==='Alice','shJoin: own name, the same each time');
+  r=await j(`/r/${C}/act`,{action:'shJoin'});ok(r.s>=400,'shJoin needs a key');
+  const ws=new WebSocket(a.base.replace(/^http/,'ws')+`/game?name=Alice&lobby=${a.lobby}`);await new Promise(x=>ws.onopen=x);await sleep(600);
+  const raw=(await j(`/r/${C}/state`)).v;S=raw;
+  ok(!JSON.stringify(raw).includes(a.lobby)&&S.table.id==='sh'&&S.table.url===''&&S.table.kind==='secrethitler','the lobby code is never public');
+  ok(S.table.sh&&S.table.sh.state==='LOBBY'&&S.seats.some(x=>x.bgaId==='Alice'&&x.personId===AID),'Alice in the lobby, seated as herself');
+  ws.close();
+  r=await j(`/r/${C}/host`,{key:OK,action:'finish',team:'liberal'});S=(await j(`/r/${C}/state`)).v;const g=S.games.at(-1);
+  ok(g.game==='secrethitler'&&g.winner==='liberal'&&!g.tableId.includes(a.lobby),'result recorded by hand, without the code: '+g.tableId);
+  r=await j(`/r/${C}/host`,{key:OK,action:'nextGame'});
+} else console.log('SKIP Secret Hitler: start the server with SH_BASE');
 // owner handover, leave, close
 r=await j(`/r/${C}/host`,{key:OK,action:'owner',id:AID});S=(await j(`/r/${C}/state`)).v;ok(S.ownerId===AID&&S.people.find(p=>p.id===AID).role==='owner','owner handed to alice');
 r=await j(`/r/${C}/act`,{key:BK,action:'leave'});ok(r.s===200,'bob leaves');

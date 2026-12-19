@@ -187,4 +187,5 @@ function start(id) {
 }
 const refresh = id => { const w = watchers.get(String(id)); if (w) w.refresh(); };
 
-module.exports = { tipIds, parseLink, roomUrl, credentials, applyPatch, view, watch, refresh, setIdentity, BOT_NAME };
+module.exports = { kind: 'codenames', prefix: 'cn', data: 'cn', name: 'Codenames', site: 'Codenames', box: '/assets/codenames.svg', teams: ['red', 'blue'], enabled: true, home: 'https://codenames.game',
+  tipIds, parseLink, roomUrl, credentials, applyPatch, view, watch, refresh, setIdentity, BOT_NAME };

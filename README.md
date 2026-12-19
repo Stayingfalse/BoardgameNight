@@ -9,6 +9,9 @@ Play Board Game Arena together on camera, and stream it.
 - **Tonight's games** and their winners are read from BGA's final standings, game after game, all night.
 - **Codenames too:** paste a `codenames.game/r/…` room link instead. The app follows teams, clues and the board; cameras split red team left,
   blue team right, each with a border in their team's colour (beige until they pick), and the overlay draws the board.
+- **Secret Hitler, played right in the room:** with the Secret Hitler server running (below), a host clicks "Play Secret Hitler",
+  everyone taps Join in the Game tab and plays there: secret role card, votes, policy cards, powers. The overlay draws the board, tags the
+  President, Chancellor and votes on the cameras, and shows everyone's role and team colours when the game ends.
 - **Stream it:** one OBS overlay per room with Starting, Game, Break and Ending scenes. In Game, cameras sit across the top (and down the side
   for bigger groups) with BGA's spectator view in the middle.
 
@@ -29,6 +32,14 @@ Put it behind HTTPS (browsers only allow cameras on HTTPS). Or without Docker: `
 | `MAX_ROOMS_PER_IP` | 3 | Rooms one address can create per day |
 | `ROOM_SIZE` | 12 | People in a room |
 | `NAMED_IDLE` | 10800 | Seconds a named room may stay empty before it closes |
+| `SH_BASE` | (none) | Public address of the Secret Hitler server, e.g. `https://sh.example.com`. Empty = no Secret Hitler |
+
+### Secret Hitler server
+
+`secret-hitler/` is the game server of [Secret Hitler Online](https://github.com/ShrimpCryptid/Secret-Hitler-Online) (a fan-made project,
+CC BY-NC-SA 4.0), with its React site removed and a spectator feed added; our room page is its player app. It runs as its own container
+(`secret-hitler` in `docker-compose.yml`, Java, port 8080). Give it an HTTPS address of its own and set `SH_BASE` to it. See
+`secret-hitler/BOARDGAME-NIGHT.md`. Secret Hitler is by Goat, Wolf, & Cabbage (CC BY-NC-SA 4.0): non-commercial use only.
 
 ## OBS
 
