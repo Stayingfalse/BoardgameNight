@@ -1,6 +1,6 @@
 FROM node:22-alpine
 WORKDIR /app
-COPY server.js bga.js index.html room.html overlay.html ./
+COPY *.js *.html ./
 COPY assets ./assets
 RUN mkdir /data && chown node:node /data
 USER node
