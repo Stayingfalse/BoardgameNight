@@ -59,7 +59,11 @@ active:'team/role', clue, tip {i,pid,on}, reveal:i, gameover {team,reason}, next
   opaque bands round it, turn ring + "PLAYING", and a turn bar (`?nobar`). Codenames (Game scene, once anyone has a team): red team's cameras
   down the left, blue down the right, no team in a row at the top (portrait: two halves above the board), team-coloured borders, and the overlay
   draws the board itself (`#cnb`, `drawBoard`: scores, clue or "thinking of a clue", 25 cards, operatives' marks as name tags in their team colour
-  (up to 3, then +N), an amber ring on the last card flipped (flip animation once), the key at game end); no OBS source, no turn bar. Music plays on the scenes ticked (never Game) with a "now playing" tag; host banners show for a few seconds.
+  (up to 3, then +N), an amber ring on the last card flipped, the key at game end). Cards stay in the page between updates (`cardEls`), so a flip isn't
+  cut off: a newly revealed card lifts and wobbles with the board dimmed, turns edge-on and lands in its colour (`flipCard`, ~1.6 s); while any card is
+  flipping, the header (scores, turn, winner) and every other card's change wait (`hdNext`, `_next`), so nothing gives the card away. The assassin
+  (`assassin()`) turns over as a beige card, then the board goes dark, a hooded figure (our own SVG) jumps out of it with "ASSASSIN!", and the winning
+  team is announced (~6 s in all, shorter than the 20 s automatic Break); no OBS source, no turn bar. Music plays on the scenes ticked (never Game) with a "now playing" tag; host banners show for a few seconds.
   Flags: `?seated`, `?mute`, `?nobar`, `?nomusic`, `?transparent` (no preview pattern
   outside OBS). OBS automation: see below.
 - `assets/vdo.js`: StreamOverlay's video layer (`nmjVideo`, `vdoQ`, `vdoMedia`, `playInto`, `onGesture`, `nmjVoice`, `faceHTML`) with labels `bgnplayer`/`bgnobs`

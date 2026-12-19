@@ -121,8 +121,28 @@ await host.click('[data-t=game]'); await sleep(600);
 const hx = await host.evaluate(() => [...document.querySelectorAll('#cams .cam')].map(d => ({ n: d.querySelector('.nm').textContent, x: d.getBoundingClientRect().x })));
 ok(hx.find(t => t.n.startsWith('Cez')).x < hx.find(t => t.n.startsWith('Dan')).x, 'room app: red left, blue right');
 await host.screenshot({ path: SHOTS + '/11b-host-codenames.png' });
-await cnc({ room: CR, gameover: { team: 'red', reason: 'cards' } });
-await ov.waitForFunction(() => document.querySelector('#cnb .win')); await sleep(800); await ov.screenshot({ path: SHOTS + '/12-overlay-codenames-won.png' });
+await cnc({ room: CR, reveal: 5 }); // FIRE, red: lifts, turns, lands; the score waits for it
+await ov.waitForSelector('#cnb .card.lift');
+{ const f = await ov.evaluate(() => { const cs = [...document.querySelectorAll('#cnb .card')]; return { i: cs.indexOf(document.querySelector('#cnb .card.lift')), dim: !!document.querySelector('#cnb .grid.focus'), red: document.querySelector('#cnb .sc.r').firstChild.textContent }; });
+  ok(f.i === 5 && f.dim && f.red === '7', 'flip: FIRE lifts, board dims, score held back: ' + JSON.stringify(f)); }
+await sleep(450); await ov.screenshot({ path: SHOTS + '/13-overlay-codenames-flip.png' });
+await ov.waitForFunction(() => !document.querySelector('#cnb .card.busy') && !document.querySelector('#cnb .grid.focus'), null, { timeout: 5000 });
+{ const f = await ov.evaluate(() => { const cs = [...document.querySelectorAll('#cnb .card')]; return { rv: cs[5].className, last: cs.findIndex(e => e.hasAttribute('data-last')), red: document.querySelector('#cnb .sc.r').firstChild.textContent }; });
+  ok(/c-red/.test(f.rv) && f.last === 5 && f.red === '6', 'flip: FIRE lands red and ringed, score now 6: ' + JSON.stringify(f)); }
+// the assassin (GHOST): turns over as a beige card, then the board goes dark, the assassin jumps out, Blue team wins
+await post(`/r/${code}/host`, { key: hk, action: 'stream', brk: false }); // the test's 1 s automatic Break would hide the board mid-sequence
+await cnc({ room: CR, reveal: 6 }); await cnc({ room: CR, gameover: { team: 'blue', reason: 'assassin' } });
+await ov.waitForSelector('#cnb .card.lift'); await sleep(400);
+ok(await ov.evaluate(() => !document.querySelector('#cnb .card.key') && !document.querySelector('#cnb .win')), 'assassin: no key and no winner while the card turns');
+await ov.waitForFunction(() => document.querySelectorAll('#cnb .card')[6].classList.contains('c-neutral'), null, { timeout: 4000 });
+ok(true, 'assassin: lands as a beige card first');
+await ov.waitForSelector('#cnb .assn', { timeout: 4000 }); await sleep(1300); await ov.screenshot({ path: SHOTS + '/14-overlay-assassin.png' }); await ovp.screenshot({ path: SHOTS + '/14p-overlay-assassin-portrait.png' });
+ok(/c-black/.test(await ov.evaluate(() => document.querySelectorAll('#cnb .card')[6].className)), 'assassin: the card turns black, the assassin jumps out');
+await ov.waitForFunction(() => /Blue team wins/.test(document.querySelector('#cnb .assn .won')?.textContent || ''), null, { timeout: 5000 }); await sleep(500);
+await ov.screenshot({ path: SHOTS + '/14b-overlay-assassin-won.png' });
+await ov.waitForFunction(() => !document.querySelector('#cnb .assn') && /Blue team wins/.test(document.querySelector('#cnb .win')?.textContent || '') && document.querySelectorAll('#cnb .card.key').length > 0, null, { timeout: 8000 });
+ok(true, 'assassin: then the header says Blue team wins and the key shows');
+await sleep(400); await ov.screenshot({ path: SHOTS + '/12-overlay-codenames-won.png' });
 for (const [n, p] of [['host', host], ['phone', phone], ['overlay', ov], ['portrait', ovp]]) ok(!p.errs.length, n + ' page errors: ' + p.errs.join(' | '));
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'all passed', '· screenshots in', SHOTS);
