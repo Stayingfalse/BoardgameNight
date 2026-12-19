@@ -83,6 +83,25 @@ r=await j(`/r/${C}/host`,{key:OK,action:'nextGame'});await sleep(200);fk=await(a
 {const {createRequire}=await import('node:module');const cnm=createRequire(import.meta.url)('../codenames.js');
 const sh=[[['p#2',3],'2,3'],[{'p#4':true,'p#5':false},'4'],[[{playerID:'6'}],'6'],[null,''],['x','']];
 ok(sh.every(([v,e])=>cnm.tipIds(v).join()===e),'marks: the likely shapes of tips are read');}
+// named rooms: the same room (and OBS links) every week
+{const NM='Potato'+Math.random().toString(36).replace(/[^a-z]/g,'').slice(0,5),NU=NM.toUpperCase(),raw=u=>fetch(B+u,{redirect:'manual'});
+let n=await j('/rooms',{name:'Potato night',hostName:'Cez',slug:NM});ok(n.s===200&&n.v.code===NU&&n.v.slug===NM&&n.v.show===NM,'named room created: '+n.v.slug);
+const NK=n.v.key;
+r=await j('/rooms/'+NM.toLowerCase());ok(r.s===200&&r.v.slug===NM,'found by name, any case');
+let h=await raw('/r/'+NU);ok(h.status===302&&h.headers.get('location')==='/r/'+NM,'address bar shows the name as typed');
+h=await raw('/r/'+NM+'/overlay');ok(h.status===200,'overlay at /r/'+NM+'/overlay');
+r=await j('/rooms',{name:'Mine now',hostName:'Eve',slug:NM.toLowerCase()});ok(r.s===409,'the name is taken for anyone else');
+r=await j('/rooms',{name:'x',hostName:'Cez',slug:NM,key:NK});ok(r.s===200&&r.v.again&&r.v.code===NU&&r.v.key===NK,'the owner gets the same room back');
+r=await j('/rooms',{name:'x',hostName:'Cez',slug:'ab'});ok(r.s===400,'too short a name refused');
+r=await j('/rooms',{name:'x',hostName:'Cez',slug:'Ben!well'});ok(r.s===400,'only letters and numbers');
+h=await raw('/r/Nobodyhere42/overlay');ok(h.status===200&&(await h.text()).includes('waitForRoom'),'overlay page served for a room not open yet (it waits)');
+// a new night: the room was empty for NIGHT_GAP (2 s in the test) and someone comes back → tonight's games, table and scene start again
+await j(`/r/${NU}/host`,{key:NK,action:'table',url:'https://boardgamearena.com/table?table=424242'});await j(`/r/${NU}/host`,{key:NK,action:'scene',scene:'game'});
+const visit=async()=>{const ac=new AbortController(),rs=await fetch(B+`/r/${NM}/events?k=${NK}`,{signal:ac.signal}),rd=rs.body.getReader();let t='';while(!/event: state\ndata: .*\n/.test(t)){const x=await rd.read();if(x.done)break;t+=new TextDecoder().decode(x.value)}ac.abort();return JSON.parse(t.match(/event: state\ndata: (.*)\n/)[1])};
+let st=await visit();ok(st.table&&st.scene==='game','same night: table and scene kept');
+await sleep(2600);st=await visit();ok(!st.table&&st.scene==='starting'&&st.games.length===0&&st.people.length===1&&st.named,'new night after the room was empty: table, games and scene reset, people kept');
+r=await j(`/r/${NU}/host`,{key:NK,action:'close'});r=await j('/rooms/'+NM);ok(r.s===404,'owner closes: the name is free');
+r=await j('/rooms',{name:'Mine now',hostName:'Eve',slug:NM});ok(r.s===200,'and someone else can take it');await j(`/r/${NU}/host`,{key:r.v.key,action:'close'});}
 // music and banner
 r=await j(`/r/${C}/host`,{key:OK,action:'music',src:'ncs',vol:250,brk:false,url:'javascript:alert(1)'});S=(await j(`/r/${C}/state`)).v;
 ok(S.music.src==='ncs'&&S.music.vol===100&&S.music.brk===false&&S.music.url==='','music settings clamped');

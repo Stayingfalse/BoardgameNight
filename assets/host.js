@@ -139,14 +139,14 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
   function drawJoin() {
     const box = $('#pJoin'), sig = JSON.stringify(lobby) + people().length;
     if (sig === joinSig) return; joinSig = sig;
-    box.innerHTML = !lobby.length ? `<div class="card muted" style="text-align:center">Nobody is waiting.<br><span class=small>Share the code <b class=code>${SHOW}</b> or the link: <a href="#" id=jCopy>copy</a></span></div>`
+    box.innerHTML = !lobby.length ? `<div class="card muted" style="text-align:center">Nobody is waiting.<br><span class=small>Share ${S.named ? 'the room name' : 'the code'} <b class=code>${esc(SHOW)}</b> or the link: <a href="#" id=jCopy>copy</a></span></div>`
       : lobby.map(e => `<div class=jr data-sid="${esc(e.sid)}"><div class=pv><video autoplay playsinline muted></video><div class=face>${faceHTML(e)}</div></div>
         <div class=nm><b>${esc(e.name)}</b><span class="small muted">${e.on ? 'waiting' : 'page closed'}${e.micOff ? ' · mic off' : ''}${e.match ? ' · same name as someone here' : ''}</span>
         <div class=row2 style="margin-top:6px"><button class="btn sm green" data-in="${e.id}">Let in</button><button class="btn sm ghost" data-no="${e.id}">Deny</button></div></div></div>`).join('');
     box.querySelectorAll('.jr').forEach(r => { const ms = previews.get(r.dataset.sid) || vid.live.get(r.dataset.sid); if (ms) attach(r.querySelector('video'), ms); });
     box.querySelectorAll('[data-in]').forEach(b => b.onclick = () => hostCall('admit', { id: b.dataset.in }, b));
     box.querySelectorAll('[data-no]').forEach(b => b.onclick = () => hostCall('deny', { id: b.dataset.no }, b));
-    const c = box.querySelector('#jCopy'); if (c) c.onclick = e => { e.preventDefault(); copyText(location.origin + '/r/' + CODE, 'Join link for ' + SHOW); };
+    const c = box.querySelector('#jCopy'); if (c) c.onclick = e => { e.preventDefault(); copyText(location.origin + '/r/' + LINK, 'Join link for ' + SHOW); };
   }
   window.hostTab = t => { if (t === 'join') drawJoin(); if (t === 'stream') { streamSig = ''; drawStream(); } };
 
@@ -244,7 +244,7 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
     if (sig === streamSig) return;
     if (box.contains(document.activeElement) && document.activeElement.matches('input:not([type]),input[type=text],input[type=range],textarea')) return; // don't redraw under someone typing or dragging
     streamSig = sig;
-    const base = location.origin + '/r/' + CODE, v = S.vdo, obsSeen = S.obs && S.obs.t && Date.now() - S.obs.t < 120e3;
+    const base = location.origin + '/r/' + LINK, v = S.vdo, obsSeen = S.obs && S.obs.t && Date.now() - S.obs.t < 120e3;
     const cp = (id, val) => `<div class=copyrow><input class=field readonly value="${esc(val)}" id=${id}><button class="btn sm" data-copy=${id}>Copy</button></div>`;
     box.innerHTML = `
      ${S.store && (S.store.err || S.store.warn) ? `<div class="card err small">${esc(S.store.err || S.store.warn)}</div>` : ''}
@@ -275,7 +275,7 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
       <div class=kv style="margin-top:8px"><select class=field id=vRes>${[360, 480, 540, 720, 1080].map(h => `<option value=${h}${+v.res === h ? ' selected' : ''}>${h}p</option>`).join('')}</select>
        <select class=field id=vKbps>${[600, 1000, 1500, 2500, 4000].map(k => `<option value=${k}${+v.kbps === k ? ' selected' : ''}>${k} kbps</option>`).join('')}</select></div></div>
      <div class=sec><h3>Room</h3><div class=copyrow><input class=field id=rN maxlength=40 value="${esc(S.name)}"><button class="btn sm" id=rSave>Rename</button></div>
-      <p class="small muted" style="margin:6px 0 0">Join link: ${esc(base)} · code <b class=code>${SHOW}</b></p></div>`;
+      <p class="small muted" style="margin:6px 0 0">Join link: ${esc(base)} · ${S.named ? 'room' : 'code'} <b class=code>${esc(SHOW)}</b></p></div>`;
     $('#vMode').value = v.mode || 'default';
     wireScenes(box);
     box.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copyText($('#' + b.dataset.copy).value));

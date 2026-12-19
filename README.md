@@ -2,7 +2,8 @@
 
 Play Board Game Arena together on camera, and stream it.
 
-- **Host a room** at the start page: you get a code like `KQ7-M2X` and a link. Friends join with it and you let them in.
+- **Host a room** at the start page: you get a code like `KQ7-M2X` and a link, or pick the link yourself (`/r/Benwell`) to keep the same room,
+  settings and OBS links every week. Friends join with it and you let them in.
 - **Post the BGA table link.** Everyone gets an "Open table on BGA" button (BGA can't be embedded, so it opens in a tab).
 - **Claim your seat.** Each player taps their BGA name, so everyone can see whose turn it is: a ring on their camera, "Your turn" on their phone.
 - **Tonight's games** and their winners are read from BGA's final standings, game after game, all night.

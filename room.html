@@ -156,7 +156,10 @@ html,body{height:100%;overflow:hidden}
 // This browser keeps one key per room (localStorage bgn.rooms = {CODE: {key, name, room}}); a host link (#k=KEY) signs in as that person.
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}},keep=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
-const CODE=(location.pathname.match(/^\/r\/([A-Z0-9]{6})/)||[])[1]||'',SHOW=CODE.slice(0,3)+'-'+CODE.slice(3),API='/r/'+CODE;
+// the address is /r/KQ7M2X (a code, shown KQ7-M2X) or /r/Benwell (a room name the host picked); CODE is the upper-case key the server and bgn.rooms use
+const SEG=(location.pathname.match(/^\/r\/([A-Za-z0-9]{3,20})/)||[])[1]||'',CODE=SEG.toUpperCase(),API='/r/'+SEG;
+let LINK=SEG,SHOW=/^[A-Z2-9]{6}$/.test(SEG)?SEG.slice(0,3)+'-'+SEG.slice(3):SEG;
+const roomIds=st=>{LINK=st.named?st.slug:st.code;SHOW=st.named?st.slug:st.code.slice(0,3)+'-'+st.code.slice(3)};
 const nameKey=s=>String(s||'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
 let rooms=load('bgn.rooms',{}),mineR=rooms[CODE]||{},me=null,S=null,phase='welcome',local=null,es=null,audioCtx=null,meterSrc=null,micOn=true,camOn=true,els=[],lobby=[];
 const fromHash=(location.hash.match(/[#&]k=([0-9a-f]{16,64})/)||[])[1];
@@ -201,7 +204,7 @@ function listen(){
 }
 let wasHost=null,lastActive='',lastTable='';
 function onState(){
-  document.title=S.name+' · Boardgame Night';$('#rName').textContent=S.name;$('#rCode').textContent=SHOW;
+  roomIds(S);document.title=S.name+' · Boardgame Night';$('#rName').textContent=S.name;$('#rCode').textContent=SHOW;
   $('#wRoom').innerHTML=$('#waitRoom').innerHTML='Room <b>'+esc(S.name)+'</b> · <span class=code>'+SHOW+'</span>';
   if(mineR.room!==S.name&&mineR.key){mineR.room=S.name;saveMine()}
   if(me&&local)vid.config(S);
@@ -223,7 +226,7 @@ function onState(){
   if(!window.isSecureContext)$('#wErr').textContent='This page is not on HTTPS, so your browser will block the camera. Use the https:// address.';
   $('#nameIn').value=mineR.name||load('bgn.name','');
   const r=await fetch(API+'/state').catch(()=>null);
-  if(!r||r.status===404){delete rooms[CODE];keep('bgn.rooms',rooms);msg('No open room with that code',"It may have closed. Check the code with your host.");return}
+  if(!r||r.status===404){delete rooms[CODE];keep('bgn.rooms',rooms);msg('No room '+SHOW+' is open',"It may have closed. Check the code or name with your host.");return}
   listen();
   if(!mineR.key)return;
   try{const r2=await fetch(API+'/me',{method:'POST',body:JSON.stringify({key:mineR.key})});if(!r2.ok)throw 0;me=await r2.json()}catch{me=null;return}
@@ -337,7 +340,7 @@ $('#mGo').onclick=async()=>{setPhase('setup');await openDevices()};
 $('#bMic').onclick=()=>{micOn=!micOn;local&&local.getAudioTracks().forEach(t=>t.enabled=micOn);$('#bMic').classList.toggle('off',!micOn);sendMedia();render()};
 $('#bCam').onclick=()=>{if(!hasCam()){setPhase('setup');openDevices();return}camOn=!camOn;local.getVideoTracks().forEach(t=>t.enabled=camOn);$('#bCam').classList.toggle('off',!camOn);sendMedia();render()};
 const copyText=(t,label)=>navigator.clipboard.writeText(t).then(()=>toast('Copied',label||''),()=>prompt('Copy this:',t));
-$('#rCode').onclick=()=>copyText(location.origin+'/r/'+CODE,'Join link for '+SHOW);
+$('#rCode').onclick=()=>copyText(location.origin+'/r/'+LINK,'Join link for '+SHOW);
 const unmute=()=>{$('#sound').hidden=true;document.querySelectorAll('.cam:not(.me) video').forEach(v=>{v.muted=false;v.play().catch(()=>{})})};
 $('#sound').onclick=unmute;onGesture(()=>{if(!$('#sound').hidden)unmute()});
 function toast(t,s,ms){const el=$('#toast');el.querySelector('.t').textContent=t||'';el.querySelector('.s').textContent=s||'';el.classList.add('on');clearTimeout(T.toast);T.toast=setTimeout(()=>el.classList.remove('on'),ms||4500)}
@@ -357,7 +360,7 @@ $('#bMore').onclick=e=>{
    ${window.hostMenu?hostMenu():''}<div class=sep></div>${m&&m.role!=='owner'?'<button data-a=leave class=danger>Leave the room</button>':''}<a href="/">Start page</a>`,menu=>{
     menu.onclick=async ev=>{const a=ev.target.closest('[data-a]');if(!a)return;const k=a.dataset.a;
       if(k==='set'){closeMenu();setPhase('setup');openDevices()}
-      else if(k==='dev'){closeMenu();copyText(location.origin+'/r/'+CODE+'#k='+mineR.key,'Open this link on the other device to be you there. Keep it private.')}
+      else if(k==='dev'){closeMenu();copyText(location.origin+'/r/'+LINK+'#k='+mineR.key,'Open this link on the other device to be you there. Keep it private.')}
       else if(k==='leave'){closeMenu();if(!confirm('Leave '+S.name+'?'))return;const r=await act('leave');if(r){delete rooms[CODE];keep('bgn.rooms',rooms);location.href='/'}}
       else if(window.hostMenuAct)hostMenuAct(k,a)}});
 };

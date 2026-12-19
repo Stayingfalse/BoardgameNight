@@ -143,7 +143,22 @@ await ov.screenshot({ path: SHOTS + '/14b-overlay-assassin-won.png' });
 await ov.waitForFunction(() => !document.querySelector('#cnb .assn') && /Blue team wins/.test(document.querySelector('#cnb .win')?.textContent || '') && document.querySelectorAll('#cnb .card.key').length > 0, null, { timeout: 8000 });
 ok(true, 'assassin: then the header says Blue team wins and the key shows');
 await sleep(400); await ov.screenshot({ path: SHOTS + '/12-overlay-codenames-won.png' });
-for (const [n, p] of [['host', host], ['phone', phone], ['overlay', ov], ['portrait', ovp]]) ok(!p.errs.length, n + ' page errors: ' + p.errs.join(' | '));
+// named room: OBS already has /r/NAME/overlay open before the room exists; the host creates it from the start page; the overlay picks it up
+const NM = 'Benwell' + Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 5);
+const ovw = await ctx({ viewport: { width: 1920, height: 1080 } }); await ovw.goto(B + '/r/' + NM + '/overlay'); await sleep(800);
+ok(await ovw.evaluate(() => !S && waiting), 'overlay waits for a room that is not open yet');
+const nh = await ctx({ viewport: { width: 1400, height: 860 } });
+await nh.goto(B + '/'); await nh.click('[data-t=host]'); await nh.fill('#roomIn', 'Benwell nights'); await nh.fill('#slugIn', NM); await nh.fill('#hostIn', 'Cez'); await nh.click('#hostGo');
+await nh.waitForSelector('#made:not([hidden])');
+ok((await nh.textContent('#mCode')) === NM && (await nh.textContent('#mUrl')).endsWith('/r/' + NM), 'start page: room made with the chosen name and link');
+await nh.screenshot({ path: SHOTS + '/15-named-room.png' });
+await nh.click('#mGo'); await nh.waitForSelector('#welcome:not([hidden])'); ok(new URL(nh.url()).pathname === '/r/' + NM, 'room address is /r/' + NM);
+await nh.click('#wGo'); await nh.waitForSelector('#setup:not([hidden])'); await sleep(400); await nh.click('#sGo'); await nh.waitForFunction(() => phase === 'game', null, { timeout: 8000 }).catch(async e => { console.log('DBG', await nh.evaluate(() => phase + ' ' + JSON.stringify(mineR) + ' ' + CODE + ' ' + document.querySelector('#msg')?.textContent), nh.errs); throw e; });
+ok((await nh.textContent('#rCode')) === NM, 'room shows its name as the code');
+await nh.click('[data-t=stream]'); await nh.waitForSelector('#oL'); { const v = await nh.evaluate(() => { const e = document.querySelector('#oL'); return e.value || e.textContent; }); ok(v.endsWith('/r/' + NM + '/overlay'), 'OBS link uses the name: ' + v); }
+await ovw.waitForFunction(nm => S && S.slug === nm, NM, { timeout: 30000 }); ok(true, 'the waiting overlay reloads into the room once it is open');
+await nh.goto(B + '/'); await nh.waitForSelector('#mineList .rejoin'); ok((await nh.getAttribute('#mineList .rejoin[data-c="' + NM.toUpperCase() + '"] .go', 'href')) === '/r/' + NM, 'Your rooms links to /r/' + NM);
+for (const [n, p] of [['host', host], ['phone', phone], ['overlay', ov], ['portrait', ovp], ['waiting overlay', ovw], ['named host', nh]]) ok(!p.errs.length, n + ' page errors: ' + p.errs.join(' | '));
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'all passed', '· screenshots in', SHOTS);
 process.exit(fails ? 1 : 0);
