@@ -58,6 +58,13 @@ html.preview #hole::after{content:'BGA table shows here (OBS source "BGA table")
 #cnb .card.c-red{background:#c93c33;color:#ffe3e0}#cnb .card.c-blue{background:#2f66c4;color:#e0ebff}#cnb .card.c-neutral{background:#b9aa83;color:#4a4232}#cnb .card.c-black{background:#151515;color:#888}
 #cnb .card.rv{font-size:calc(var(--cf,24px)*.8)}#cnb .card.rv span{opacity:.7}
 #cnb .card.key{box-shadow:inset 0 0 0 5px var(--k);background:#e8dcc0;color:#2a2418}#cnb .card.key span{opacity:.55}
+#cnb .card{position:relative}
+#cnb .tips{position:absolute;left:5px;right:5px;bottom:max(3px,calc(var(--cf,24px)*.3));display:flex;justify-content:center;gap:4px;flex-wrap:nowrap;overflow:hidden}
+#cnb .tip{font-size:max(12px,calc(var(--cf,24px)*.66));line-height:1.25;padding:2px 9px;border-radius:99px;color:#fff;background:var(--tc);letter-spacing:0;text-transform:none;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+#cnb .card.tipped{padding-bottom:max(20px,calc(var(--cf,24px)*1.3));box-shadow:inset 0 -6px 0 rgba(0,0,0,.12),inset 0 0 0 3px var(--tc)}
+#cnb .card.last{box-shadow:0 0 0 4px var(--amber),0 0 22px 2px rgba(242,184,75,.6);z-index:1}#cnb .card.last span{opacity:.95}
+#cnb .card.flip{animation:cnflip .7s ease-out}
+@keyframes cnflip{0%{transform:perspective(600px) rotateX(90deg);filter:brightness(1.6)}60%{transform:perspective(600px) rotateX(-8deg)}100%{transform:none;filter:none}}
 #cnb .empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--dim);font-size:34px;font-weight:700}#cnb .empty b{font-size:90px;color:var(--ink);letter-spacing:.04em}
 #cnb .win{color:#fff;padding:4px 20px;border-radius:12px}
 /* game scene: turn bar at the bottom-left of the hole */
@@ -232,7 +239,7 @@ function layout(list){
 }
 // ---- Codenames board in the hole: scores, the clue or what's happening, and the 25 cards as a spectator sees them
 // (colours appear as cards are revealed; when the game ends the whole key shows, the unrevealed ones as outlines)
-let boardSig='';
+let boardSig='',flipped=null;
 function drawBoard(show){
   const el=$('#cnb');el.classList.toggle('on',show);if(!show){boardSig='';return}
   box(el,hole.x,hole.y,hole.w,hole.h);
@@ -248,8 +255,14 @@ function drawBoard(show){
   else if(c.role==='spymasters')mid=`<b style="color:${TC[c.team]}">${esc(names(c.team,'spymasters').join(' & ')||TN[c.team]+' spymaster')}</b> is thinking of a clue…`;
   else mid=(c.clue?`<span class=clue style="background:${TC[c.team]}">${esc(c.clue.word)} · ${esc(c.clue.number)}</span>`:'')+`<b>${TN[c.team]} team</b> guessing${c.guessesLeft!=null?` · ${c.guessesLeft} left`:''}`;
   const cards=c&&c.board&&c.board.length===25?c.board:null,over=t.status==='finished';
+  // operatives' marks: a tag per player in their team's colour (up to 3, then +N)
+  const seatOf=id=>S.seats.find(x=>String(x.bgaId)===String(id)),short=v=>{v=String(v||'').trim().split(/\s+/)[0]||'?';return v.length>9?v.slice(0,8)+'…':v};
+  const tipsHTML=k=>{if(!k.t||!k.t.length)return '';const tags=k.t.map(id=>{const x=seatOf(id),p=x&&x.personId&&S.people.find(q=>q.id===x.personId);return{n:p?p.name:x?x.bgaName:'',c:TC[x&&x.team||c.team]||TC.none}});
+    return `<div class=tips>${tags.slice(0,3).map(g=>`<span class=tip style="--tc:${g.c}">${esc(short(g.n)||'●')}</span>`).join('')}${tags.length>3?`<span class=tip style="--tc:#555">+${tags.length-3}</span>`:''}</div>`};
+  const last=c&&Number.isInteger(c.last)?c.last:null,flip=last!=null&&last!==flipped;flipped=last; // animate a flip once, not on every redraw
   el.innerHTML=`<div class=hd>${sc('red',c&&c.remaining?c.remaining.red:'')}<div class=mid>${mid}</div>${sc('blue',c&&c.remaining?c.remaining.blue:'')}</div>`+
-    (cards?`<div class=grid>${cards.map(k=>`<div class="card${k.r&&k.c?' rv c-'+k.c:''}${!k.r&&k.c&&over?' key':''}"${!k.r&&k.c&&over?` style="--k:${{red:'#c93c33',blue:'#2f66c4',neutral:'#b9aa83',black:'#151515'}[k.c]||'#888'}"`:''}><span>${esc(k.w)}</span></div>`).join('')}</div>`
+    (cards?`<div class=grid>${cards.map((k,i)=>{const tp=!over&&!k.r&&k.t&&k.t.length,lc=i===last&&k.r,st=[];if(!k.r&&k.c&&over)st.push('--k:'+({red:'#c93c33',blue:'#2f66c4',neutral:'#b9aa83',black:'#151515'}[k.c]||'#888'));if(tp)st.push('--tc:'+(TC[c.team]||TC.none));
+      return `<div class="card${k.r&&k.c?' rv c-'+k.c:''}${!k.r&&k.c&&over?' key':''}${tp?' tipped':''}${lc?' last':''}${lc&&flip?' flip':''}"${st.length?` style="${st.join(';')}"`:''}${lc?' data-last':''}><span>${esc(k.w)}</span>${tp?tipsHTML(k):''}</div>`}).join('')}</div>`
       :`<div class=empty><b>CODENAMES</b>${t.status==='recruiting'?'Teams are being picked':'Waiting for the game to start'}</div>`);
 }
 let bgSig='';

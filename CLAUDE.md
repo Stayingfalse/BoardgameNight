@@ -29,7 +29,7 @@ node test/browser.mjs    # Playwright: start page, host, phone join, let in, tab
 ```
 `fake-bga.js` imitates tableview/tableinfos, the game page bootstrap and a Centrifugo-like websocket; drive it with `POST /_ctl {id, status, players, active, result, login}`.
 It also imitates Codenames (lobby at `/cn`, a shard at `/cn/0`, Socket.IO over `/…/socket.io/`): `POST /_cn {room, players, teams {pid:'red/spymasters'|null}, phase:'game',
-active:'team/role', clue, reveal:i, gameover {team,reason}, next}`, `GET /_cn?room=` → `{players, match, watchers}`. Fake rooms outlive a test run, so the tests use a new room name each time.
+active:'team/role', clue, tip {i,pid,on}, reveal:i, gameover {team,reason}, next}`, `GET /_cn?room=` → `{players, match, watchers}`. Fake rooms outlive a test run, so the tests use a new room name each time.
 `sdk-stub.js` replaces the VDO.Ninja SDK in the browser test (canvas video per stream id). Kill test servers by PID, not `pkill -f` (it matches your own shell).
 
 ## Files
@@ -44,7 +44,9 @@ active:'team/role', clue, reveal:i, gameover {team,reason}, next}`, `GET /_cn?ro
   lobby → `updateServerURL` → shard → `createdMatch` → `sync` → `patch` (RFC 6902, `_stateID` checked, resync when out of step), `matchData`, `playNextMatch`).
   The spectator never picks a team, so it's left out of the roster (also by name, for an older one whose credentials were lost). Credentials per room
   are kept in `DATA_DIR/codenames.json` (30 days) so a restart rejoins as the same spectator. Duet rooms (`wrongNamespace`) and unknown rooms end as `gone`.
-  `info.cn` = `{team, role, clue {word,number,team}, guessesLeft, remaining {red,blue}, starting, winner, reason, board [{w,c,r}]}` (`c` null until revealed or game over).
+  `info.cn` = `{team, role, clue {word,number,team}, guessesLeft, remaining {red,blue}, starting, winner, reason, board [{w,c,r,t?}], last}` (`c` null until revealed or game over;
+  `t` = ids of operatives who marked an unrevealed card (`tipCard`; `tips`' real shape is undocumented, `tipIds` reads a list of ids/`p#id`/`{playerID}` or `{"p#id":true}`);
+  `last` = index of the card flipped most recently, found by comparing updates, null when joining a game already under way).
 - `index.html`: start page: your rooms (from `localStorage bgn.rooms`, checked against the server), Join a room (code), Host a room (→ code, links).
 - `room.html`: the app for everyone at `/r/CODE`: welcome → camera/mic setup → join → waiting room → the room (camera grid, Game tab: open the table,
   claim your seat, tonight's games; "Your turn" banner; status chip). Codenames: cameras split red left / blue right, no team in a strip below,
@@ -56,7 +58,8 @@ active:'team/role', clue, reveal:i, gameover {team,reason}, next}`, `GET /_cn?ro
   between them. Game = cameras across the top (≤5) and down the right side (6+, two columns when one would be too small), a transparent hole with
   opaque bands round it, turn ring + "PLAYING", and a turn bar (`?nobar`). Codenames (Game scene, once anyone has a team): red team's cameras
   down the left, blue down the right, no team in a row at the top (portrait: two halves above the board), team-coloured borders, and the overlay
-  draws the board itself (`#cnb`, `drawBoard`: scores, clue or "thinking of a clue", 25 cards, the key at game end); no OBS source, no turn bar. Music plays on the scenes ticked (never Game) with a "now playing" tag; host banners show for a few seconds.
+  draws the board itself (`#cnb`, `drawBoard`: scores, clue or "thinking of a clue", 25 cards, operatives' marks as name tags in their team colour
+  (up to 3, then +N), an amber ring on the last card flipped (flip animation once), the key at game end); no OBS source, no turn bar. Music plays on the scenes ticked (never Game) with a "now playing" tag; host banners show for a few seconds.
   Flags: `?seated`, `?mute`, `?nobar`, `?nomusic`, `?transparent` (no preview pattern
   outside OBS). OBS automation: see below.
 - `assets/vdo.js`: StreamOverlay's video layer (`nmjVideo`, `vdoQ`, `vdoMedia`, `playInto`, `onGesture`, `nmjVoice`, `faceHTML`) with labels `bgnplayer`/`bgnobs`

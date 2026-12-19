@@ -2,7 +2,7 @@
 // Centrifugo-like websocket. Control it with POST /_ctl {id, status?, players?, result?, active?, login?}.
 // Run: PORT=4100 node test/fake-bga.js, then start the app with BGA_BASE=BGA_INFO_BASE=http://127.0.0.1:4100 BGA_WS=ws://127.0.0.1:4100/ws
 // Also a fake codenames.game (Socket.IO v4, namespace /cno2) at CN_LOBBY=http://127.0.0.1:4100/cn: the lobby sends updateServerURL to /cn/0,
-// which answers createdMatch, sync, patch and matchData. Drive it with POST /_cn {room, players?, teams?, phase?, active?, clue?, reveal?, gameover?, next?, open?}.
+// which answers createdMatch, sync, patch and matchData. Drive it with POST /_cn {room, players?, teams?, phase?, active?, clue?, tip? {i,pid,on}, reveal?, gameover?, next?, open?}.
 const http = require('http'), crypto = require('crypto');
 const PORT = +process.env.PORT || 4100;
 const tables = {}; // id -> {status, game, server, players:[{id,name,order}], result, active:[], login}
@@ -49,7 +49,8 @@ async function cnCtl(o) {
   if (o.phase === 'game') { r.ctx = { phase: 'game' }; r.G.cardsDealed = true; r.G.startingTeam = 'red'; r.G.grid = WORDS.map(w => ({ word: w, color: null, revealed: false }));
     r.G.coverCards = KEY.filter(c => c === 'red' || c === 'blue').map(c => ({ color: c, location: c + 'Deck' })); }
   if (o.active) { const [t, ro] = o.active.split('/'); r.G.activeTeam = t; r.G.activeRole = ro; r.G.guessLimit = ro === 'operatives' ? 3 : -1; }
-  if (o.reveal !== undefined) { const c = r.G.grid[o.reveal]; c.revealed = true; c.color = KEY[o.reveal]; const cc = r.G.coverCards.find(x => x.color === c.color && x.location !== 'grid'); if (cc) cc.location = 'grid'; }
+  if (o.tip) { const c = r.G.grid[o.tip.i], k = 'p#' + o.tip.pid; c.tips = c.tips || {}; if (o.tip.on === false) delete c.tips[k]; else c.tips[k] = true; }
+  if (o.reveal !== undefined) { const c = r.G.grid[o.reveal]; c.revealed = true; c.tips = {}; c.color = KEY[o.reveal]; const cc = r.G.coverCards.find(x => x.color === c.color && x.location !== 'grid'); if (cc) cc.location = 'grid'; }
   if (o.gameover) { r.G.gameover = o.gameover; r.ctx = { phase: null, gameover: o.gameover }; r.G.grid.forEach((c, i) => { c.color = KEY[i]; }); }
   const logs = o.clue ? [{ action: { payload: { type: 'giveClue', args: [o.clue, { team: r.G.activeTeam, name: 'Spy' }] } }, metadata: {} }] : [];
   cnPatch(r, logs);

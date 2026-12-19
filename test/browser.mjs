@@ -102,6 +102,7 @@ await cnc({ room: CR, teams: { 0: 'red/spymasters', 1: 'red/operatives', 2: 'blu
 await cnc({ room: CR, phase: 'game', active: 'red/spymasters' });
 await cnc({ room: CR, active: 'red/operatives', clue: { word: 'castle', number: 2 } });
 for (const i of [0, 2, 4, 8]) await cnc({ room: CR, reveal: i });
+for (const [i, pid] of [[1, 1], [1, 5], [6, 1]]) await cnc({ room: CR, tip: { i, pid } });
 await host.click('[data-t=stream]'); await host.click('#pStream [data-scene=game]');
 await ov.waitForFunction(() => document.querySelector('#cnb.on') && document.querySelectorAll('#cnb .card').length === 25 && document.querySelectorAll('.cam.tm').length === 5); await sleep(1300);
 const tiles = await ov.evaluate(() => [...document.querySelectorAll('.cam')].map(d => ({ n: d.querySelector('.tag .n').textContent, x: d.getBoundingClientRect().x, c: getComputedStyle(d).borderTopColor })));
@@ -109,6 +110,9 @@ const tx = n => tiles.find(t => t.n === n);
 ok(tx('Cez').x < 300 && tx('Alice').x < 300 && tx('Dan').x > 1500 && tx('Erin').x > 1500, 'overlay: red team left, blue team right');
 ok(tx('Cez').c === 'rgb(224, 70, 60)' && tx('Dan').c === 'rgb(63, 127, 224)' && tx('Finn').c === 'rgb(216, 199, 163)', 'overlay: red, blue and beige borders');
 ok(/castle · 2/i.test(await ov.textContent('#cnb .mid')), 'overlay shows the clue');
+await ov.waitForFunction(() => document.querySelectorAll('#cnb .tip').length === 3);
+{ const b = await ov.evaluate(() => { const cs = [...document.querySelectorAll('#cnb .card')]; return { t1: [...cs[1].querySelectorAll('.tip')].map(e => e.textContent), last: cs.findIndex(e => e.hasAttribute('data-last')), ring: getComputedStyle(cs[8]).boxShadow }; });
+  ok(b.t1.join() === 'Alice,Gus' && b.last === 8 && /242, 184, 75/.test(b.ring), 'overlay: marks on cards, last flip ringed: ' + JSON.stringify(b)); }
 await ov.screenshot({ path: SHOTS + '/10-overlay-codenames.png' });
 await ovp.waitForFunction(() => document.querySelector('#cnb.on')); await sleep(1200); await ovp.screenshot({ path: SHOTS + '/10b-overlay-codenames-portrait.png' });
 await phone.waitForSelector('#turnBan:not([hidden])'); ok((await phone.textContent('#turnBan')).includes('guess'), 'Alice: your turn to guess');

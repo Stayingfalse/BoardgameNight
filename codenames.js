@@ -55,6 +55,12 @@ function applyPatch(doc, ops) {
 // ---- what a spectator sees, turned into the watcher's info
 const TEAMS = ['red', 'blue'], ROLES = ['spymasters', 'operatives'];
 const idSort = (a, b) => (/^\d+$/.test(a) && /^\d+$/.test(b) ? a - b : String(a).localeCompare(String(b)));
+// operatives' marks on a card (`tipCard`): the shape of `tips` isn't documented, so accept a list of ids ("p#3", 3, {playerID}) or {"p#3": true}
+function tipIds(x) {
+  const one = v => v && typeof v === 'object' ? v.playerID ?? v.playerId ?? v.id ?? v.player : v;
+  const list = Array.isArray(x) ? x.map(one) : x && typeof x === 'object' ? Object.keys(x).filter(k => x[k]) : [];
+  return [...new Set(list.filter(v => v != null && v !== '' && v !== false).map(v => String(v).replace(/^p#/, '')))].slice(0, 12);
+}
 function view(m) {
   const g = (m.state && m.state.G) || {}, ctx = (m.state && m.state.ctx) || {};
   const team = {}, role = {};
@@ -69,6 +75,12 @@ function view(m) {
   const active = aTeam && aRole ? ids.filter(id => team[id] === aTeam && role[id] === aRole) : [];
   const winner = over && typeof over === 'object' ? over.team || null : null;
   const clueLive = playing && aRole === 'operatives' && m.clue;
+  const grid = (g.grid || []).filter(c => c && typeof c === 'object');
+  // the last card flipped: one that wasn't revealed at the previous update (not when we first see a game already under way)
+  const rev = grid.map(c => !!c.revealed);
+  if (m.rev && m.rev.length === rev.length) { const i = rev.findIndex((r, k) => r && !m.rev[k]); if (i >= 0) m.last = i; }
+  if (!rev.some(Boolean)) m.last = null;
+  m.rev = rev;
   return {
     status: phase, active, players,
     result: phase === 'finished' ? players.filter(p => p.team).map(p => ({ id: p.id, name: p.name, rank: winner ? (p.team === winner ? 1 : 2) : 0, score: '', team: p.team })) : null,
@@ -76,7 +88,8 @@ function view(m) {
       team: aTeam, role: aRole, clue: clueLive ? m.clue : null,
       guessesLeft: clueLive && Number.isInteger(g.guessLimit) && g.guessLimit >= 0 ? g.guessLimit : null,
       remaining, starting: g.startingTeam || null, winner, reason: over && typeof over === 'object' ? over.reason || '' : '',
-      board: (g.grid || []).filter(c => c && typeof c === 'object').map(c => ({ w: String(c.word || ''), c: c.color || null, r: !!c.revealed })),
+      board: grid.map(c => { const o = { w: String(c.word || ''), c: c.color || null, r: !!c.revealed }; const t = c.revealed ? [] : tipIds(c.tips); if (t.length) o.t = t; return o; }),
+      last: playing || phase === 'finished' ? m.last ?? null : null,
     },
   };
 }
@@ -174,4 +187,4 @@ function start(id) {
 }
 const refresh = id => { const w = watchers.get(String(id)); if (w) w.refresh(); };
 
-module.exports = { parseLink, roomUrl, credentials, applyPatch, view, watch, refresh, setIdentity, BOT_NAME };
+module.exports = { tipIds, parseLink, roomUrl, credentials, applyPatch, view, watch, refresh, setIdentity, BOT_NAME };

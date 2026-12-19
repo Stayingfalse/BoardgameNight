@@ -62,7 +62,11 @@ await cnc({room:CNR,phase:'game',active:'red/spymasters'});await sleep(400);S=(a
 ok(S.table.status==='playing'&&S.scene==='game'&&JSON.stringify(S.active)==='["0"]'&&S.table.cn.board.length===25,'codenames playing, red spymaster to act, auto Game: '+JSON.stringify(S.active));
 await cnc({room:CNR,active:'blue/operatives',clue:{word:'ocean',number:2}});await sleep(300);S=(await j(`/r/${C}/state`)).v;
 ok(JSON.stringify(S.active)==='["1"]'&&S.table.cn.clue&&S.table.cn.clue.word==='ocean'&&S.table.cn.guessesLeft===3,'clue and operatives: '+JSON.stringify(S.table.cn.clue));
+await cnc({room:CNR,tip:{i:3,pid:1}});await cnc({room:CNR,tip:{i:1,pid:1}});await sleep(300);S=(await j(`/r/${C}/state`)).v;
+ok(JSON.stringify(S.table.cn.board[3].t)==='["1"]'&&JSON.stringify(S.table.cn.board[1].t)==='["1"]'&&S.table.cn.last===null,'operative marks read, no flip yet');
+await cnc({room:CNR,tip:{i:3,pid:1,on:false}});
 await cnc({room:CNR,reveal:1});await sleep(300);S=(await j(`/r/${C}/state`)).v;
+ok(S.table.cn.last===1&&!S.table.cn.board[1].t&&!S.table.cn.board[3].t,'last flip is card 1, marks cleared: '+S.table.cn.last);
 ok(S.table.cn.board[1].r&&S.table.cn.board[1].c==='blue'&&S.table.cn.remaining.blue===7,'card revealed, blue left '+S.table.cn.remaining.blue);
 await cnc({room:CNR,gameover:{team:'blue',reason:'assassin'}});await sleep(400);S=(await j(`/r/${C}/state`)).v;
 const cg=S.games.find(g=>g.game==='codenames');
@@ -76,6 +80,9 @@ let fk=await(await fetch(F+'/_cn?room='+CNR)).json();ok(fk.players.filter(p=>/Bo
 r=await j(`/r/${C}/host`,{key:OK,action:'table',url:'https://codenames.game/r/no-such-room'});await sleep(600);S=(await j(`/r/${C}/state`)).v;
 ok(S.table.status==='gone'&&/doesn't exist/.test(S.table.error),'unknown Codenames room: '+S.table.error);
 r=await j(`/r/${C}/host`,{key:OK,action:'nextGame'});await sleep(200);fk=await(await fetch(F+'/_cn?room='+CNR)).json();ok(fk.watchers===0,'watcher leaves when the table changes');
+{const {createRequire}=await import('node:module');const cnm=createRequire(import.meta.url)('../codenames.js');
+const sh=[[['p#2',3],'2,3'],[{'p#4':true,'p#5':false},'4'],[[{playerID:'6'}],'6'],[null,''],['x','']];
+ok(sh.every(([v,e])=>cnm.tipIds(v).join()===e),'marks: the likely shapes of tips are read');}
 // music and banner
 r=await j(`/r/${C}/host`,{key:OK,action:'music',src:'ncs',vol:250,brk:false,url:'javascript:alert(1)'});S=(await j(`/r/${C}/state`)).v;
 ok(S.music.src==='ncs'&&S.music.vol===100&&S.music.brk===false&&S.music.url==='','music settings clamped');
