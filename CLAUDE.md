@@ -9,6 +9,7 @@ Built from the principles of `Stayingfalse/StreamOverlay` (server, lobby, keys, 
 - **Zero dependencies, no build step.** `server.js` + `bga.js` + `codenames.js` (Node 22 built-ins only, global `fetch` and `WebSocket`) plus plain HTML/CSS/JS.
   The one exception is the VDO.Ninja SDK from `https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.1/` (room.html: sdk + whip + whep; overlay.html: sdk + whep). Bump them together.
 - Self-contained deploy: `docker compose up -d --build`; data lives in the `/data` volume (`name: bgn-data`).
+- Exception: `secret-hitler/` is a separate Java service (Secret Hitler Online's backend, its own Dockerfile and container); the Node app never needs it unless `SH_BASE` is set.
 - Live use: pages are loaded by OBS and by players' phones mid-stream. Prefer small, tested edits.
 
 ## Run locally
@@ -17,12 +18,13 @@ DATA_DIR=./data HOST=127.0.0.1 PORT=3000 node server.js
 ```
 Env: `PORT`, `HOST`, `DATA_DIR`, `HOST_CODE` (optional: needed to create a room), `ADMIN_PASSWORD` (optional: `/admin`), `MAX_ROOMS` (50),
 `MAX_ROOMS_PER_IP` (3 a day), `ROOM_SIZE` (12), `BGA_COOKIE` (optional, see bga.js), `CN_LOBBY` (Codenames lobby, default `https://server-discord.gke.codenames.game`).
-`NAMED_IDLE` (seconds a named room may stay empty before it closes, 10800). Test-only: `BGA_BASE`, `BGA_INFO_BASE`, `BGA_WS`, `BGA_POLL_SCALE`, `CN_POLL_SCALE`, `BREAK_DELAY` (seconds).
+`NAMED_IDLE` (seconds a named room may stay empty before it closes, 10800). `SH_BASE` (public address of the Secret Hitler server, empty = off). Test-only: `BGA_BASE`, `BGA_INFO_BASE`, `BGA_WS`, `BGA_POLL_SCALE`, `CN_POLL_SCALE`, `SH_POLL_SCALE`, `BREAK_DELAY` (seconds).
 
 ## Tests (`test/`)
 ```
 PORT=4100 node test/fake-bga.js &
-CN_LOBBY=http://127.0.0.1:4100/cn CN_POLL_SCALE=0.05 BGA_BASE=http://127.0.0.1:4100 BGA_INFO_BASE=http://127.0.0.1:4100 BGA_WS=ws://127.0.0.1:4100/ws BGA_POLL_SCALE=0.05 BREAK_DELAY=1 NAMED_IDLE=8 \
+(cd secret-hitler/backend && gradle -q jar && PORT=4040 java -jar build/libs/secret-hitler-online.jar) &   # optional: Secret Hitler tests
+SH_BASE=http://127.0.0.1:4040 SH_POLL_SCALE=0.05 CN_LOBBY=http://127.0.0.1:4100/cn CN_POLL_SCALE=0.05 BGA_BASE=http://127.0.0.1:4100 BGA_INFO_BASE=http://127.0.0.1:4100 BGA_WS=ws://127.0.0.1:4100/ws BGA_POLL_SCALE=0.05 BREAK_DELAY=1 NAMED_IDLE=8 \
   MAX_ROOMS_PER_IP=100 ADMIN_PASSWORD=adm DATA_DIR=/tmp/bgn-data HOST=127.0.0.1 PORT=3100 node server.js &
 node test/api.mjs        # rooms, roles, lobby, table, claims, live turns over the fake websocket, finish, login wall, owner, close, admin
 node test/browser.mjs    # Playwright: start page, host, phone join, let in, table, claim, your turn, overlay scenes (SHOTS=dir for screenshots)
@@ -30,6 +32,9 @@ node test/browser.mjs    # Playwright: start page, host, phone join, let in, tab
 `fake-bga.js` imitates tableview/tableinfos, the game page bootstrap and a Centrifugo-like websocket; drive it with `POST /_ctl {id, status, players, active, result, login}`.
 It also imitates Codenames (lobby at `/cn`, a shard at `/cn/0`, Socket.IO over `/…/socket.io/`): `POST /_cn {room, players, teams {pid:'red/spymasters'|null}, phase:'game',
 active:'team/role', clue, tip {i,pid,on}, reveal:i, gameover {team,reason}, next}`, `GET /_cn?room=` → `{players, match, watchers}`. Fake rooms outlive a test run, so the tests use a new room name each time.
+`sh-players.mjs`: scripted Secret Hitler players (`play({base, lobby, names, start, gate})`, also a CLI); they take free pictures and only
+make legal moves, once per situation (the server disconnects a player for a refused move). The Secret Hitler tests are skipped when nothing answers on `SH`/`SH_BASE`.
+Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Maven Central sometimes answers 429: try again.
 `sdk-stub.js` replaces the VDO.Ninja SDK in the browser test (canvas video per stream id). Kill test servers by PID, not `pkill -f` (it matches your own shell).
 
 ## Files
@@ -47,6 +52,26 @@ active:'team/role', clue, tip {i,pid,on}, reveal:i, gameover {team,reason}, next
   `info.cn` = `{team, role, clue {word,number,team}, guessesLeft, remaining {red,blue}, starting, winner, reason, board [{w,c,r,t?}], last}` (`c` null until revealed or game over;
   `t` = ids of operatives who marked an unrevealed card (`tipCard`; `tips`' real shape is undocumented, `tipIds` reads a list of ids/`p#id`/`{playerID}` or `{"p#id":true}`);
   `last` = index of the card flipped most recently, found by comparing updates, null when joining a game already under way).
+- `games.js`: game modules (Codenames, Secret Hitler), each a file exporting `kind`, `prefix` (table id `prefix:room`), `data` (the field of
+  `table` it fills), `name`, `site`, `box`, `teams`, `enabled`, `home`, `parseLink`, `roomUrl`, `watch(id, cb)`, `refresh`; optional `secret`
+  (the room id stays out of the public state: `pubTable` sends `id: prefix`, `url: ''`; games' `tableId` = `prefix:t:match`), `inApp`
+  (played in the room page), `newLobby()`. server.js goes through `modOf(table)`; BGA is the default. The page side is
+  `window.GAME_UI[kind]` in `assets/game-<kind>.js`: `name`, `site`, `picking`, `noSeats`, `label`, `teams`, `winText`/`winColor`, `chip`,
+  `banner`, `go`, `line`, `tile` (camera tags + team), `teamColor`, `board(el,S,t,hole)` + `css` (the overlay draws it in the hole), and for
+  `inApp`: `panel(ctx)` (an element the Game tab shows in place of Open/claim; `ctx = {S, me, host, act, hostCall}`) and `stop()`.
+  (Codenames still has its own code paths in room/overlay; only Secret Hitler uses `GAME_UI` so far.) Add a game: a server module + a page module.
+- `secrethitler.js`: Secret Hitler on our copy of Secret Hitler Online (`secret-hitler/`, its own container). `newLobby()` (`GET /new-lobby`),
+  `watch(code)` follows `/spectate?lobby=` (public data only, see below) → `info.sh` = `{state, last, president, chancellor, lastPresident,
+  lastChancellor, target, liberal, fascist, tracker, trackerUp, draw, discard, lastPolicy, veto, votes (after a vote), voted, dead[],
+  investigated[], count, winner, reason, roles (game over only)}`; `active` = who must act (voters who haven't voted, else Chancellor/President).
+  A finished result stays up while the lobby waits for the next game (`final`). 4404/timed out → `gone`.
+- `assets/game-secrethitler.js`: the page module. The **play panel**: Join → `/act shJoin` → `{base, lobby, name}`, then the phone opens
+  `base/game?name&lobby` itself (roles and cards never pass through Boardgame Night), takes a free picture (the server only starts when
+  everyone has one), pings every 15 s, reconnects when closed (the server closes a socket on any refused move; we only offer legal ones),
+  and rejoins on reload while `table.names` has the person (unless they tapped Leave: `localStorage bgn.shleft.<t>`). Hosts get Start (CPU
+  "Bot N" players fill in below 5). Screens: role card (hidden until tapped; teammates), nominate, Ja/Nein, discard, enact (+ veto at 5
+  fascist policies), veto answer, peek, investigate (result private), execute (tap twice), special election, end term, game over with roles,
+  "Back to the lobby" (`get-state`: after a game the server is back in the lobby but only says so on the next update).
 - `index.html`: start page: your rooms (from `localStorage bgn.rooms`, checked against the server), Join a room (code), Host a room (→ code, links).
 - `room.html`: the app for everyone at `/r/CODE`: welcome → camera/mic setup → join → waiting room → the room (camera grid, Game tab: open the table,
   claim your seat, tonight's games; "Your turn" banner; status chip). Codenames: cameras split red left / blue right, no team in a strip below,
@@ -93,6 +118,8 @@ active:'team/role', clue, tip {i,pid,on}, reveal:i, gameover {team,reason}, next
   Uploaded pictures are `av/bg-*.jpg|png|webp` in the room folder (one at a time: the old one is deleted when replaced, unused ones at startup).
   `people[]` = `{id,name,sid,key,avatar,camOff,micOff,joined,role:owner|host|player,away,muted}` (`muted` = muted on stream only).
   `table` = `{id,url,game,gameName,box,status:loading|recruiting|playing|finished|gone,openedBy[],turns,note,error,ended,cancelled}`;
+  a Secret Hitler table has `kind:'secrethitler'`, `id:'sh:<LOBBY>'` (public as `sh`), `url:''`, `names {personId: name in the game}`
+  (seats are matched to people by these), `match` (games started in the lobby) and `sh`;
   a Codenames table also has `kind:'codenames'`, `id:'cn:<room>'`, `match` (the current match id) and `cn` (see codenames.js). It stays watched after a
   game ends: "Play again" on codenames.game makes a new match, which un-ends the table and is recorded as another game (`tableId` `cn:<room>:<match>`).
   `seats[]` = `{bgaId,bgaName,order,personId,team?,role?}` (team/role: Codenames) (server-owned, rebuilt from the roster, claims kept by bgaId). `active[]` = BGA ids whose turn it is.
@@ -108,12 +135,13 @@ Public: `/`, `/health`, `/time`, `/assets/*`, `POST /rooms {name,hostName,hostCo
 `/r/CODE/events[?k=KEY&back=1]` (SSE: `state`, `lobby` (hosts only), `me` {denied|removed}, `fx` {kind:'obs'|'banner'}, `closed`), `/r/CODE/bga` (302 to the
 table's spectator URL, or "No game yet"; no redirect for Codenames), `/r/CODE/av/*`, `POST /r/CODE/join {name,key}` → `in` or `waiting`, `POST /r/CODE/me|media {key,…}`,
 `POST /r/CODE/avatar` (raw JPEG/PNG/WebP ≤300 KB, key in `X-Key`), `POST /r/CODE/bgimg` (hosts: background picture, raw JPEG/PNG/WebP ≤8 MB, key in `X-Key`), `POST /r/CODE/obs {ok,msg,hole}` (the overlay reports OBS status).
-Signed with a person's key: `POST /r/CODE/act {key, action}`: `opened`, `claim {bgaId}`, `unclaim`, `playing`, `leave` (not the owner).
+Signed with a person's key: `POST /r/CODE/act {key, action}`: `opened`, `claim {bgaId}`, `unclaim`, `playing`, `leave` (not the owner), `shJoin` (Secret Hitler: returns `{base, lobby, name}`, the
+person's unique name in the game, ≤12 chars, kept in `table.names`; only for people in the room).
 Hosts: `POST /r/CODE/host {key, action}`: `admit|deny {id}`, `table {url}` (BGA table or Codenames room), `nextGame`, `refresh`, `finish {winners?|team?}` (Codenames: `team` red|blue), `delGame {i}`, `winner {i,bgaId}`,
 `assign {bgaId, personId|null}`, `role {id, role}`, `owner {id}` (owner only), `remove {id}`, `away {id,away}`, `mute {id,muted}`, `scene {scene}`,
 `countdown {min|add|clear, auto?}`, `room {name}`, `stream {title,sub,endTitle,endSub,brk,game}`, `vdo {mode,res,kbps,liteKbps,mcBase}`,
 `obs {cmd:reload|sync}`, `bg {mode,url,zoom,x,y,dim,blur,game}` (url: http(s) or the room's own upload), `music {src,url,credit,vol,starting,brk,ending,shuffle,show,paused}`,
-`banner {title,sub,color:blue|amber|green|red,sec}` (fx `banner`: big on the overlay, a toast on room pages; the 🏳 button in the host bar), `summary` (returns tonight's JSON), `close` (owner only). Operator: `/admin`, `POST /admin/close {code}` (Basic auth, `ADMIN_PASSWORD`).
+`shNew` (opens a new Secret Hitler lobby as the table), `banner {title,sub,color:blue|amber|green|red,sec}` (fx `banner`: big on the overlay, a toast on room pages; the 🏳 button in the host bar), `summary` (returns tonight's JSON), `close` (owner only). Operator: `/admin`, `POST /admin/close {code}` (Basic auth, `ADMIN_PASSWORD`).
 
 ## Automatic scenes
 Table finishes → recorded in `games[]`; if `auto.brk` and the scene is Game, Break after `BREAK_DELAY` (20 s). Table starts playing → if `auto.game`
@@ -130,6 +158,9 @@ The fragment never reaches the server. Fallback without obs-websocket: point the
   (`/events?k=`, as in StreamOverlay; EventSource can't send headers) and the host link's fragment (`#k=`, removed from the address bar on load).
 - Only `boardgamearena.com` (and subdomains) / `bga.li` / `codenames.game/r/…` links are accepted; the server rebuilds the table URL from the id (it never forwards what was pasted).
 - Escape every name (people's and BGA's): `esc()` in the pages, `textContent` elsewhere.
+- Secret Hitler Online has no accounts: anyone with a lobby code can join it under any free name. So the code only goes to people in the
+  room (`shJoin`), never into the public state, the overlay or tonight's list. The spectator feed (`/spectate`) needs only the code and gives
+  public data; players' own sockets get their role and cards from the game server directly.
 - `sid` and `vdo.room` are public by design (the overlay views cameras by them); each room has its own random VDO.Ninja room name.
 
 ## Known limits (found while building)
@@ -137,6 +168,9 @@ The fragment never reaches the server. Fallback without obs-websocket: point the
 - From this dev sandbox, BGA sent anonymous visitors of every live game page to its login page (`/account?warn&redirect=…`), so live turns couldn't be
   tried against real BGA here; `tableinfos` (status, players, results) worked. On a server where the same happens, live turns show "No live turns"
   and everything else works. `BGA_COOKIE` (cookie header of a separate BGA account that never plays) may get past it; untested.
+- Secret Hitler: the game server (`secret-hitler/`, Java 17) is our copy of Secret Hitler Online's backend (CC BY-NC-SA 4.0: credit, non-commercial,
+  changes listed in `secret-hitler/BOARDGAME-NIGHT.md`). Players' votes reach other players' sockets during a vote (upstream behaviour); the
+  spectator feed hides them. Not built with Docker here (no daemon); the jar and its own tests were built and run with Gradle 8.
 - Not yet verified for real: YouTube embeds driven by postMessage inside OBS (as in StreamOverlay), VDO.Ninja connections end to end, obs-websocket in OBS, CEF connecting to `ws://127.0.0.1` from an https page,
   BGA's real websocket events, phones on mobile networks, a real Codenames game (only tested against the fake; the real lobby was
   probed with a made-up room and answered "match not found" as expected).

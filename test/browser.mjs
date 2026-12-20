@@ -89,7 +89,7 @@ const CR = 'tango-' + Math.random().toString(36).replace(/[^a-z]/g, '').slice(0,
 const cnc = o => fetch(F + '/_cn', { method: 'POST', body: JSON.stringify(o) });
 const post = (u, o) => fetch(B + u, { method: 'POST', body: JSON.stringify(o) }).then(r => r.json());
 const hk = await host.evaluate(() => mineR.key), extra = {};
-for (const n of ['Dan', 'Erin', 'Finn']) { const r = await post(`/r/${code}/join`, { name: n }); await post(`/r/${code}/host`, { key: hk, action: 'admit', id: r.id }); extra[n] = r.id; }
+for (const n of ['Dan', 'Erin', 'Finn']) { const r = await post(`/r/${code}/join`, { name: n }); await post(`/r/${code}/host`, { key: hk, action: 'admit', id: r.id }); extra[n] = r.id; extra[n + 'K'] = r.key; }
 await cnc({ room: CR, players: [{ id: 0, name: 'Cez' }, { id: 1, name: 'Alice' }, { id: 2, name: 'Dan' }, { id: 3, name: 'Erin' }, { id: 4, name: 'Finn' }, { id: 5, name: 'Gus' }] });
 await host.click('[data-t=game]');
 await post(`/r/${code}/host`, { key: hk, action: 'nextGame' });
@@ -168,6 +168,71 @@ await nc.fill('#mkName', 'Dana'); await nc.screenshot({ path: SHOTS + '/18-creat
 await nc.waitForSelector('#welcome:not([hidden])'); await nc.click('#wGo'); await nc.waitForSelector('#setup:not([hidden])'); await sleep(400); await nc.click('#sGo');
 await nc.waitForFunction(() => phase === 'game');
 ok(await nc.evaluate(n => document.body.classList.contains('host') && S.slug === n, N3), 'room ' + N3 + ' made from its link, Dana hosts it');
+// ---- Secret Hitler: played in the room page against our copy of Secret Hitler Online (secret-hitler/, run it on SH).
+// The host and Alice play in their browsers (clicking whatever the panel offers); Dan, Erin and Finn are scripted players who join the same way (/act shJoin).
+const SH = process.env.SH || 'http://127.0.0.1:4040';
+if (await fetch(SH + '/ping').then(r => r.ok, () => false)) {
+  const { play } = await import('./sh-players.mjs');
+  const defer = () => { let r; const p = new Promise(x => r = x); return { p, go: r }; };
+  const atVote = defer(), afterVote = defer(); let heldVote = false, heldAfter = false, seen = [];
+  await post(`/r/${code}/host`, { key: hk, action: 'nextGame' }); await post(`/r/${code}/host`, { key: hk, action: 'stream', brk: false });
+  await host.click('[data-t=game]'); await host.click('#hSh');
+  await phone.waitForSelector('.shplay [data-sh=join]'); await host.waitForSelector('.shplay [data-sh=join]');
+  // the lobby code stays out of everything public; each person gets their own name in the game
+  const j = {}; for (const n of ['Dan', 'Erin', 'Finn']) j[n] = await post(`/r/${code}/act`, { key: extra[n + 'K'], action: 'shJoin' });
+  const lobby = j.Dan.lobby, pubSt = await fetch(B + '/r/' + code + '/state').then(r => r.text());
+  ok(/^[A-Z]{4}$/.test(lobby) && j.Erin.lobby === lobby && j.Finn.name === 'Finn' && !pubSt.includes(lobby) && JSON.parse(pubSt).table.id === 'sh', 'shJoin gives the lobby; the public state never has it');
+  await phone.click('.shplay [data-sh=join]'); await host.click('.shplay [data-sh=join]');
+  const g = await play({ base: SH, pace: 120, lobby, names: ['Dan', 'Erin', 'Finn'], start: false,
+    gate: async (m, name, c) => {
+      if (c === 'register-vote' && !heldAfter) { heldVote = true; await atVote.p; }
+      else if (heldVote && /LEGISLATIVE_PRESIDENT|POST_LEGISLATIVE/.test(m.state)) { heldAfter = true; await afterVote.p; }
+    } });
+  await host.waitForFunction(() => document.querySelectorAll('.shplay p')[0] && ['Cez', 'Alice', 'Dan', 'Erin', 'Finn'].every(n => document.querySelector('.shplay').textContent.includes(n)) && document.querySelector('.shplay [data-sh=start]'), null, { timeout: 15000 });
+  ok(!(await phone.$('.shplay [data-sh=start]')), 'only hosts get Start');
+  await host.screenshot({ path: SHOTS + '/20-host-sh-lobby.png' });
+  const watch = setInterval(async () => { const st = await fetch(B + '/r/' + code + '/state').then(r => r.json()); if (st.table && st.table.sh) seen.push(st.table.sh); }, 150);
+  // the browsers play whatever their panel offers (Alice waits at the first vote for the pictures)
+  const auto = p => p.evaluate(() => setInterval(() => {
+    const bs = [...document.querySelectorAll('.shplay .shact button:not([disabled])')].filter(b => b.dataset.sh !== 'none'); if (!bs.length) return;
+    if (window.holdVote && bs.some(b => b.dataset.sh === 'ja')) return; bs[Math.floor(Math.random() * bs.length)].click();
+  }, 350));
+  await phone.evaluate(() => window.holdVote = true); await auto(phone); await auto(host);
+  await host.click('.shplay [data-sh=start]');
+  await host.click('[data-t=stream]'); await host.click('#pStream [data-scene=game]');
+  // the first vote: Alice's phone has Ja/Nein, her secret role behind a tap; the overlay draws the board and tags the President and the nominee
+  await phone.waitForSelector('.shplay [data-sh=ja]', { timeout: 20000 }); ok(/vote/i.test(await phone.textContent('#turnBan')), 'Alice: your turn to vote');
+  ok((await phone.textContent('.shrole')).includes('secret role'), 'role hidden until tapped'); await phone.click('.shrole');
+  ok(/You are (a Liberal|a Fascist|Hitler)/.test(await phone.textContent('.shrole')), 'role shown: ' + (await phone.textContent('.shrole b')));
+  await ov.waitForFunction(() => document.querySelector('#gmb.on') && document.querySelectorAll('#gmb .sl').length === 11, null, { timeout: 8000 });
+  { const o = await ov.evaluate(() => ({ hd: document.querySelector('#gmb .shhd').textContent, tags: [...document.querySelectorAll('.cam .tag')].map(t => t.textContent).join('|') }));
+    ok(/^Vote: President/.test(o.hd) && /President/.test(o.tags) && /Nominee/.test(o.tags), 'overlay: board, vote line, President and nominee tags: ' + JSON.stringify(o)); }
+  await sleep(500); await ov.screenshot({ path: SHOTS + '/21-overlay-sh-vote.png' }); await phone.screenshot({ path: SHOTS + '/22-phone-sh-vote.png' });
+  await phone.click('.shrole');
+  await ovp.waitForFunction(() => document.querySelector('#gmb.on')); await sleep(600); await ovp.screenshot({ path: SHOTS + '/21b-overlay-sh-portrait.png' });
+  await host.click('[data-t=game]'); await sleep(400); await host.screenshot({ path: SHOTS + '/23-host-sh.png' });
+  await phone.evaluate(() => window.holdVote = false); atVote.go();
+  // after the vote: the votes are out, on the board and on the cameras
+  await ov.waitForFunction(() => document.querySelector('#gmb .vt'), null, { timeout: 20000 });
+  ok(await ov.evaluate(() => [...document.querySelectorAll('.cam .tag')].filter(t => /Ja!|Nein/.test(t.textContent)).length === 5), 'overlay: everyone\'s vote shows after the vote');
+  await sleep(300); await ov.screenshot({ path: SHOTS + '/24-overlay-sh-votes.png' });
+  afterVote.go();
+  const fin = await Promise.race([g.done, sleep(240e3).then(() => null)]); await sleep(1500); clearInterval(watch);
+  ok(fin, 'the game played to the end'); const win = fin && (fin.state.startsWith('LIBERAL') ? 'liberal' : 'fascist');
+  const st = await fetch(B + '/r/' + code + '/state').then(r => r.json());
+  ok(seen.length > 10 && seen.every(x => x.winner || !x.roles) && seen.every(x => x.state === 'CHANCELLOR_VOTING' ? !x.votes : true), 'no roles or votes in the room\'s state before their time (' + seen.length + ' looks)');
+  const last = st.games.at(-1);
+  ok(last && last.game === 'secrethitler' && last.winner === win && last.standings.length === 5 && last.standings.filter(r => r.rank === 1).every(r => r.team === win) && !last.tableId.includes(lobby), 'game recorded: ' + win + ' won');
+  ok(last && ['Cez', 'Alice', 'Dan'].every(n => last.standings.some(r => r.name === n && r.personId)), 'standings name the people');
+  await phone.waitForFunction(w => document.querySelector('.shplay').textContent.includes(w), win === 'liberal' ? 'Liberals win' : 'Fascists win'); await phone.screenshot({ path: SHOTS + '/25-phone-sh-end.png' });
+  await ov.waitForSelector('#gmb .shwin'); ok((await ov.textContent('#gmb .shwin')).includes(win === 'liberal' ? 'Liberals win' : 'Fascists win'), 'overlay: winner and roles at the end');
+  ok(await ov.evaluate(() => document.querySelectorAll('.cam.tm').length === 5), 'overlay: team colours once the roles are out');
+  await sleep(900); await ov.screenshot({ path: SHOTS + '/26-overlay-sh-end.png' });
+  await host.waitForFunction(w => document.querySelector('.tonight') && document.querySelector('.tonight').textContent.includes(w), win === 'liberal' ? 'Liberals' : 'Fascists');
+  ok(true, 'tonight\'s list: ' + (win === 'liberal' ? 'Liberals' : 'Fascists')); await host.screenshot({ path: SHOTS + '/27-host-sh-end.png' });
+  // after a game everyone is back in the lobby; the host can start another
+  await host.click('.shplay [data-sh=lobby]'); await host.waitForSelector('.shplay [data-sh=start]', { timeout: 15000 }); ok(true, 'back in the lobby for the next game');
+} else console.log('SKIP Secret Hitler: no server at ' + SH);
 for (const [n, p] of [['host', host], ['phone', phone], ['overlay', ov], ['portrait', ovp], ['waiting overlay', ovw], ['named host', nh], ['create from link', nc]]) ok(!p.errs.length, n + ' page errors: ' + p.errs.join(' | '));
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'all passed', '· screenshots in', SHOTS);

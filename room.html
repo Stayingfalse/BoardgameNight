@@ -156,6 +156,7 @@ html,body{height:100%;overflow:hidden}
 <script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.1/whip-client.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.1/whep-client.js"></script>
 <script src=/assets/vdo.js></script>
+<script src=/assets/game-secrethitler.js></script>
 <script>
 // Flow: welcome (name) -> camera/mic setup -> join (a key from the server) -> waiting room until a host lets you in -> the room.
 // This browser keeps one key per room (localStorage bgn.rooms = {CODE: {key, name, room}}); a host link (#k=KEY) signs in as that person.
@@ -181,7 +182,7 @@ const amHost=()=>{const m=mine();return !!m&&(m.role==='owner'||m.role==='host')
 const byId=id=>people().find(p=>p.id===id);
 const seatOf=pid=>S&&S.seats.find(x=>x.personId===pid);
 // Codenames: team colours (beige = not on a team yet) and words for the team/role
-const CN=()=>!!(S&&S.table&&S.table.kind==='codenames'),TC={red:'#e0463c',blue:'#3f7fe0',none:'#d8c7a3'},TN={red:'Red',blue:'Blue'};
+const CN=()=>!!(S&&S.table&&S.table.kind==='codenames'),GUI=()=>S&&S.table&&window.GAME_UI&&GAME_UI[S.table.kind]||null,TC={red:'#e0463c',blue:'#3f7fe0',none:'#d8c7a3'},TN={red:'Red',blue:'Blue'};
 const teamOf=pid=>{const x=seatOf(pid);return x&&x.team||null};
 const roleWord=(t,r)=>(TN[t]||'')+(r==='spymasters'?' spymaster':' operatives');
 const activeIds=()=>S?S.seats.filter(x=>x.personId&&S.active.includes(x.bgaId)).map(x=>x.personId):[];
@@ -237,7 +238,7 @@ function onState(){
   if(wasHost!==null&&h!==wasHost&&phase==='game')toast(h?'You are a host now':'You are not a host any more',h?'Your host tools are on: tap a camera, or use the Join requests and Stream tabs.':'');
   wasHost=h;if(!h&&curTab!=='game')tab('game');
   // the table changed: a new game to open
-  const tid=S.table?S.table.id:'';if(tid&&tid!==lastTable&&lastTable!==''&&phase==='game')toast(CN()?'🕵️ Codenames':'🎲 New table',CN()?'Open the room and pick your name':'Open it on BGA and pick your seat');lastTable=tid||'-';
+  const tid=S.table?S.table.id:'';if(tid&&tid!==lastTable&&lastTable!==''&&phase==='game'){const g=GUI();toast(g&&g.inApp?'🎲 '+g.name:CN()?'🕵️ Codenames':'🎲 New table',g&&g.inApp?'Join it in the Game tab':CN()?'Open the room and pick your name':'Open it on BGA and pick your seat')}lastTable=tid||'-';
   if(phase==='game')render();
 }
 
@@ -390,8 +391,9 @@ async function act(action,extra,btn){
   try{const r=await fetch(API+'/act',{method:'POST',body:JSON.stringify({key:mineR.key,action,...extra})}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Something went wrong');return d}
   catch(e){toast('Hmm',e.message);return null}finally{if(btn)btn.disabled=false}
 }
-const openTable=()=>{if(!S.table)return;window.open(S.table.url,'bga');if(!S.table.openedBy.includes(me.id))act('opened')};
-const sideBySide=()=>{if(!S.table)return;const w=Math.round(screen.availWidth*2/3);window.open(S.table.url,'bga',`popup,left=0,top=0,width=${w},height=${screen.availHeight}`);if(!S.table.openedBy.includes(me.id))act('opened')};
+const tableUrl=()=>{const g=GUI();return g&&g.openUrl?g.openUrl(S.table,mine()):S.table.url}; // a game module may add the person's name
+const openTable=()=>{if(!S.table)return;const g=GUI();if(g&&g.inApp){tab('game');return}window.open(tableUrl(),'bga');if(!S.table.openedBy.includes(me.id))act('opened')};
+const sideBySide=()=>{if(!S.table)return;const w=Math.round(screen.availWidth*2/3);window.open(tableUrl(),'bga',`popup,left=0,top=0,width=${w},height=${screen.availHeight}`);if(!S.table.openedBy.includes(me.id))act('opened')};
 $('#turnGo').onclick=openTable;
 
 // status chip: the countdown while the starting screen is up, otherwise the game and whose turn it is
@@ -399,9 +401,11 @@ function chipText(){
   const t=S.table,act2=activeIds(),m=mine();
   if(S.scene==='starting'&&S.start.at)return[countText(),'live'];
   if(!t)return['No game yet',''];
-  if(t.status==='recruiting')return[(t.gameName||'Table')+(CN()?' · picking teams':' · filling up'),''];
+  const gu=GUI();
+  if(t.status==='recruiting')return[(t.gameName||'Table')+(CN()?' · picking teams':gu?' · '+gu.picking.toLowerCase():' · filling up'),''];
   if(t.status==='finished'||t.ended)return[(t.gameName||'Game')+' · over',''];
   if(t.status!=='playing')return[t.gameName||'Loading table…',''];
+  if(gu&&gu.chip){const r=gu.chip(S,t,m,act2);if(r)return r}
   if(CN()&&t.cn&&t.cn.team){const w=roleWord(t.cn.team,t.cn.role);if(m&&act2.includes(m.id))return['YOUR TURN · '+w,'me'];return[w+(t.cn.role==='spymasters'?' is giving a clue':' are guessing'),'']}
   if(m&&act2.includes(m.id))return[act2.length>1?'YOUR TURN (and '+(act2.length-1)+' more)':'YOUR TURN','me'];
   if(act2.length)return[act2.map(id=>(byId(id)||{}).name).filter(Boolean).join(', ')+(act2.length>1?' are playing':' is playing'),''];
@@ -418,8 +422,9 @@ function render(){
     if(!d){d=cams[k]=document.createElement('div');d.className='cam';d.innerHTML='<div class=face></div><div class=wait></div><div class=playing>PLAYING</div><div class=tag></div>';d.onclick=()=>window.hostTile&&hostTile(p.id,d);g.append(d)}
     d.classList.toggle('me',isMe);d.classList.toggle('turn',act2.includes(p.id));d.classList.toggle('away',!!p.away);d.classList.toggle('click',amHost());
     const seat=seatOf(p.id),muted=isMe?!micOn:!!p.micOff;
-    d.classList.toggle('tm',CN());d.style.setProperty('--tc',TC[seat&&seat.team||'none']);
-    d.querySelector('.tag').innerHTML=`<span class=nm>${esc(p.name)}${p.role!=='player'?'<em class=h>HOST</em>':''}${isMe?'<em>YOU</em>':''}${muted?'🔇':'<span class=eq><i></i><i></i><i></i></span>'}</span>${seat&&nameKey(seat.bgaName)!==nameKey(p.name)?`<span class=bga>${esc(seat.bgaName)}</span>`:''}${seat&&seat.role==='spymasters'?'<span class=bga>Spymaster</span>':''}${p.away?'<span class=bga>not playing</span>':''}${!p.on&&!isMe?'<span class=bga>offline</span>':''}`;
+    const gt=GUI()&&GUI().tile?GUI().tile(S,S.table,seat):null; // a game module's tags (e.g. President, Ja!) and team colour
+    d.classList.toggle('tm',CN()||!!(gt&&gt.team));d.style.setProperty('--tc',gt&&gt.team?GUI().teamColor(gt.team):TC[seat&&seat.team||'none']);
+    d.querySelector('.tag').innerHTML=`<span class=nm>${esc(p.name)}${p.role!=='player'?'<em class=h>HOST</em>':''}${isMe?'<em>YOU</em>':''}${muted?'🔇':'<span class=eq><i></i><i></i><i></i></span>'}</span>${seat&&nameKey(seat.bgaName)!==nameKey(p.name)?`<span class=bga>${esc(seat.bgaName)}</span>`:''}${seat&&seat.role==='spymasters'?'<span class=bga>Spymaster</span>':''}${gt?gt.tags.map(x=>'<span class=bga>'+esc(x)+'</span>').join(''):''}${p.away?'<span class=bga>not playing</span>':''}${!p.on&&!isMe?'<span class=bga>offline</span>':''}`;
     source(d,p,isMe);return d;
   });
   for(const k in cams)if(!keepIds.has(k)){cams[k].remove();delete cams[k];voice.unwatch(k)}
@@ -448,7 +453,9 @@ const voice=nmjVoice((id,l,talk)=>{const d=cams[id];if(!d)return;d.style.setProp
 function drawTurnBan(){
   const m=mine(),on=!!(m&&S.table&&S.table.status==='playing'&&activeIds().includes(m.id));
   $('#turnBan').hidden=!on;
-  if(on){$('#turnBan span').textContent=CN()?(S.table.cn&&S.table.cn.role==='spymasters'?'🕵️ Your turn: give a clue':'🕵️ Your turn to guess'):'🎲 Your turn on BGA';$('#turnGo').textContent=CN()?'Go to Codenames':'Go to BGA'}
+  const gu=GUI();
+  if(on&&gu){$('#turnBan span').textContent=gu.banner(S.table);$('#turnGo').textContent=gu.go}
+  else if(on){$('#turnBan span').textContent=CN()?(S.table.cn&&S.table.cn.role==='spymasters'?'🕵️ Your turn: give a clue':'🕵️ Your turn to guess'):'🎲 Your turn on BGA';$('#turnGo').textContent=CN()?'Go to Codenames':'Go to BGA'}
   const sig=on?S.table.id+':'+S.active.join():'';
   if(on&&sig!==lastActive)document.title='● Your turn · '+S.name;else if(!on)document.title=S.name+' · Boardgame Night';
   lastActive=sig;
@@ -475,29 +482,33 @@ function tonightHTML(){
   if(!S.games.length)return'';
   return `<div class=sec><h3>Tonight</h3><div class=tonight>${S.games.map((g,i)=>{
     let w=g.standings.filter(r=>r.rank===1).map(r=>{const p=r.personId&&byId(r.personId);return p?p.name:r.name});
-    if(g.winner)w=[(TN[g.winner]||g.winner)+' team'+(w.length?': '+w.join(' & '):'')];
+    const gw=window.GAME_UI&&GAME_UI[g.game];
+    if(g.winner)w=[(gw&&gw.winText?gw.winText(g.winner):(TN[g.winner]||g.winner)+' team')+(w.length?': '+w.join(' & '):'')];
     return `<div class=tn>${g.box?`<img src="${esc(g.box)}" alt="" onerror="this.style.visibility='hidden'">`:''}<div><b>${esc(g.gameName||g.game||'Game')}</b><div class=small>${g.cancelled?'<span class=muted>abandoned</span>':w.length?'🏆 <span class=w>'+esc(w.join(' & '))+'</span>':'<span class=muted>no winner read</span>'}</div></div>${amHost()?`<button class="link small" style="margin-left:auto" data-delgame="${i}" title="Remove from tonight's list">×</button>`:''}</div>`}).join('')}</div></div>`;
 }
+let inAppGu=null;
 function drawGame(){
+  {const g=S.table&&GUI();if(inAppGu&&inAppGu!==g){inAppGu.stop&&inAppGu.stop();}inAppGu=g&&g.inApp?g:null}
   const box=$('#pGame'),t=S.table,m=mine(),sig=JSON.stringify([t,S.seats,S.active,S.games,S.known[m.id],people().map(p=>[p.id,p.name]),amHost(),m.id]);
   if(box._sig===sig)return;box._sig=sig;
   const hostTop=window.hostGameTop?hostGameTop():'',li=box.querySelector('#hLink'),typed=li&&li.value,focused=li&&document.activeElement===li; // keep a half-pasted link
   setTimeout(()=>{const n=box.querySelector('#hLink');if(n&&typed){n.value=typed;if(focused)n.focus()}});
   if(!t){box.innerHTML=hostTop+`<div class="card muted" style="text-align:center">${amHost()?'Create a table on Board Game Arena, invite everyone there, then paste its link above.':'Waiting for a host to post the game table…'}</div>`+tonightHTML();wireGame();return}
-  const cnT=CN(),st=STATUS[cnT&&t.status==='recruiting'?'picking':t.status]||STATUS.loading,mySeat=seatOf(m.id),opened=t.openedBy.includes(m.id),c=cnT&&t.cn;
-  const where=cnT?'Codenames':'BGA',cnLine=!c?'':t.status==='playing'?`<div class=cnline><b class=r>Red ${c.remaining.red}</b><b class=b>Blue ${c.remaining.blue}</b><span>${esc(roleWord(c.team,c.role))} ${c.role==='spymasters'?'giving a clue':'guessing'}</span>${c.clue?`<span class=pill>Clue: ${esc(c.clue.word)} ${esc(c.clue.number)}</span>`:''}</div>`
+  const gu=GUI(),cnT=CN(),st=gu&&t.status==='recruiting'?[gu.picking,'amber']:STATUS[cnT&&t.status==='recruiting'?'picking':t.status]||STATUS.loading,mySeat=seatOf(m.id),opened=t.openedBy.includes(m.id),c=cnT&&t.cn;
+  const where=gu?gu.site:cnT?'Codenames':'BGA',cnLine=gu?gu.line(S,t):!c?'':t.status==='playing'?`<div class=cnline><b class=r>Red ${c.remaining.red}</b><b class=b>Blue ${c.remaining.blue}</b><span>${esc(roleWord(c.team,c.role))} ${c.role==='spymasters'?'giving a clue':'guessing'}</span>${c.clue?`<span class=pill>Clue: ${esc(c.clue.word)} ${esc(c.clue.number)}</span>`:''}</div>`
     :t.status==='finished'&&c.winner?`<div class=cnline><b class=${c.winner==='red'?'r':'b'}>${TN[c.winner]} team won</b>${c.reason==='assassin'?'<span class=muted>(assassin)</span>':''}<span class=muted>"Play again" on Codenames starts the next game here.</span></div>`:'';
   const turnsNote=t.status==='playing'?(t.turns==='live'?'<span class="pill green">Live turns</span>':t.turns==='polling'?'<span class=pill>Turns every 30 s</span>':t.turns==='off'?'<span class=pill title="'+esc(t.note)+'">No live turns</span>':t.turns==='connecting'||t.turns==='retry'?'<span class=pill>Connecting to turns…</span>':''):'';
   box.innerHTML=hostTop+`
-   <div class=card><div class=tcard>${t.box?`<img src="${esc(t.box)}" alt="" onerror="this.style.visibility='hidden'">`:'<img alt="">'}<div><div class=gn>${esc(t.gameName||(cnT?'Codenames':'BGA table'))}</div>
-    <div class=meta><span class="pill ${st[1]}">${st[0]}</span>${turnsNote}<span class="pill">${t.openedBy.length} of ${people().filter(p=>!p.away).length} opened it</span></div></div></div>
+   <div class=card><div class=tcard>${t.box?`<img src="${esc(t.box)}" alt="" onerror="this.style.visibility='hidden'">`:'<img alt="">'}<div><div class=gn>${esc(t.gameName||(gu?gu.name:cnT?'Codenames':'BGA table'))}</div>
+    <div class=meta><span class="pill ${st[1]}">${st[0]}</span>${turnsNote}${gu&&gu.inApp?'':`<span class="pill">${t.openedBy.length} of ${people().filter(p=>!p.away).length} opened it</span>`}</div></div></div>
     ${cnLine}${t.error?`<p class="err small" style="margin:10px 0 0">${esc(t.error)}</p>`:''}${t.turns==='off'&&amHost()?`<p class="small muted" style="margin:10px 0 0">${esc(t.note)} Seats, results and the stream still work.</p>`:''}</div>
-   <div class=step><i>1</i><div><b>${cnT?'Open the room on Codenames':'Open the table on BGA'}</b><div class="small muted">${opened?'Opened. You can open it again any time.':cnT?'It opens in a new tab. Pick your team and role there.':'It opens in a new tab (BGA can\'t be shown inside this page).'}</div>
-    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn ${opened?'':'pri'}" id=gOpen>${cnT?'Open Codenames ↗':'Open table on BGA ↗'}</button>${matchMedia('(min-width:900px)').matches?`<button class="btn ghost" id=gSide title="Opens ${where} in a window on the left two-thirds of your screen">Side by side</button>`:''}</div></div></div>
-   <div class=step><i>2</i><div><b>${cnT?'Which player is you?':'Which seat is you?'}</b><div class="small muted">${S.seats.length?(mySeat?'You are '+esc(mySeat.bgaName)+(cnT?' in this room.':' at this table.'):cnT?'Tap your Codenames name so everyone sees your team and when it\'s your turn.':'Tap your BGA name so everyone sees when it\'s your turn.'):cnT?'Names show up here once people join the Codenames room.':'The seats show up here once players sit at the BGA table.'}</div>
-    <div class=seats style="margin-top:8px">${seatRows()}</div></div></div>
+   ${gu&&gu.inApp?'<div id=gPlay></div>':`<div class=step><i>1</i><div><b>${gu?'Open '+gu.site:cnT?'Open the room on Codenames':'Open the table on BGA'}</b><div class="small muted">${opened?'Opened. You can open it again any time.':gu?gu.openHint:cnT?'It opens in a new tab. Pick your team and role there.':'It opens in a new tab (BGA can\'t be shown inside this page).'}</div>
+    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn ${opened?'':'pri'}" id=gOpen>${gu?gu.open:cnT?'Open Codenames ↗':'Open table on BGA ↗'}</button>${matchMedia('(min-width:900px)').matches?`<button class="btn ghost" id=gSide title="Opens ${where} in a window on the left two-thirds of your screen">Side by side</button>`:''}</div></div></div>
+   <div class=step><i>2</i><div><b>${cnT||gu?'Which player is you?':'Which seat is you?'}</b><div class="small muted">${S.seats.length?(mySeat?'You are '+esc(mySeat.bgaName)+(cnT||gu?' in this '+(gu?'game.':'room.'):' at this table.'):gu?gu.claimHint:cnT?'Tap your Codenames name so everyone sees your team and when it\'s your turn.':'Tap your BGA name so everyone sees when it\'s your turn.'):gu?gu.noSeats:cnT?'Names show up here once people join the Codenames room.':'The seats show up here once players sit at the BGA table.'}</div>
+    <div class=seats style="margin-top:8px">${seatRows()}</div></div></div>`}
    ${tonightHTML()}`;
   wireGame();
+  if(gu&&gu.inApp)box.querySelector('#gPlay').replaceWith(gu.panel({S,me:m,host:amHost(),act,hostCall:window.hostCall}));
 }
 function wireGame(){
   const box=$('#pGame');
