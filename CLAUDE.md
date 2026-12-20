@@ -200,8 +200,14 @@ window (a spare BGA account); OBS keeps the cookie between restarts. Done turns 
   opens a page). So `bga.js` uses plain `node:http(s)` with the bot's headers in its order (and `HTTPS_PROXY` by CONNECT), and loads the game page
   on the `tableview` host in the same cookie session, like the bot. `fake-bga.js` sends a game-page request carrying `Sec-Fetch-Mode` to its login
   page, so the tests catch it coming back. Not yet confirmed against real BGA from production (this sandbox's network gets the wall even with the
-  bot's own Python client). When the wall is still there, live turns are off with a note and the watcher tries again every 10 minutes; the server log
-  says `bga <id>: game page sent to /account (login wall)` once per table. `BGA_COOKIE` (cookie header of a separate BGA account that never plays)
+  bot's own Python client). Production still got the wall after that, and from this sandbox every variant did too (bot's exact request, either
+  host, fresh or same session); the bot's own code gives up on such a table (it treats the redirect as "table unavailable").
+  **Fallback**: the table page (`/table?table=ID`, where tableview leads) loads for anonymous visitors and carries the visitor's websocket
+  details (`user_infos {id, fullname}`, `centrifuge_cred`, also `centrifuge_username_cred`, the `"transport":"websocket"` endpoints);
+  `parseTablePage` reads them and the watcher follows `/table/t<ID>` with them (the other credential is tried if the connect is refused).
+  It has no game state, so the note says "Whose turn it is shows from the next move on" until the first event. Not yet tried against real BGA
+  (only the parser, on a saved real table page). When neither works, live turns are off with a note and the watcher tries again every 10 minutes;
+  the server log says `bga <id>: game page sent to /account (login wall); …` once per table, with which way it went. `BGA_COOKIE` (cookie header of a separate BGA account that never plays)
   may also get past it; untested.
 - Secret Hitler: the game server (`secret-hitler/`, Java 17) is our copy of Secret Hitler Online's backend (CC BY-NC-SA 4.0: credit, non-commercial,
   changes listed in `secret-hitler/BOARDGAME-NIGHT.md`). Players' votes reach other players' sockets during a vote (upstream behaviour); the

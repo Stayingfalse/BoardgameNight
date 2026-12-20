@@ -57,8 +57,12 @@ r=await j(`/r/${C}/host`,{key:OK,action:'nextGame'});await ctl({id:'777777',stat
 r=await j(`/r/${C}/host`,{key:OK,action:'table',url:'Play Azul for free with me: https://en.boardgamearena.com/3/azul?table=777777.'});await sleep(500);S=(await j(`/r/${C}/state`)).v;
 ok(S.table.url.endsWith('/3/azul?table=777777')&&S.seats.length===1&&S.known[BID].includes('bob_b'),'next table, known names kept');
 r=await fetch(B+`/r/${C}/bga`,{redirect:'manual'});ok(r.status===302&&r.headers.get('location').includes('777777'),'bga redirect');
-// login wall -> turns off
-await ctl({id:'777777',status:'play',login:true});await sleep(800);S=(await j(`/r/${C}/state`)).v;ok(S.table.turns==='off'&&S.table.status==='playing','login wall: turns '+S.table.turns);
+// login wall on the game page -> turns over the websocket with the table page's visitor credentials; whose turn shows from the next move
+await ctl({id:'777777',status:'play',login:true});await sleep(800);S=(await j(`/r/${C}/state`)).v;ok(S.table.turns==='live'&&S.table.status==='playing'&&/next move/.test(S.table.note),'login wall: live turns from the table page: '+S.table.turns+' / '+S.table.note);
+await ctl({id:'777777',active:['22']});await sleep(500);S=(await j(`/r/${C}/state`)).v;ok(JSON.stringify(S.active)==='["22"]'&&!S.table.note,'login wall: the next move shows whose turn it is: '+JSON.stringify(S.active));
+// and with no credentials on the table page either -> turns off
+r=await j(`/r/${C}/host`,{key:OK,action:'nextGame'});await ctl({id:'888888',status:'play',game:'azul',server:'3',players:[{id:'22',name:'bob_b',order:1}],login:true,tablepage:false});
+r=await j(`/r/${C}/host`,{key:OK,action:'table',url:'https://boardgamearena.com/table?table=888888'});await sleep(1500);S=(await j(`/r/${C}/state`)).v;ok(S.table.turns==='off'&&S.table.status==='playing','login wall, no table page: turns '+S.table.turns);
 r=await j(`/r/${C}/host`,{key:OK,action:'finish',winners:['22']});S=(await j(`/r/${C}/state`)).v;ok(S.games.length===2&&S.games[1].standings[0].rank===1,'manual finish');
 // Codenames: the same journey with a codenames.game room (fake at CN_LOBBY)
 const CNR='juzaf-'+Math.random().toString(36).replace(/[^a-z]/g,'').slice(0,6);

@@ -123,6 +123,16 @@ function parsePage(html) {
   const ws = (html.match(/"transport"\s*:\s*"websocket"\s*,\s*"endpoint"\s*:\s*"(wss[^"]+)"/) || [])[1];
   return { game: cs[1], label: cs[2], user: cs[4], name: nm[1], cred: cs[5], ws: ws ? ws.replace(/\\\//g, '/') : '', active: activeFromPage(html) };
 }
+// The table page (table?table=ID, where tableview leads) also carries what the turn websocket needs for the visitor viewing it:
+// user_infos {id, fullname}, centrifuge_cred and the websocket endpoints. Anonymous visitors get it even when BGA sends them from
+// the game page to its login page, so it's the fallback: it has no game state, so whose turn it is shows from the next move on.
+function parseTablePage(html) {
+  const u = html.match(/"user_infos"\s*:\s*\{\s*"id"\s*:\s*"?(-?\d+)"?\s*,\s*"fullname"\s*:\s*"([^"]+)"/);
+  const cred = (html.match(/"centrifuge_cred"\s*:\s*"([0-9a-fA-F]{16,})"/) || [])[1], alt = (html.match(/"centrifuge_username_cred"\s*:\s*"([0-9a-fA-F]{16,})"/) || [])[1];
+  const ws = (html.match(/"transport"\s*:\s*"websocket"\s*,\s*"endpoint"\s*:\s*"(wss[^"]+)"/) || [])[1];
+  if (!u || !cred || !ws) return null;
+  return { user: u[1], name: u[2], cred, alt: alt || '', ws: ws.replace(/\\\//g, '/'), active: null, table: true };
+}
 function activeFromPage(html) {
   const gs = html.match(/"gamestate":\{"id":"?(\d+)"?.*?"active_player":"?(\d+)"?/s); if (!gs) return null;
   const block = (html.match(/"gamestates":\{(.*?)\},"notifications"/s) || [])[1] || '';
@@ -176,7 +186,13 @@ function makeWatcher(id) {
   async function loadPage() {
     if (!info.server || !info.game) await poll();
     const r = await http.get(`${INFO_BASE}/${info.server}/${info.game}?table=${id}`); const html = await r.text(); // same host and session as tableview, like the bot
-    if (/\/account|\/welcome|\/login/.test(new URL(r.finalUrl).pathname)) { if (!loginLogged) { loginLogged = true; console.log(`bga ${id}: game page sent to ${new URL(r.finalUrl).pathname} (login wall)`); } const e = new Error('login'); e.login = true; throw e; }
+    if (/\/account|\/welcome|\/login/.test(new URL(r.finalUrl).pathname)) {
+      // the login wall: the table page still has the visitor's websocket credentials
+      const t = await http.get(`${INFO_BASE}/table?table=${id}`), tb = !/\/account|\/welcome|\/login/.test(new URL(t.finalUrl).pathname) && parseTablePage(await t.text());
+      if (!loginLogged) { loginLogged = true; console.log(`bga ${id}: game page sent to ${new URL(r.finalUrl).pathname} (login wall); ${tb ? 'following turns with the table page\'s visitor credentials' : 'the table page has no visitor credentials either'}`); }
+      if (tb) return tb;
+      const e = new Error('login'); e.login = true; throw e;
+    }
     const b = parsePage(html); if (!b) throw new Error('This table has no spectator view (spectators may be off)');
     return b;
   }
@@ -189,7 +205,7 @@ function makeWatcher(id) {
       if (e.login) return loginWall();
       info.turns = 'retry'; info.note = String(e.message || e); emit(); pageT = setTimeout(() => { pageT = null; startTurns(); }, 60e3 * K); return;
     }
-    info.note = ''; if (b.active) info.active = b.active; emit();
+    info.note = b.table && !info.active ? 'Whose turn it is shows from the next move on.' : ''; if (b.active) info.active = b.active; emit();
     if (typeof WebSocket !== 'function' || !b.ws) return pagePoll();
     connect(b);
   }
@@ -208,6 +224,9 @@ function makeWatcher(id) {
         const t = line.trim(); if (!t) continue;
         if (t === '{}') { try { sock.send('{}\n'); } catch {} continue; }
         let o; try { o = JSON.parse(t); } catch { continue; }
+        if (o.id === 1 && o.error && b.alt && b.cred !== b.alt) { console.log(`bga ${id}: websocket refused the visitor credentials (${JSON.stringify(o.error).slice(0, 120)}), trying the other one`); b.cred = b.alt; ws = null; try { sock.close(); } catch {} return connect(b); }
+        if (o.id === 1 && o.error) console.log(`bga ${id}: websocket refused the connection: ${JSON.stringify(o.error).slice(0, 160)}`);
+        if (o.push && b.table && info.note) { info.note = ''; }
         const evs = o.push && o.push.pub && o.push.pub.data && o.push.pub.data.data;
         if (Array.isArray(evs)) evs.forEach(onEvent);
       }
@@ -216,7 +235,7 @@ function makeWatcher(id) {
       if (ws !== sock) return; ws = null;
       if (stopped || info.status === 'finished') return;
       wsTry++; info.turns = 'retry'; emit();
-      if (wsTry > 4) return pagePoll(); // keeps failing: read the game page every 30s instead
+      if (wsTry > 4) return b.table ? loginWall() : pagePoll(); // keeps failing: read the game page every 30s instead (behind the login wall there's nothing to read)
       pageT = setTimeout(async () => { pageT = null; try { connect(await loadPage()); } catch { startTurns(); } }, Math.min(60e3, 2000 * 2 ** wsTry) * K);
     };
     sock.onerror = () => { if (!open) try { sock.close(); } catch {} };
@@ -254,4 +273,4 @@ function makeWatcher(id) {
 }
 const refresh = id => { const w = watchers.get(String(id)); if (w) w.refresh(); };
 
-module.exports = { parseLink, linksIn, resolveLink, box, tableUrl, spectUrl, statusOf, parseInfo, parsePage, activeFromPage, watch, refresh };
+module.exports = { parseLink, linksIn, resolveLink, box, tableUrl, spectUrl, statusOf, parseInfo, parsePage, parseTablePage, activeFromPage, watch, refresh };
