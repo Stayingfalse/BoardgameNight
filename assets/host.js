@@ -89,18 +89,19 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
   };
 
   // ---- camera tile menu
-  window.hostTile = (id, el) => {
+  window.hostTile = (id, el, top, wireTop) => {
     if (!H()) return;
     const p = byId(id), m = mine(); if (!p) return;
     const seat = seatOf(p.id), isMe = p.id === m.id;
     const seatSel = S.seats.length ? `<div class=small style="padding:6px 10px 0;color:var(--dim)">BGA seat</div><select class=field id=tSeat><option value="">None</option>${S.seats.map(x => {
       const o = x.personId && x.personId !== p.id && byId(x.personId); return `<option value="${esc(x.bgaId)}"${seat && seat.bgaId === x.bgaId ? ' selected' : ''}>${esc(x.bgaName)}${o ? ' (' + esc(o.name) + ')' : ''}</option>`; }).join('')}</select>` : '';
-    menuAt(el, `<div class=mh>${esc(p.name)}${p.role === 'owner' ? ' · owner' : p.role === 'host' ? ' · host' : ''}</div>${seatSel}
+    menuAt(el, `<div class=mh>${esc(p.name)}${p.role === 'owner' ? ' · owner' : p.role === 'host' ? ' · host' : ''}</div>${top || ''}${top ? '<div class=sep></div>' : ''}${seatSel}
       <button data-t=away>${p.away ? '✅ Playing this game' : '💤 Not playing this game'}</button>
       <button data-t=mute>${p.muted ? '🔊 Unmute on stream' : '🔇 Mute on stream'}</button>
       ${p.role === 'owner' ? '' : `<button data-t=role>${p.role === 'host' ? '⬇ Remove co-host' : '⭐ Make co-host'}</button>`}
       ${m.role === 'owner' && !isMe ? '<button data-t=owner>👑 Make owner</button>' : ''}
       ${p.role === 'owner' || isMe ? '' : '<div class=sep></div><button data-t=remove class=danger>Remove from room</button>'}`, menu => {
+      if (wireTop) wireTop(menu);
       const ss = menu.querySelector('#tSeat');
       if (ss) ss.onchange = () => {
         if (ss.value) hostCall('assign', { bgaId: ss.value, personId: p.id }); else if (seat) hostCall('assign', { bgaId: seat.bgaId, personId: null });
@@ -213,7 +214,7 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
   const BG0 = { mode: 'default', url: '', zoom: 1, x: 50, y: 50, dim: 0, blur: 0, game: false };
   const bgSliders = [['zoom', 'Zoom', 1, 2.5, .05], ['x', 'Left ↔ right', 0, 100, 1], ['y', 'Top ↕ bottom', 0, 100, 1], ['dim', 'Darken', 0, .85, .05], ['blur', 'Blur', 0, 20, 1]];
   function bgHTML() {
-    const g = Object.assign({}, BG0, S.bg), own = /^\/r\/[A-Z0-9]{6}\/av\/bg-/.test(g.url);
+    const g = Object.assign({}, BG0, S.bg), own = /^\/r\/[A-Z0-9]{3,20}\/av\/bg-/.test(g.url);
     return `<div class=sec><h3>Background</h3>
       <select class=field id=bgMode><option value=default>Boardgame Night glow</option><option value=gradient>Drifting gradient</option><option value=custom>Picture</option></select>
       ${g.mode === 'custom' ? `${g.url ? `<div class=bgprev style="background-image:url(${esc(JSON.stringify(g.url))});background-position:${g.x}% ${g.y}%"></div>` : ''}

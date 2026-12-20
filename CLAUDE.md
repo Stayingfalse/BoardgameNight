@@ -72,9 +72,15 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   "Bot N" players fill in below 5). Screens: role card (hidden until tapped; teammates), nominate, Ja/Nein, discard, enact (+ veto at 5
   fascist policies), veto answer, peek, investigate (result private), execute (tap twice), special election, end term, game over with roles,
   "Back to the lobby" (`get-state`: after a game the server is back in the lobby but only says so on the next update).
+  **Art**: Secret Hitler Online's pictures (boards, policy tiles and cards, election tracker, piles, role cards in an envelope, Ja!/Nein cards,
+  victory banners) and its font Germania One (OFL), in `assets/sh/` (WebP, made from the upstream PNGs; served by `/assets/sh/*`), credited under the
+  panel and on the overlay board (CC BY-NC-SA). `paintBoard(el, sh)` draws the two boards from the public `table.sh` (Fascist board by player count;
+  tiles at the upstream positions; a new tile drops in, the tracker slides), for everyone in the Game tab (playing or not) and on the overlay.
 - `index.html`: start page: your rooms (from `localStorage bgn.rooms`, checked against the server), Join a room (code), Host a room (→ code, links).
 - `room.html`: the app for everyone at `/r/CODE`: welcome → camera/mic setup → join → waiting room → the room (camera grid, Game tab: open the table,
-  claim your seat, tonight's games; "Your turn" banner; status chip). Codenames: cameras split red left / blue right, no team in a strip below,
+  claim your seat, tonight's games; "Your turn" banner; status chip). Tapping someone else's camera gives your own volume for them
+  (0–200%, `bgn.vol.<room>` in localStorage, `🔉 N%` tag; up to 100% = the video's volume, louder or on iPhones (volume read-only) = a Web Audio
+  gain node with the video muted; `applyVol`, `tileMenu`); hosts get their tile menu (`hostTile(id, el, top, wireTop)`) under it. Codenames: cameras split red left / blue right, no team in a strip below,
   team-coloured borders (red `#e0463c`, blue `#3f7fe0`, beige `#d8c7a3` for no team), "Spymaster" tags, a score/clue line in the Game tab. Setup/video/voice code comes from StreamOverlay's play page.
 - `assets/host.js`: host tools, inert unless this person is owner/host: scene buttons, join requests (badge, toast, camera previews), link box,
   Next game, Record result, Refresh, seat pickers, camera tile menu (seat, not playing, mute on stream, co-host, owner, remove), ⋯ extras
@@ -192,6 +198,8 @@ window (a spare BGA account); OBS keeps the cookie between restarts. Done turns 
   probed with a made-up room and answered "match not found" as expected).
 
 ## Gotchas
+- Room codes are 3–20 characters (named rooms), not always 6: a pattern for `/r/CODE/...` paths must allow that (pictures in named rooms
+  were shown as initials because `faceHTML` only took 6).
 - Don't declare page globals named like window properties (`top`, `name`, `status`, `open`, `close`).
 - A CSS `display` overrides `hidden`: `[hidden]{display:none!important}` is in app.css.
 - The Game tab re-renders when state changes; it keeps a half-typed link in `#hLink`. The Stream tab doesn't redraw while a text box or slider in it has focus.

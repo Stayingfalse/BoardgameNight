@@ -8,10 +8,32 @@
   const REASON = { policy: 'policies', execution: 'Hitler was executed', election: 'Hitler was elected Chancellor' };
   // the name to show for a Secret Hitler player: the person who claimed that seat, else the name they typed there
   const who = (S, n) => { if (!n) return ''; const x = S.seats.find(y => y.bgaId === n), p = x && x.personId && S.people.find(q => q.id === x.personId); return p ? p.name : n; };
-  // fascist track powers by player count (5-6, 7-8, 9-10); the last slot wins the game
-  const POWERS = { 5: ['', '', 'peek', 'kill', 'kill', 'win'], 7: ['', 'look', 'pick', 'kill', 'kill', 'win'], 9: ['look', 'look', 'pick', 'kill', 'kill', 'win'] };
-  const POWER_TXT = { peek: 'Peek at 3 cards', look: 'Investigate a player', pick: 'Pick next President', kill: 'Execution', win: 'Fascists win' };
-  const powersFor = n => POWERS[n >= 9 ? 9 : n >= 7 ? 7 : 5];
+
+  // ---- art and fonts from Secret Hitler Online (CC BY-NC-SA 4.0, adapted from the board game by Goat, Wolf & Cabbage), in assets/sh
+  const A = n => '/assets/sh/' + n + '.webp';
+  const hash = s => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
+  const roleArt = (id, name) => id === 'HITLER' ? 'role-hitler' : id === 'FASCIST' ? 'role-fascist-' + (1 + hash(name) % 3) : 'role-liberal-' + (1 + hash(name) % 6);
+  const fasBoard = n => 'board-fascist-' + (n <= 6 ? '5-6' : n <= 8 ? '7-8' : '9-10');
+  // the two boards with policy tiles, the election tracker and the piles; kept in the page between updates so only what changed moves
+  function paintBoard(el, sh) {
+    const sig = [sh.liberal, sh.fascist, sh.tracker, sh.count, sh.draw, sh.discard].join();
+    if (el._bs === sig) return; const pv = el._bp; el._bs = sig; el._bp = { l: sh.liberal, f: sh.fascist, t: sh.tracker };
+    const tiles = (n, tot, art, off, sp, fresh) => Array.from({ length: Math.min(n, tot) }, (_, i) =>
+      `<img class="pol${fresh && i === n - 1 ? ' new' : ''}" src="${A(art)}" alt="" style="left:calc(${off} + ${i}*${sp})">`).join('');
+    const tk = Math.min(3, sh.tracker || 0), moved = pv && pv.t !== tk;
+    el.innerHTML = `<div class=bd><img class=bg src="${A('board-liberal')}" alt="${sh.liberal} of 5 Liberal policies enacted">${tiles(sh.liberal, 5, 'board-policy-liberal', '18.2%', '13.54%', pv && sh.liberal > pv.l)}
+      <img class="trk${moved ? ' mv' : ''}" src="${A('board-tracker')}" alt="Election tracker at ${tk} of 3" style="left:calc(34.2% + ${tk}*9.16%)${moved ? `;--fl:calc(34.2% + ${pv.t}*9.16%)` : ''}"></div>
+      <div class=bd><img class=bg src="${A(fasBoard(sh.count))}" alt="${sh.fascist} of 6 Fascist policies enacted">${tiles(sh.fascist, 6, 'board-policy-fascist', '11%', '13.6%', pv && sh.fascist > pv.f)}</div>
+      <div class=piles><span><img src="${A('board-draw')}" alt="">Draw pile <b>${sh.draw}</b></span><span><img src="${A('board-discard')}" alt="">Discard <b>${sh.discard}</b></span></div>`;
+  }
+  const CREDIT = 'Art: <a href="https://github.com/ShrimpCryptid/Secret-Hitler-Online" target=_blank rel=noopener>Secret Hitler Online</a>, from <a href="https://www.secrethitler.com" target=_blank rel=noopener>Secret Hitler</a> by Goat, Wolf &amp; Cabbage · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target=_blank rel=noopener>CC BY-NC-SA 4.0</a>';
+  const FONT = `@font-face{font-family:'Germania One';src:url(/assets/sh/germania-one.woff2) format('woff2');font-display:swap}`;
+  const BOARD_CSS = `.shboard{display:flex;flex-direction:column;gap:6px}.shboard .bd{position:relative;line-height:0}.shboard .bg{width:100%;height:auto;display:block}
+.shboard .pol{position:absolute;width:10%;top:30%}.shboard .pol.new{animation:shap 1s,shdrop .35s 1s cubic-bezier(.3,1.4,.6,1)}
+@keyframes shap{0%{opacity:0;top:10%}100%{opacity:1;top:10%}}@keyframes shdrop{0%{top:10%}100%{top:30%}}
+.shboard .trk{position:absolute;top:74%;width:3.2%}.shboard .trk.mv{animation:shtrk 1s ease-in-out}@keyframes shtrk{from{left:var(--fl)}}
+.shboard .piles{display:flex;justify-content:center;gap:24px;line-height:1.2;font-weight:700;color:var(--dim)}.shboard .piles span{display:flex;align-items:center;gap:8px}
+.shboard .piles img{height:2.2em;width:auto}.shboard .piles b{color:var(--ink)}`;
 
   // what's happening, in one sentence (names as the room knows them)
   function doing(S, sh) {
@@ -78,7 +100,7 @@
     const used = new Set(Object.values(icons)); let i = 1; while (used.has('p' + i) || PL.iconSent === 'p' + i) i++;
     PL.iconSent = 'p' + i; send('select-icon', { icon: 'p' + i });
   }
-  const card = (pol, i, what) => `<button class="shc ${pol === 'LIBERAL' ? 'lib' : 'fas'}" data-sh="${what}" data-i="${i}" ${PL.busy ? 'disabled' : ''}><span>${pol === 'LIBERAL' ? '🕊' : '🦅'}</span>${pol === 'LIBERAL' ? 'Liberal' : 'Fascist'}</button>`;
+  const card = (pol, i, what) => `<button class=shc data-sh="${what}" data-i="${i}" ${PL.busy ? 'disabled' : ''}><img src="${A(pol === 'LIBERAL' ? 'policy-liberal' : 'policy-fascist')}" alt="${pol === 'LIBERAL' ? 'Liberal' : 'Fascist'} policy"></button>`;
   const pickList = (S, names, what, label) => `<div class=shpk>${names.map(n => `<button class="btn" data-sh="${what}" data-t="${esc(n)}" ${PL.busy ? 'disabled' : ''}>${esc(who(S, n))}</button>`).join('')}</div>${label ? `<div class="small muted">${label}</div>` : ''}`;
   function actions(S, m) {
     const me = PL.conn.name, P = m.players, mine = P[me] || {}, alive = m.playerOrder.filter(n => P[n].alive), pres = m.president === me, ch = m.chancellor === me;
@@ -86,20 +108,20 @@
     if (!mine.alive) return '<p class=muted>☠ You were executed. You can watch, but don\'t give anything away.</p>';
     const wait = '<p class=muted>' + doingP(S, m) + '</p>';
     switch (m.state) {
-      case 'CHANCELLOR_NOMINATION': return pres ? '<b>You\'re President. Nominate a Chancellor:</b>' + pickList(S, alive.filter(n => n !== me && n !== m.lastChancellor && !(n === m.lastPresident && alive.length > 5)), 'nom', 'The last elected President and Chancellor can\'t be nominated.') : wait;
+      case 'CHANCELLOR_NOMINATION': return pres ? '<b class=hd>You\'re President. Nominate a Chancellor:</b>' + pickList(S, alive.filter(n => n !== me && n !== m.lastChancellor && !(n === m.lastPresident && alive.length > 5)), 'nom', 'The last elected President and Chancellor can\'t be nominated.') : wait;
       case 'CHANCELLOR_VOTING': {
         const v = m.userVotes || {};
-        if (me in v) return `<p>You voted <b>${v[me] ? 'Ja!' : 'Nein'}</b>. Waiting for the others…</p>`;
-        return `<b>Vote: President ${esc(who(S, m.president))} with Chancellor ${esc(who(S, m.chancellor))}?</b><div class=shpk><button class="btn green big" data-sh=ja ${PL.busy ? 'disabled' : ''}>Ja!</button><button class="btn red big" data-sh=nein ${PL.busy ? 'disabled' : ''}>Nein</button></div>`;
+        if (me in v) return `<div class=shvoted><img src="${A(v[me] ? 'player-icon-ja' : 'player-icon-nein')}" alt="${v[me] ? 'Ja!' : 'Nein'}"><span>Your vote is in. Waiting for the others…</span></div>`;
+        return `<b class=hd>Vote: President ${esc(who(S, m.president))} with Chancellor ${esc(who(S, m.chancellor))}?</b><div class=shvt><button class=shvc data-sh=ja ${PL.busy ? 'disabled' : ''}><img src="${A('vote-yes')}" alt="Ja!"></button><button class=shvc data-sh=nein ${PL.busy ? 'disabled' : ''}><img src="${A('vote-no')}" alt="Nein"></button></div>`;
       }
-      case 'LEGISLATIVE_PRESIDENT': return pres && m.presidentChoices ? '<b>Tap the policy to discard</b> (the other two go to the Chancellor):<div class=shcs>' + m.presidentChoices.map((p, i) => card(p, i, 'disc')).join('') + '</div>' : wait;
-      case 'LEGISLATIVE_CHANCELLOR': return ch && m.chancellorChoices ? '<b>Tap the policy to enact:</b><div class=shcs>' + m.chancellorChoices.map((p, i) => card(p, i, 'enact')).join('') + '</div>'
+      case 'LEGISLATIVE_PRESIDENT': return pres && m.presidentChoices ? '<b class=hd>Tap the policy to discard</b> (the other two go to the Chancellor):<div class=shcs>' + m.presidentChoices.map((p, i) => card(p, i, 'disc')).join('') + '</div>' : wait;
+      case 'LEGISLATIVE_CHANCELLOR': return ch && m.chancellorChoices ? '<b class=hd>Tap the policy to enact:</b><div class=shcs>' + m.chancellorChoices.map((p, i) => card(p, i, 'enact')).join('') + '</div>'
         + (m.fascistPolicies >= 5 && !m.vetoOccurred ? `<button class="btn ghost" data-sh=veto ${PL.busy ? 'disabled' : ''}>Ask the President for a veto</button>` : '') : wait;
-      case 'LEGISLATIVE_PRESIDENT_VETO': return pres ? `<b>The Chancellor wants to veto this agenda.</b><div class=shpk><button class="btn green" data-sh=vyes ${PL.busy ? 'disabled' : ''}>Agree (both discarded)</button><button class="btn red" data-sh=vno ${PL.busy ? 'disabled' : ''}>Refuse</button></div>` : wait;
-      case 'PRESIDENTIAL_POWER_PEEK': return pres && m.peek ? '<b>The next three policies (top first):</b><div class=shcs>' + m.peek.map((p, i) => card(p, i, 'none')).join('') + `</div><button class="btn pri" data-sh=peek ${PL.busy ? 'disabled' : ''}>Done</button>` : wait;
-      case 'PRESIDENTIAL_POWER_INVESTIGATE': return pres ? '<b>Investigate a player\'s party:</b>' + pickList(S, alive.filter(n => n !== me && !P[n].investigated), 'inv') : wait;
-      case 'PRESIDENTIAL_POWER_EXECUTION': return pres ? '<b>Execute a player</b> (tap twice):' + pickList(S, alive.filter(n => n !== me), 'kill', 'If you execute Hitler, the Liberals win.') : wait;
-      case 'PRESIDENTIAL_POWER_ELECTION': return pres ? '<b>Pick the next President:</b>' + pickList(S, alive.filter(n => n !== me), 'pick') : wait;
+      case 'LEGISLATIVE_PRESIDENT_VETO': return pres ? `<b class=hd>The Chancellor wants to veto this agenda.</b><div class=shpk><button class="btn green" data-sh=vyes ${PL.busy ? 'disabled' : ''}>Agree (both discarded)</button><button class="btn red" data-sh=vno ${PL.busy ? 'disabled' : ''}>Refuse</button></div>` : wait;
+      case 'PRESIDENTIAL_POWER_PEEK': return pres && m.peek ? '<b class=hd>The next three policies (top first):</b><div class=shcs>' + m.peek.map((p, i) => card(p, i, 'none')).join('') + `</div><button class="btn pri" data-sh=peek ${PL.busy ? 'disabled' : ''}>Done</button>` : wait;
+      case 'PRESIDENTIAL_POWER_INVESTIGATE': return pres ? '<b class=hd>Investigate a player\'s party:</b>' + pickList(S, alive.filter(n => n !== me && !P[n].investigated), 'inv') : wait;
+      case 'PRESIDENTIAL_POWER_EXECUTION': return pres ? '<b class=hd>Execute a player</b> (tap twice):' + pickList(S, alive.filter(n => n !== me), 'kill', 'If you execute Hitler, the Liberals win.') : wait;
+      case 'PRESIDENTIAL_POWER_ELECTION': return pres ? '<b class=hd>Pick the next President:</b>' + pickList(S, alive.filter(n => n !== me), 'pick') : wait;
       case 'POST_LEGISLATIVE': return pres ? (PL.inv ? `<p>🔎 <b>${esc(who(S, PL.inv.target))}</b> is a member of the <b>${PL.inv.investigation === 'FASCIST' ? 'Fascist' : 'Liberal'}</b> party. Only you know this.</p>` : '')
         + `<button class="btn pri big" data-sh=end ${PL.busy ? 'disabled' : ''}>End your term</button>` : wait;
       default: return wait;
@@ -112,12 +134,17 @@
   function roleBox(S, m) {
     const me = PL.conn.name, P = m.players, id = (P[me] || {}).id; if (!id) return '';
     const mates = m.playerOrder.filter(n => n !== me && P[n].id && P[n].id !== 'LIBERAL');
-    const team = id === 'LIBERAL' ? '' : mates.length ? `<div class=small>${id === 'HITLER' ? 'Your Fascists' : 'Your team'}: ${mates.map(n => esc(who(S, n)) + (P[n].id === 'HITLER' ? ' <b>(Hitler)</b>' : '')).join(', ')}</div>` : id === 'HITLER' ? '<div class="small muted">You don\'t know who the Fascists are.</div>' : '';
-    return `<div class="shrole ${PL.role ? 'open ' + id.toLowerCase() : ''}" data-sh=role>${PL.role ? `<div><b>${id === 'HITLER' ? 'You are Hitler' : 'You are a ' + (id === 'LIBERAL' ? 'Liberal' : 'Fascist')}</b>${team}<div class="small muted">Tap to hide</div></div>` : '<div><b>🔒 Your secret role</b><div class="small muted">Tap to show. Mind your camera.</div></div>'}</div>`;
+    const team = id === 'LIBERAL' ? '<div class="small muted">Find and stop the Fascists. Hitler is one of them.</div>' : mates.length ? `<div class=small>${id === 'HITLER' ? 'Your Fascists' : 'Your team'}: ${mates.map(n => esc(who(S, n)) + (P[n].id === 'HITLER' ? ' <b>(Hitler)</b>' : '')).join(', ')}</div>` : id === 'HITLER' ? '<div class="small muted">You don\'t know who the Fascists are.</div>' : '';
+    const title = id === 'HITLER' ? 'You are Hitler' : 'You are a ' + (id === 'LIBERAL' ? 'Liberal' : 'Fascist');
+    return `<div class="shrole ${PL.role ? 'open ' + id.toLowerCase() : ''}" data-sh=role>${PL.role
+      ? `<img src="${A(roleArt(id, me))}" alt="${title}"><div><b class=hd>${title}</b>${team}<div class="small muted">Tap to put it away</div></div>`
+      : `<img src="${A('role-envelope-back')}" alt=""><div><b class=hd>Your secret role</b><div class="small muted">Tap to open. Mind your camera.</div></div>`}</div>`;
   }
   function draw() {
-    const el = PL.el, c = PL.ctx; if (!el || !c) return;
+    const el = PL.body, c = PL.ctx; if (!el || !c) return;
     const S = c.S, t = S.table, sh = t.sh || {}, mineIn = !!(t.names && t.names[c.me.id]);
+    const board = !!t.sh && (sh.state !== 'LOBBY' || !!sh.winner) && sh.count >= 5; // everyone sees the board, playing or not
+    PL.board.hidden = !board; if (board) paintBoard(PL.board, sh);
     let h = '';
     if (!PL.want) {
       if (PL.err) h += `<p class=err>${esc(PL.err)}</p>`;
@@ -132,7 +159,7 @@
     } else {
       const m = PL.game;
       if (!VICTORY_RX.test(m.state)) h += roleBox(S, m); // at the end everyone's role is out
-      if (VICTORY_RX.test(m.state)) h += `<p><b>${m.state.startsWith('LIBERAL') ? 'The Liberals win' : 'The Fascists win'}.</b> ${m.playerOrder.map(n => esc(who(S, n)) + ': ' + (m.players[n].id === 'HITLER' ? 'Hitler' : m.players[n].id === 'LIBERAL' ? 'Liberal' : 'Fascist')).join(' · ')}</p><button class="btn pri" data-sh=lobby>Back to the lobby</button><div class="small muted" style="margin-top:6px">${c.host ? 'Start another game from there.' : 'A host can start another game from there.'}</div>`;
+      if (VICTORY_RX.test(m.state)) { const w = m.state.startsWith('LIBERAL') ? 'liberal' : 'fascist'; h += `<div class=shwon><img src="${A('victory-' + w + '-header')}" alt="${TEAM[w].name} win"><div class=rl>${m.playerOrder.map(n => { const r = m.players[n].id; return `<i class=${r === 'HITLER' ? 'hitler' : r === 'LIBERAL' ? 'liberal' : 'fascist'}>${esc(who(S, n))} · ${r === 'HITLER' ? 'Hitler' : r === 'LIBERAL' ? 'Liberal' : 'Fascist'}</i>`; }).join('')}</div><img src="${A('victory-' + w + '-footer')}" alt=""></div>`; h += `<button class="btn pri" data-sh=lobby>Back to the lobby</button><div class="small muted" style="margin-top:6px">${c.host ? 'Start another game from there.' : 'A host can start another game from there.'}</div>`; }
       else h += `<div class=shact>${actions(S, m)}</div>`;
     }
     el.innerHTML = h;
@@ -143,6 +170,7 @@
       if (t.names && t.names[ctx.me.id] && !left && t.status !== 'gone') join(); } // back on the page: back in the game
     if (!PL.el) {
       PL.el = document.createElement('div'); PL.el.className = 'card shplay';
+      PL.el.innerHTML = '<div class=shboard hidden></div><div class=shbody></div><div class=shcred>' + CREDIT + '</div>'; PL.board = PL.el.children[0]; PL.body = PL.el.children[1];
       PL.el.onclick = e => {
         const b = e.target.closest('[data-sh]'); if (!b || b.disabled) return; const k = b.dataset.sh, x = b.dataset.t;
         if (k === 'join') join(); else if (k === 'new') PL.ctx.hostCall && PL.ctx.hostCall('shNew', {}, b);
@@ -162,16 +190,27 @@
         else if (k === 'end') send('end-term');
         else if (k === 'kill') { if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Execute ' + b.textContent + '?'; b.classList.add('red'); return; } send('register-execution', { target: x }); }
       };
-      const st = document.createElement('style'); st.textContent = PLAY_CSS; document.head.append(st);
+      const st = document.createElement('style'); st.textContent = FONT + BOARD_CSS + PLAY_CSS; document.head.append(st);
     }
     draw(); return PL.el;
   }
-  const PLAY_CSS = `.shplay p{margin:6px 0}.shplay .err{color:#ff8a80}
-.shrole{border-radius:12px;padding:14px;margin-bottom:12px;background:var(--bg3);cursor:pointer;user-select:none}.shrole.open{color:#fff}.shrole.liberal{background:#2f66c4}.shrole.fascist{background:#c93c33}.shrole.hitler{background:#5a1410;box-shadow:inset 0 0 0 2px #e0463c}
+  const PLAY_CSS = `.shplay p{margin:6px 0}.shcred{margin-top:12px;font-size:11px;color:var(--dim);opacity:.8}.shcred a{color:inherit}.shplay .err{color:#ff8a80}.shplay .hd{font-family:'Germania One',var(--font,system-ui);font-weight:400;font-size:1.3em;letter-spacing:.02em}
+.shplay .shboard{margin:-4px -4px 12px}.shplay .shboard .piles{font-size:13px}
+.shrole{display:flex;align-items:center;gap:14px;border-radius:12px;padding:10px 14px 10px 10px;margin-bottom:12px;background:var(--bg3);cursor:pointer;user-select:none}
+.shrole img{width:84px;height:auto;flex:none;border-radius:6px;filter:drop-shadow(0 4px 10px rgba(0,0,0,.45));transition:transform .25s}.shrole:hover img{transform:rotate(-3deg) scale(1.04)}
+.shrole.open{color:#fff}.shrole.open img{width:120px;animation:shrole .45s cubic-bezier(.3,1.4,.6,1)}@keyframes shrole{from{transform:rotateY(90deg)}}
+.shrole.liberal{background:linear-gradient(135deg,#2c5f8a,#1f4766)}.shrole.fascist{background:linear-gradient(135deg,#b23a2e,#7d221b)}.shrole.hitler{background:linear-gradient(135deg,#6b1a14,#2e0b08);box-shadow:inset 0 0 0 2px #e0463c}
 .shrole.open .muted{color:rgba(255,255,255,.75)}
 .shpk{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
-.shcs{display:flex;gap:10px;margin:10px 0}.shc{flex:1;max-width:120px;aspect-ratio:5/7;border:0;border-radius:10px;color:#fff;font-weight:800;font-size:14px;letter-spacing:.06em;text-transform:uppercase;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer}
-.shc span{font-size:34px}.shc.lib{background:#2f66c4}.shc.fas{background:#c93c33}.shc:disabled{opacity:.5}.shc[data-sh=none]{cursor:default}`;
+.shcs{display:flex;gap:12px;margin:10px 0;justify-content:center}.shc{flex:1;max-width:130px;padding:0;border:0;background:none;cursor:pointer;transition:transform .15s}
+.shc img{width:100%;height:auto;display:block;filter:drop-shadow(0 6px 12px rgba(0,0,0,.5))}.shc:not([data-sh=none]):not(:disabled):hover{transform:translateY(-6px) rotate(-2deg)}
+.shc:disabled{opacity:.5}.shc[data-sh=none]{cursor:default}
+.shvt{display:flex;gap:12px;margin:10px 0;justify-content:center}.shvc{flex:1;max-width:200px;padding:0;border:0;background:none;cursor:pointer;transition:transform .15s}
+.shvc img{width:100%;height:auto;display:block;filter:drop-shadow(0 6px 14px rgba(0,0,0,.5))}.shvc:not(:disabled):hover{transform:translateY(-6px) scale(1.03)}.shvc:disabled{opacity:.5}
+.shvoted{display:flex;align-items:center;gap:12px;margin:8px 0}.shvoted img{height:38px;width:auto}
+.shwon{display:flex;flex-direction:column;align-items:center;gap:8px;margin-bottom:10px}.shwon>img{width:100%;max-width:420px;height:auto}
+.shwon .rl{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}.shwon .rl i{font-style:normal;font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px;color:#fff}
+.shwon .liberal{background:#2f66c4}.shwon .fascist{background:#c93c33}.shwon .hitler{background:#5a1410;box-shadow:0 0 0 2px #e0463c}`;
 
   G.secrethitler = {
     name: 'Secret Hitler', site: 'Secret Hitler', picking: 'In the game',
@@ -215,49 +254,47 @@
     // ---- the overlay draws the board in the hole (OBS shows no browser source for it)
     board(el, S, t, hole) {
       const sh = t.sh, k = Math.max(.55, Math.min(1.25, Math.min(hole.w / 1500, hole.h / 760)));
-      const sig = JSON.stringify([sh, t.status, hole.w, hole.h, S.seats.map(x => x.personId), S.people.map(p => p.name)]);
-      if (el._sig === sig) return; const before = el._sh; el._sig = sig; el._sh = sh;
       el.style.setProperty('--k', k);
-      if (!sh) { el.innerHTML = `<div class=shempty><b>Secret Hitler</b><span>Connecting to the lobby…</span></div>`; return; }
-      if (sh.state === 'LOBBY' && !sh.winner) { el.innerHTML = `<div class=shempty><b>Secret Hitler</b><span>${doing(S, sh)}</span></div>`; return; }
-      const pw = powersFor(sh.count), fresh = before && !before.winner ? { l: sh.liberal > before.liberal, f: sh.fascist > before.fascist } : {};
-      const slot = (filled, cls, label, last) => `<div class="sl ${cls}${filled ? ' on' : ''}${last ? ' new' : ''}">${filled ? `<span>${cls === 'lib' ? '🕊' : '🦅'}</span><em>${cls === 'lib' ? 'Liberal' : 'Fascist'}</em>` : `<small>${label}</small>`}</div>`;
-      const lib = [0, 1, 2, 3, 4].map(i => slot(i < sh.liberal, 'lib', i === 4 ? 'Liberals win' : '', fresh.l && i === sh.liberal - 1)).join('');
-      const fas = pw.map((p, i) => slot(i < sh.fascist, 'fas', (POWER_TXT[p] || '') + (i === 4 ? ' · Veto' : ''), fresh.f && i === sh.fascist - 1)).join('');
-      const track = [0, 1, 2].map(i => `<i class="${i < sh.tracker ? 'on' : ''}"></i>`).join('');
+      if (!sh || (sh.state === 'LOBBY' && !sh.winner) || !(sh.count >= 5)) {
+        const sig = 'empty' + (sh ? doing(S, sh) : ''); if (el._sig === sig) return; el._sig = sig;
+        el.innerHTML = `<div class=shempty><b>Secret Hitler</b><span>${sh ? doing(S, sh) : 'Connecting to the lobby…'}</span></div>`; return;
+      }
+      if (!el.querySelector('.shboard')) { el._sig = ''; el.innerHTML = '<div class=shhd></div><div class=shmid><div class=shboard></div></div><div class=shft></div><div class=shend></div><div class=shcred>' + CREDIT.replace(/<[^>]+>/g, '') + '</div>'; }
+      // the boards as big as the hole allows: two boards of 1683×650 stacked, plus the piles line
+      const bw = Math.max(200, Math.min(hole.w - 40, (hole.h - 36 - 150 * k) / (2 * 650 / 1683 + .06)));
+      el.querySelector('.shboard').style.width = bw + 'px'; paintBoard(el.querySelector('.shboard'), sh);
+      const sig = JSON.stringify([sh, S.seats.map(x => x.personId), S.people.map(p => p.name)]); if (el._sig === sig) return; el._sig = sig;
+      el.querySelector('.shhd').innerHTML = doing(S, sh);
       let votes = '';
       if (showVotes(sh)) {
         const ja = Object.keys(sh.votes).filter(n => sh.votes[n]), nein = Object.keys(sh.votes).filter(n => !sh.votes[n]), ok = ja.length > nein.length;
-        votes = `<div class=vt><b class="${ok ? 'ok' : 'no'}">${ok ? 'Elected' : 'Vote failed'}</b><span><em>Ja!</em> ${ja.map(n => esc(who(S, n))).join(', ') || '–'}</span><span><em>Nein</em> ${nein.map(n => esc(who(S, n))).join(', ') || '–'}</span></div>`;
+        votes = `<div class=vt><b class="${ok ? 'ok' : 'no'}">${ok ? 'Elected' : 'Vote failed'}</b><span><img src="${A('player-icon-ja')}" alt="Ja!"> ${ja.map(n => esc(who(S, n))).join(', ') || '–'}</span><span><img src="${A('player-icon-nein')}" alt="Nein"> ${nein.map(n => esc(who(S, n))).join(', ') || '–'}</span></div>`;
       }
-      const end = sh.winner ? `<div class="shwin ${sh.winner}"><b>${TEAM[sh.winner].name} win</b><span>${esc(REASON[sh.reason] || '')}</span>
-        <div class=roles>${Object.entries(sh.roles || {}).map(([n, r]) => `<i class=${r}>${esc(who(S, n))} · ${r === 'hitler' ? 'Hitler' : TEAM[r].one}</i>`).join('')}</div></div>` : '';
-      el.innerHTML = `<div class=shhd><span>${doing(S, sh)}</span></div>
-        <div class=shtr><div class="row lib">${lib}</div><div class="row fas">${fas}</div></div>
-        <div class=shft><div class=et><span>Failed votes</span>${track}<small>3 = the top policy is enacted</small></div>${votes}<div class=dk>Draw ${sh.draw} · Discard ${sh.discard}</div></div>${end}`;
+      el.querySelector('.shft').innerHTML = votes;
+      const end = el.querySelector('.shend'), w = sh.winner;
+      if (w && end.dataset.w !== w) {
+        end.dataset.w = w; end.className = 'shend on ' + w;
+        end.innerHTML = `<img src="${A('victory-' + w + '-header')}" alt="${TEAM[w].name} win"><span>${esc(REASON[sh.reason] || '')}</span>
+          <div class=roles>${Object.entries(sh.roles || {}).map(([n, r]) => `<i class=${r}>${esc(who(S, n))} · ${r === 'hitler' ? 'Hitler' : TEAM[r].one}</i>`).join('')}</div><img src="${A('victory-' + w + '-footer')}" alt="">`;
+      } else if (!w && end.dataset.w) { end.dataset.w = ''; end.className = 'shend'; end.innerHTML = ''; }
     },
-    css: `
-#gmb .shhd{text-align:center;font-weight:700;color:var(--dim);font-size:calc(30px*var(--k))}#gmb .shhd b{color:var(--ink)}
-#gmb .shtr{flex:1;display:flex;flex-direction:column;justify-content:center;gap:calc(18px*var(--k));min-height:0}
-#gmb .row{display:flex;justify-content:center;gap:calc(14px*var(--k))}
-#gmb .sl{width:calc(150px*var(--k));aspect-ratio:5/7;border-radius:calc(12px*var(--k));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:8px;
- border:3px dashed rgba(255,255,255,.16);color:var(--dim)}
-#gmb .lib .sl{background:rgba(63,127,224,.12)}#gmb .fas .sl{background:rgba(224,70,60,.12)}
-#gmb .sl small{font-size:calc(17px*var(--k));font-weight:700;line-height:1.2}
-#gmb .sl.on{border:0;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.4)}#gmb .lib .sl.on{background:#2f66c4}#gmb .fas .sl.on{background:#c93c33}
-#gmb .sl.on span{font-size:calc(54px*var(--k))}#gmb .sl.on em{font-style:normal;font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-size:calc(16px*var(--k))}
-#gmb .sl.new{animation:shnew 1.4s cubic-bezier(.3,1.5,.5,1)}@keyframes shnew{0%{transform:translateY(-60px) rotateY(90deg);opacity:0}60%{transform:translateY(6px) rotateY(0);opacity:1}100%{transform:none}}
-#gmb .shft{display:flex;align-items:center;justify-content:space-between;gap:20px;font-size:calc(22px*var(--k));color:var(--dim);font-weight:600}
-#gmb .et{display:flex;align-items:center;gap:10px}#gmb .et i{width:calc(26px*var(--k));height:calc(26px*var(--k));border-radius:50%;border:3px solid var(--dim)}#gmb .et i.on{background:var(--amber);border-color:var(--amber)}
-#gmb .et small{font-size:.75em;opacity:.8}
-#gmb .vt{display:flex;gap:16px;align-items:center;flex-wrap:wrap;justify-content:center}#gmb .vt b{padding:2px 14px;border-radius:8px;color:#fff}#gmb .vt .ok{background:#2e8b57}#gmb .vt .no{background:#8a3b33}
-#gmb .vt em{font-style:normal;font-weight:800;color:var(--ink)}
-#gmb .shempty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--dim);font-size:34px;font-weight:700}#gmb .shempty b{font-size:80px;color:var(--ink)}
-#gmb .shwin{position:absolute;inset:0;border-radius:10px;background:rgba(10,12,16,.86);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;animation:shfade .8s}
+    css: FONT + BOARD_CSS.replace(/\.shboard/g, '#gmb .shboard') + `
+#gmb{background:radial-gradient(ellipse at 50% 40%,#4d4945,#2a241e)!important}
+#gmb .shhd{text-align:center;font-weight:700;color:#cfc6bb;font-size:calc(30px*var(--k))}#gmb .shhd b{color:#fff;font-family:'Germania One',system-ui;font-weight:400;font-size:1.2em;letter-spacing:.02em}
+#gmb .shmid{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
+#gmb .shboard{gap:calc(10px*var(--k))}#gmb .shboard .piles{font-size:calc(20px*var(--k));color:#cfc6bb}#gmb .shboard .piles b{color:#fff}
+#gmb .shboard .bd{filter:drop-shadow(0 10px 22px rgba(0,0,0,.5))}
+#gmb .shcred{position:absolute;right:14px;bottom:8px;font-size:calc(13px*var(--k));color:rgba(255,255,255,.4)}
+#gmb .shft{min-height:calc(44px*var(--k));display:flex;justify-content:center}
+#gmb .vt{display:flex;gap:22px;align-items:center;flex-wrap:wrap;justify-content:center;font-size:calc(22px*var(--k));color:#cfc6bb;font-weight:600}#gmb .vt b{padding:2px 14px;border-radius:8px;color:#fff}#gmb .vt .ok{background:#2e8b57}#gmb .vt .no{background:#8a3b33}
+#gmb .vt span{display:flex;align-items:center;gap:8px}#gmb .vt img{height:calc(34px*var(--k));width:auto}
+#gmb .shempty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#cfc6bb;font-size:34px;font-weight:700}#gmb .shempty b{font-size:96px;color:#fff;font-family:'Germania One',system-ui;font-weight:400}
+#gmb .shend{display:none}#gmb .shend.on{position:absolute;inset:0;border-radius:10px;background:rgba(10,12,16,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(14px*var(--k));animation:shfade .8s}
 @keyframes shfade{from{opacity:0}}
-#gmb .shwin b{font-size:calc(96px*var(--k));font-weight:900;color:#fff;padding:6px 40px;border-radius:16px}#gmb .shwin.liberal b{background:#2f66c4}#gmb .shwin.fascist b{background:#c93c33}
-#gmb .shwin>span{font-size:calc(34px*var(--k));color:var(--ink);font-weight:700}
-#gmb .roles{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;max-width:90%;margin-top:10px}#gmb .roles i{font-style:normal;font-size:calc(24px*var(--k));font-weight:700;padding:4px 14px;border-radius:99px;color:#fff}
+#gmb .shend>img:first-child{width:min(70%,calc(825px*var(--k)));height:auto;animation:shwin 1s cubic-bezier(.3,1.4,.6,1)}@keyframes shwin{from{transform:scale(.6);opacity:0}}
+#gmb .shend>img:last-child{width:min(70%,calc(825px*var(--k)));height:auto}
+#gmb .shend>span{font-size:calc(34px*var(--k));color:#fff;font-weight:700}
+#gmb .roles{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;max-width:90%}#gmb .roles i{font-style:normal;font-size:calc(24px*var(--k));font-weight:700;padding:4px 14px;border-radius:99px;color:#fff}
 #gmb .roles .liberal{background:#2f66c4}#gmb .roles .fascist{background:#c93c33}#gmb .roles .hitler{background:#5a1410;box-shadow:0 0 0 2px #e0463c}`,
   };
 })();

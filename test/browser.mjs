@@ -204,7 +204,11 @@ if (await fetch(SH + '/ping').then(r => r.ok, () => false)) {
   await phone.waitForSelector('.shplay [data-sh=ja]', { timeout: 20000 }); ok(/vote/i.test(await phone.textContent('#turnBan')), 'Alice: your turn to vote');
   ok((await phone.textContent('.shrole')).includes('secret role'), 'role hidden until tapped'); await phone.click('.shrole');
   ok(/You are (a Liberal|a Fascist|Hitler)/.test(await phone.textContent('.shrole')), 'role shown: ' + (await phone.textContent('.shrole b')));
-  await ov.waitForFunction(() => document.querySelector('#gmb.on') && document.querySelectorAll('#gmb .sl').length === 11, null, { timeout: 8000 });
+  await ov.waitForFunction(() => document.querySelector('#gmb.on') && document.querySelectorAll('#gmb .shboard .bd').length === 2, null, { timeout: 8000 });
+  const artOk = p => p.evaluate(sel => new Promise(r => setTimeout(() => { const im = [...document.querySelectorAll(sel + ' img')]; r(im.length > 2 && im.every(i => i.complete && i.naturalWidth > 0) ? im.length : 0); }, 800)), p === ov ? '#gmb' : '.shplay');
+  ok(await artOk(ov), 'overlay: the boards are Secret Hitler Online\'s art, all pictures load');
+  ok(await phone.evaluate(() => !document.querySelector('.shplay .shboard').hidden && document.querySelectorAll('.shplay .shboard .bd').length === 2), 'players see the board');
+  ok(await phone.$('.shplay .shvc img[alt="Ja!"]') && await artOk(phone), 'Ja!/Nein vote cards; every picture in the play panel loads');
   { const o = await ov.evaluate(() => ({ hd: document.querySelector('#gmb .shhd').textContent, tags: [...document.querySelectorAll('.cam .tag')].map(t => t.textContent).join('|') }));
     ok(/^Vote: President/.test(o.hd) && /President/.test(o.tags) && /Nominee/.test(o.tags), 'overlay: board, vote line, President and nominee tags: ' + JSON.stringify(o)); }
   await sleep(500); await ov.screenshot({ path: SHOTS + '/21-overlay-sh-vote.png' }); await phone.screenshot({ path: SHOTS + '/22-phone-sh-vote.png' });
@@ -213,7 +217,7 @@ if (await fetch(SH + '/ping').then(r => r.ok, () => false)) {
   await host.click('[data-t=game]'); await sleep(400); await host.screenshot({ path: SHOTS + '/23-host-sh.png' });
   await phone.evaluate(() => window.holdVote = false); atVote.go();
   // after the vote: the votes are out, on the board and on the cameras
-  await ov.waitForFunction(() => document.querySelector('#gmb .vt'), null, { timeout: 20000 });
+  await ov.waitForFunction(() => document.querySelector('#gmb .vt .ok, #gmb .vt .no'), null, { timeout: 20000 });
   ok(await ov.evaluate(() => [...document.querySelectorAll('.cam .tag')].filter(t => /Ja!|Nein/.test(t.textContent)).length === 5), 'overlay: everyone\'s vote shows after the vote');
   await sleep(300); await ov.screenshot({ path: SHOTS + '/24-overlay-sh-votes.png' });
   afterVote.go();
@@ -224,8 +228,8 @@ if (await fetch(SH + '/ping').then(r => r.ok, () => false)) {
   const last = st.games.at(-1);
   ok(last && last.game === 'secrethitler' && last.winner === win && last.standings.length === 5 && last.standings.filter(r => r.rank === 1).every(r => r.team === win) && !last.tableId.includes(lobby), 'game recorded: ' + win + ' won');
   ok(last && ['Cez', 'Alice', 'Dan'].every(n => last.standings.some(r => r.name === n && r.personId)), 'standings name the people');
-  await phone.waitForFunction(w => document.querySelector('.shplay').textContent.includes(w), win === 'liberal' ? 'Liberals win' : 'Fascists win'); await phone.screenshot({ path: SHOTS + '/25-phone-sh-end.png' });
-  await ov.waitForSelector('#gmb .shwin'); ok((await ov.textContent('#gmb .shwin')).includes(win === 'liberal' ? 'Liberals win' : 'Fascists win'), 'overlay: winner and roles at the end');
+  await phone.waitForSelector(`.shplay .shwon img[alt="${win === 'liberal' ? 'Liberals win' : 'Fascists win'}"]`); await phone.screenshot({ path: SHOTS + '/25-phone-sh-end.png' });
+  await ov.waitForSelector('#gmb .shend.on.' + win); ok((await ov.$$('#gmb .shend .roles i')).length === 5, 'overlay: winner banner and roles at the end');
   ok(await ov.evaluate(() => document.querySelectorAll('.cam.tm').length === 5), 'overlay: team colours once the roles are out');
   await sleep(900); await ov.screenshot({ path: SHOTS + '/26-overlay-sh-end.png' });
   await host.waitForFunction(w => document.querySelector('.tonight') && document.querySelector('.tonight').textContent.includes(w), win === 'liberal' ? 'Liberals' : 'Fascists');
@@ -233,6 +237,19 @@ if (await fetch(SH + '/ping').then(r => r.ok, () => false)) {
   // after a game everyone is back in the lobby; the host can start another
   await host.click('.shplay [data-sh=lobby]'); await host.waitForSelector('.shplay [data-sh=start]', { timeout: 15000 }); ok(true, 'back in the lobby for the next game');
 } else console.log('SKIP Secret Hitler: no server at ' + SH);
+// ---- your own volume for each person: tap a camera (Alice taps the host's)
+{ const hostId = await phone.evaluate(() => S.people.find(p => p.name === 'Cez').id);
+  await phone.evaluate(id => cams[id].click(), hostId); await phone.waitForSelector('.menu .vol input');
+  await phone.$eval('.menu .vol input', r => { r.value = 50; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); });
+  const v = await phone.evaluate(id => ({ tag: cams[id].querySelector('.tag').textContent, vol: cams[id].querySelector('video').volume, saved: localStorage.getItem('bgn.vol.' + SEG) }), hostId);
+  ok(/🔉 50%/.test(v.tag) && Math.abs(v.vol - .5) < .01 && JSON.parse(v.saved)[hostId] === .5, 'volume: 50% for the host, on the tile and kept: ' + JSON.stringify(v));
+  await phone.screenshot({ path: SHOTS + '/28-phone-volume.png' });
+  await phone.click('.menu [data-v="100"]'); ok(!/🔉/.test(await phone.evaluate(id => cams[id].querySelector('.tag').textContent, hostId)), 'volume back to 100%');
+  await phone.keyboard.press('Escape'); await phone.mouse.click(5, 5);
+  ok(await host.evaluate(id => { cams[id].click(); return !!document.querySelector('.menu .vol') && !!document.querySelector('.menu [data-t=away]'); }, await host.evaluate(() => S.people.find(p => p.name === 'Alice').id)), 'hosts get the volume and their tile menu');
+  await host.mouse.click(5, 5);
+  ok(await phone.evaluate(() => faceHTML({ name: 'Ben', avatar: '/r/BENWELL/av/av-abc123.jpg' }).startsWith('<img') && faceHTML({ name: 'Ben', avatar: '/r/KQ7M2X/av/av-x.png' }).startsWith('<img')), 'pictures show in named rooms too');
+}
 // ---- link preview: who's online now (the host and Alice have the room open; Dan, Erin and Finn were let in by the test, never online)
 { const h = await (await fetch(B + '/r/' + code)).text(), d = (h.match(/<meta property="og:description" content="([^"]*)"/) || [])[1] || '';
   ok(/🟢 Cez and Alice are here now\. Also in the room: Dan, Erin and Finn\./.test(d), 'preview says who is here: ' + d); }

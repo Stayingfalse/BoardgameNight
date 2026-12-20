@@ -192,7 +192,7 @@ function roomPage(req, res, R, slug, file = 'room.html') {
   fs.readFile(path.join(__dirname, file), 'utf8', (e, b) => { if (e) { res.writeHead(500); return res.end(); } htmlCache[file] = b; go(b); });
 }
 const page = (res, f) => fs.readFile(path.join(__dirname, f), (e, b) => { if (e) { res.writeHead(500); return res.end(); } res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); res.end(b); });
-const MIME = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.js': 'application/javascript', '.css': 'text/css', '.ico': 'image/x-icon' };
+const MIME = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.js': 'application/javascript', '.css': 'text/css', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const serveFile = (res, dir, name) => {
   const ext = path.extname(name).toLowerCase();
   if (!/^[\w.-]+$/.test(name) || name.startsWith('.') || !MIME[ext]) { res.writeHead(404); return res.end(); }
@@ -473,6 +473,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/' && M === 'GET') return roomPage(req, res, null, '', 'index.html');
     if (p === '/health') return json(res, { ok: true, rooms: rooms.size, store: store.ok });
     if (p === '/time') return json(res, { now: Date.now() });
+    if (p.startsWith('/assets/sh/')) return serveFile(res, path.join(__dirname, 'assets', 'sh'), p.slice(11)); // Secret Hitler Online's art (CC BY-NC-SA)
     if (p.startsWith('/assets/')) return serveFile(res, path.join(__dirname, 'assets'), p.slice(8));
     if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }
     if (p === '/admin' && M === 'GET') { if (!adminAuth(req, res)) return; res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(adminPage()); }
