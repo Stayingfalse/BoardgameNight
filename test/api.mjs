@@ -54,7 +54,7 @@ await sleep(800);S=(await j(`/r/${C}/state`)).v;ok(S.games.length===1&&S.games[0
 await sleep(1300);S=(await j(`/r/${C}/state`)).v;ok(S.scene==='break','auto break after finish: '+S.scene);
 // next game with remembered names
 r=await j(`/r/${C}/host`,{key:OK,action:'nextGame'});await ctl({id:'777777',status:'open',game:'azul',server:'3',players:[{id:'22',name:'bob_b',order:1}]});
-r=await j(`/r/${C}/host`,{key:OK,action:'table',url:'https://en.boardgamearena.com/3/azul?table=777777'});await sleep(500);S=(await j(`/r/${C}/state`)).v;
+r=await j(`/r/${C}/host`,{key:OK,action:'table',url:'Play Azul for free with me: https://en.boardgamearena.com/3/azul?table=777777.'});await sleep(500);S=(await j(`/r/${C}/state`)).v;
 ok(S.table.url.endsWith('/3/azul?table=777777')&&S.seats.length===1&&S.known[BID].includes('bob_b'),'next table, known names kept');
 r=await fetch(B+`/r/${C}/bga`,{redirect:'manual'});ok(r.status===302&&r.headers.get('location').includes('777777'),'bga redirect');
 // login wall -> turns off

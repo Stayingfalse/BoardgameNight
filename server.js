@@ -394,13 +394,14 @@ async function newShGame(R) {
 }
 async function setTable(R, url) {
   const s = R.s;
+  const links = bga.linksIn(url); // the pasted text and the links in it (BGA's share button adds "Play X for free with me:")
   for (const mod of games.list) { // a game module's room (Codenames, Secret Hitler): players join it there, we follow it as a spectator
-    const room = mod.enabled && mod.parseLink(url); if (!room) continue;
+    const room = mod.enabled && links.map(l => mod.parseLink(l)).find(Boolean); if (!room) continue;
     const id = mod.prefix + ':' + room;
     if (s.table && s.table.id === id) { mod.refresh(room); return null; }
     moduleTable(R, mod, room); return null;
   }
-  const link = await bga.resolveLink(url);
+  let link = null; for (const l of links) if ((link = await bga.resolveLink(l)) && link.id) break;
   if (!link || !link.id) return "That isn't a Board Game Arena table" + games.list.filter(g => g.enabled).map(g => ', ' + g.name).join('').replace(/, ([^,]+)$/, ' or $1') + " link. Copy the link from the table's page on BGA (it has table= and a number), or the room link from codenames.game" + (games.byKind('secrethitler').enabled ? ', or the lobby link from Secret Hitler (it has ?lobby=)' : '') + '.';
   if (!rooms.has(s.code)) return 'Room closed';
   if (s.table && s.table.id === link.id) { bga.refresh(link.id); return null; }

@@ -184,6 +184,8 @@ window (a spare BGA account); OBS keeps the cookie between restarts. Done turns 
 - Keys are private: `pub()` strips them; `/join` and `/me` return only the caller's own. Keys travel in POST bodies, the `X-Key` header, the SSE query
   (`/events?k=`, as in StreamOverlay; EventSource can't send headers) and the host link's fragment (`#k=`, removed from the address bar on load).
 - Only `boardgamearena.com` (and subdomains) / `bga.li` / `codenames.game/r/…` links are accepted; the server rebuilds the table URL from the id (it never forwards what was pasted).
+  Pasted text may carry words round the link (BGA's share button: "Play Celestia for free with me: https://bga.li/t/966194000"): `bga.linksIn` tries the
+  whole text, then each link in it. `bga.li/t/<id>` redirects to `table?table=<id>`; if the redirect can't be fetched, the id is taken from the path.
 - Escape every name (people's and BGA's): `esc()` in the pages, `textContent` elsewhere.
 - Secret Hitler Online has no accounts: anyone with a lobby code can join it under any free name. So the code only goes to people in the
   room (`shJoin`), never into the public state, the overlay or tonight's list. The spectator feed (`/spectate`) needs only the code and gives

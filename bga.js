@@ -29,6 +29,15 @@ function parseLink(s) {
   const g = u.pathname.match(/^\/(\d+)\/([a-z0-9_]+)\/?$/);
   return g ? { id: m[1], server: g[1], game: g[2] } : { id: m[1] };
 }
+// the links in pasted text, whole text first ("Play Celestia for free with me: https://bga.li/t/966194000" → the bga.li link)
+function linksIn(text) {
+  const s = String(text || '').trim(), out = s ? [s] : [];
+  for (let t of s.split(/\s+/)) {
+    t = t.replace(/^[(<\["'“‘]+/, '').replace(/[)>\]"'”’.,;:!?]+$/, '');
+    if (t && t !== s && /^(https?:\/\/)?[\w-]+(\.[\w-]+)+\/\S*/i.test(t) && !out.includes(t)) out.push(t);
+  }
+  return out;
+}
 async function resolveLink(s) {
   const p = parseLink(s); if (!p || !p.short) return p;
   try {
@@ -39,7 +48,8 @@ async function resolveLink(s) {
       u = new URL(loc, u).href; const q = parseLink(u); if (q && q.id) return q;
     }
   } catch {}
-  return null;
+  const t = p.short.match(/^https?:\/\/[^/]+\/t\/(\d{4,})(?:[/?#]|$)/i); // bga.li/t/<table id> (it redirects to table?table=<the same id>)
+  return t ? { id: t[1] } : null;
 }
 const box = game => game && /^[a-z0-9_]+$/.test(game) ? `https://x.boardgamearena.net/data/gamemedia/${game}/box/en.png` : '';
 const tableUrl = id => `${BASE}/table?table=${id}`;
@@ -244,4 +254,4 @@ function makeWatcher(id) {
 }
 const refresh = id => { const w = watchers.get(String(id)); if (w) w.refresh(); };
 
-module.exports = { parseLink, resolveLink, box, tableUrl, spectUrl, statusOf, parseInfo, parsePage, activeFromPage, watch, refresh };
+module.exports = { parseLink, linksIn, resolveLink, box, tableUrl, spectUrl, statusOf, parseInfo, parsePage, activeFromPage, watch, refresh };
