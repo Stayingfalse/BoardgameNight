@@ -17,6 +17,9 @@ r=await j(`/r/${C}/join`,{name:'Bob'});const BK=r.v.key,BID=r.v.id;await j(`/r/$
 r=await j(`/r/${C}/me`,{key:AK});ok(r.v.status==='in'&&r.v.role==='player','alice in');
 r=await j(`/r/${C}/host`,{key:AK,action:'scene',scene:'game'});ok(r.s===403,'player cannot host');
 r=await j(`/r/${C}/host`,{key:OK,action:'role',id:AID,role:'host'});r=await j(`/r/${C}/host`,{key:AK,action:'scene',scene:'game'});ok(r.s===200,'co-host can set scene');
+{let X;r=await j(`/r/${C}/host`,{key:OK,action:'scene',scene:'hosts'});X=(await j(`/r/${C}/state`)).v;ok(r.s===200&&X.scene==='hosts'&&X.prevScene==='game','Hosts scene, remembers the scene before: '+X.prevScene);
+r=await j(`/r/${C}/host`,{key:OK,action:'music',hosts:false});X=(await j(`/r/${C}/state`)).v;ok(X.music.hosts===false,'music tickbox for Hosts');}
+await j(`/r/${C}/host`,{key:OK,action:'music',hosts:true});await j(`/r/${C}/host`,{key:OK,action:'scene',scene:'game'});
 r=await j(`/r/${C}/host`,{key:AK,action:'remove',id:(await j(`/r/${C}/state`)).v.ownerId});ok(r.s===409,'cannot remove owner');
 // link previews: Open Graph tags on the room page say who's in (escaped), the start page and a room that isn't open have their own
 {const og=async u=>{const h=await(await fetch(B+u)).text(),g=k=>(h.match(new RegExp(`<meta (?:property|name)="${k}" content="([^"]*)"`))||[])[1]||'';return{t:g('og:title'),d:g('og:description'),i:g('og:image'),u:g('og:url'),h}};

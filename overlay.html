@@ -101,6 +101,12 @@ html.portrait .big{font-size:96px}html.portrait .count{font-size:140px}
 .gm .p{font-size:calc(var(--gt,34px)*.55);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gm>div{min-width:0}.gm{text-align:left}
 .brk-title{position:absolute;font-size:46px;font-weight:800}.brk-title span{color:var(--amber)}
+/* Hosts: only the hosts, big, talking to the stream */
+.ho-title{position:absolute;display:flex;align-items:center;gap:22px;font-size:50px;font-weight:800;white-space:nowrap}.ho-title>span:last-child{overflow:hidden;text-overflow:ellipsis}
+.ho-title .live{flex:none;display:inline-flex;align-items:center;gap:10px;font-size:24px;letter-spacing:.2em;background:#c8352b;color:#fff;padding:8px 16px 8px 14px;border-radius:10px;text-shadow:none}
+.ho-title .live:before{content:'';width:14px;height:14px;border-radius:50%;background:#fff;animation:hol 1.4s ease-in-out infinite}@keyframes hol{50%{opacity:.25}}
+.ho-sub{position:absolute;font-size:30px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ho-sub b{color:var(--amber)}
+html.portrait .ho-title{font-size:44px;flex-wrap:wrap;white-space:normal;row-gap:10px}
 /* music: the YouTube player is invisible; a small "now playing" tag shows (music.show) */
 #music{position:absolute;left:0;top:0;width:200px;height:200px;opacity:0;pointer-events:none;overflow:hidden}#music iframe{width:200px;height:200px;border:0}
 #np{position:absolute;right:40px;bottom:36px;z-index:30;max-width:760px;display:flex;align-items:center;gap:14px;background:rgba(18,20,26,.9);border:1px solid var(--line);border-radius:12px;
@@ -124,6 +130,7 @@ html.portrait #banner{top:470px;min-width:0;width:900px;padding:22px 30px}html.p
  <div id=cnb></div>
  <div id=gmb></div>
  <div class="layer full" id=lStart><div class=center><div class=kick id=stKick>Boardgame Night</div><div class=big id=stTitle></div><div class=sub id=stSub></div><div class=count id=stCount></div></div></div>
+ <div class="layer full" id=lHosts><div class=ho-title id=hoTitle></div><div class=ho-sub id=hoSub></div></div>
  <div class="layer full" id=lBreak><div class=brk-title id=brTitle></div><div class=side id=brSide></div></div>
  <div class="layer full" id=lEnd><div class=center style="justify-content:flex-start;padding-top:70px"><div class=big id=enTitle></div><div class=sub id=enSub></div><div class=games id=enGames style="width:100%;max-width:1400px;margin-top:20px"></div></div></div>
  <div id=cams></div>
@@ -150,15 +157,17 @@ const vid=nmjVideo({role:'obs',onStream:(sid,ms)=>{const d=tileBySid(sid);if(d)a
 const tileBySid=sid=>{const p=S&&S.people.find(q=>q.sid===sid);return p&&tiles[p.id]};
 const voice=nmjVoice((id,l,talk)=>{const d=tiles[id];if(!d)return;d.style.setProperty('--lv',l.toFixed(2));if(d.classList.contains('talk')!==talk)d.classList.toggle('talk',talk)});
 let blocked=false;
-const soundOn=()=>S&&(S.scene==='game'||S.scene==='break')&&!Q.has('mute');
+// Hosts scene: only the hosts are heard (players are talking among themselves off stream)
+const isHostP=p=>!!p&&(p.role==='owner'||p.role==='host');
+const soundOn=p=>!!S&&!Q.has('mute')&&(S.scene==='game'||S.scene==='break'||S.scene==='hosts'&&(!p||isHostP(p)));
 function attach(d,ms){
   const v=d.querySelector('video'),p=S.people.find(q=>tiles[q.id]===d);d._ms=ms;
-  if(ms){playInto(v,ms,!soundOn()||(p&&p.muted),()=>{blocked=true;$('#sound').hidden=false});if(p)voice.watch(p.id,ms)}else{v.srcObject=null;if(p)voice.unwatch(p.id)}
+  if(ms){playInto(v,ms,!soundOn(p)||(p&&p.muted),()=>{blocked=true;$('#sound').hidden=false});if(p)voice.watch(p.id,ms)}else{v.srcObject=null;if(p)voice.unwatch(p.id)}
   if(p)face(d,p);
 }
 function face(d,p){const f=faceHTML(p);if(d._f!==f){d._f=f;d.querySelector('.face').innerHTML=f}d.classList.toggle('has',!p.camOff&&!!d._ms&&d._ms.getVideoTracks().length>0)}
 $('#sound').onclick=()=>{blocked=false;$('#sound').hidden=true;applySound();music.unlock()};onGesture(()=>{if(blocked)$('#sound').click()});
-function applySound(){if(!S)return;for(const p of S.people){const d=tiles[p.id];if(!d)continue;const v=d.querySelector('video');v.muted=!soundOn()||!!p.muted||blocked;if(!v.muted)v.play().catch(()=>{})}}
+function applySound(){if(!S)return;for(const p of S.people){const d=tiles[p.id];if(!d)continue;const v=d.querySelector('video');v.muted=!soundOn(p)||!!p.muted||blocked;if(!v.muted)v.play().catch(()=>{})}}
 
 // who's on screen: people playing this game; claimed seats first in BGA seat order, then the rest (?seated hides the rest)
 function shown(){
@@ -238,6 +247,14 @@ function layout(list){
     g.rows.forEach(r=>{let x=PAD+(aw-(r.length*g.w+(r.length-1)*GAP))/2;r.forEach(i=>{place(els[i],x,y,g.w,g.h);x+=g.w+GAP});y+=g.h+GAP});
     box($('#brTitle'),PORTRAIT?SAFE.l:PAD+8,PORTRAIT?SAFE.t:36,PORTRAIT?W-SAFE.l-SAFE.r:aw,60);
     box($('#brSide'),PORTRAIT?SAFE.l:W-PAD-side,PORTRAIT?H*.48+30:110,PORTRAIT?W-SAFE.l-SAFE.r:side,PORTRAIT?H*.52-SAFE.b-30:H-110-PAD);
+  }else if(sc==='hosts'){
+    // the hosts, as big as they fit, under a "live" title (portrait: inside the safe zone); players' tiles slide away (still connected, not heard)
+    els.forEach((d,i)=>{if(!isHostP(list[i])){d.classList.add('gone');d.style.top=(PORTRAIT?-400:-300)+'px'}});
+    const hl=els.filter((d,i)=>isHostP(list[i]));
+    const ax=PORTRAIT?SAFE.l:PAD+40,aw=W-2*ax,ay=PORTRAIT?SAFE.t+190:190,ah=(PORTRAIT?H-SAFE.b:H-PAD-30)-ay;
+    const g=pack(aw,ah,hl.length,GAP*2);let y=ay+(ah-(g.rows.length*g.h+(g.rows.length-1)*GAP*2))/2;
+    g.rows.forEach(r=>{let x=ax+(aw-(r.length*g.w+(r.length-1)*GAP*2))/2;r.forEach(i=>{place(hl[i],x,y,g.w,g.h);x+=g.w+GAP*2});y+=g.h+GAP*2});
+    box($('#hoTitle'),ax,PORTRAIT?SAFE.t:50,aw,PORTRAIT?120:70);box($('#hoSub'),ax,PORTRAIT?SAFE.t+130:128,aw,44);
   }else els.forEach(d=>{d.classList.add('gone');d.style.top=(PORTRAIT?-400:-300)+'px'}); // starting/ending: cameras slide away (sound off)
   // the hole and the opaque bands round it
   const on=sc==='game';hole=on?{x:Math.round(hx),y:Math.round(hy),w:Math.round(hw),h:Math.round(hh)}:{x:0,y:0,w:0,h:0};
@@ -374,9 +391,11 @@ function gameRow(g){
 }
 function drawScenes(){
   const sc=S.scene;
-  $('#lStart').classList.toggle('on',sc==='starting');$('#lBreak').classList.toggle('on',sc==='break');$('#lEnd').classList.toggle('on',sc==='ending');
+  $('#lStart').classList.toggle('on',sc==='starting');$('#lHosts').classList.toggle('on',sc==='hosts');$('#lBreak').classList.toggle('on',sc==='break');$('#lEnd').classList.toggle('on',sc==='ending');
   // starting: title, line, countdown (no player list)
   $('#stTitle').textContent=S.start.title||S.name;$('#stSub').textContent=S.start.sub||'';tick();
+  // hosts: who's talking
+  $('#hoTitle').innerHTML='<span class=live>LIVE</span><span>'+esc(S.start.title||S.name)+'</span>';
   // break: big cameras, up next, tonight so far
   const t=S.table,next=t&&!t.ended;
   $('#brTitle').innerHTML=next&&t.status==='playing'?'Back in a moment':'Between games <span>·</span> '+esc(S.name);
@@ -390,9 +409,10 @@ function drawScenes(){
 }
 function tick(){
   if(!S)return;const at=S.start.at,left=at?at-(Date.now()+tOff):0,c=$('#stCount');
-  if(!at||left<=0){c.innerHTML='<small>Starting soon</small>';return}
-  const s=Math.ceil(left/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,p=n=>String(n).padStart(2,'0');
-  c.innerHTML='<small>Starting in</small>'+(h?h+':'+p(m):m)+':'+p(x);
+  const hs=$('#hoSub'),hn=S.people.filter(p=>!p.away&&isHostP(p)).map(p=>p.name),hw=esc(hn.join(' & '))+(hn.length?' · ':'');
+  if(!at||left<=0){c.innerHTML='<small>Starting soon</small>';hs.innerHTML=hw+(S.games.length?'Chatting with you between games':'Chatting with you');return}
+  const s=Math.ceil(left/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,p=n=>String(n).padStart(2,'0'),cl=(h?h+':'+p(m):m)+':'+p(x);
+  c.innerHTML='<small>Starting in</small>'+cl;hs.innerHTML=hw+'The game starts in <b>'+cl+'</b>';
 }
 setInterval(tick,500);
 (async()=>{try{const a=Date.now(),j=await(await fetch('/time',{cache:'no-store'})).json();tOff=j.now-(a+Date.now())/2}catch{}})();
@@ -444,7 +464,7 @@ obsConnect();
 const NOMUSIC=Q.has('nomusic');let npTitle='';
 const music=nmjMusic($('#music'),{onTitle:t=>{npTitle=t;nowPlaying()},onBlocked:()=>{blocked=true;$('#sound').hidden=false}});
 const musicOn=m=>!NOMUSIC&&S.scene!=='game'&&!!m[musicKey(S.scene)]&&!m.paused;
-function tune(){const m=Object.assign({},MUSIC0,S.music);music.set(m,musicOn(m));nowPlaying()}
+function tune(){const m=Object.assign({},MUSIC0,S.music);if(S.scene==='hosts')m.vol=Math.round(m.vol/4);music.set(m,musicOn(m));nowPlaying()} // quieter under the hosts
 function nowPlaying(){
   if(!S)return;const m=Object.assign({},MUSIC0,S.music),c=music.credit(),on=musicOn(m)&&m.show&&musicSource(m)&&(npTitle||c);
   $('#np span').textContent=npTitle||c;$('#np small').textContent=npTitle&&c?c:'';$('#np').classList.toggle('on',!!on);
