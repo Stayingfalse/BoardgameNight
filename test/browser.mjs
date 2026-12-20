@@ -214,6 +214,15 @@ if (await fetch(SH + '/ping').then(r => r.ok, () => false)) {
     const ov2 = await ov.evaluate(() => { const want = S.seats.slice().sort((a, b) => a.order - b.order).map(x => x.order + ''); const tl = [...document.querySelectorAll('#cams .cam')].sort((a, b) => a.offsetLeft - b.offsetLeft || a.offsetTop - b.offsetTop).map(d => d.querySelector('.ord').textContent); return { want, tl }; });
     ok(JSON.stringify(ov2.tl) === JSON.stringify(ov2.want), 'overlay: cameras left to right in turn order: ' + JSON.stringify(ov2)); }
   ok(await phone.$('.shplay .shvc img[alt="Ja!"]') && await artOk(phone), 'Ja!/Nein vote cards; every picture in the play panel loads');
+  { // the game takes two thirds of the room page, the cameras one third; voters' ballots lie face down on their cameras
+    await host.click('[data-t=game]'); await sleep(300);
+    const w = await host.evaluate(() => ({ wide: document.body.classList.contains('wide'), side: Math.round($('#side').offsetWidth / innerWidth * 100), grid: getComputedStyle(document.querySelector('.shplay')).display }));
+    ok(w.wide && w.side > 60 && w.side < 72 && w.grid === 'grid', 'host (wide screen): game two thirds, board beside the actions: ' + JSON.stringify(w));
+    const ph = await phone.evaluate(() => ({ st: Math.round($('#stage').offsetHeight / innerHeight * 100) }));
+    ok(ph.st >= 30 && ph.st <= 36, 'phone: cameras take a third of the height: ' + JSON.stringify(ph));
+    await phone.waitForFunction(() => document.querySelectorAll('#cams .gcard:not([hidden]):not(.up)').length >= 1, null, { timeout: 8000 });
+    const v = await phone.evaluate(() => ({ down: document.querySelectorAll('#cams .gcard:not([hidden]):not(.up)').length, mine: !!document.querySelector('#cams .cam.me .gcard:not([hidden])') }));
+    ok(v.down >= 1 && !v.mine, 'face-down ballots on the cameras of people who voted (not on Alice, who hasn\'t): ' + JSON.stringify(v)); }
   { const o = await ov.evaluate(() => ({ hd: document.querySelector('#gmb .shhd').textContent, tags: [...document.querySelectorAll('.cam .tag')].map(t => t.textContent).join('|') }));
     ok(/^Vote: President/.test(o.hd) && /President/.test(o.tags) && /Nominee/.test(o.tags), 'overlay: board, vote line, President and nominee tags: ' + JSON.stringify(o)); }
   await sleep(500); await ov.screenshot({ path: SHOTS + '/21-overlay-sh-vote.png' }); await phone.screenshot({ path: SHOTS + '/22-phone-sh-vote.png' });
@@ -223,7 +232,10 @@ if (await fetch(SH + '/ping').then(r => r.ok, () => false)) {
   await phone.evaluate(() => window.holdVote = false); atVote.go();
   // after the vote: the votes are out, on the board and on the cameras
   await ov.waitForFunction(() => document.querySelector('#gmb .vt .ok, #gmb .vt .no'), null, { timeout: 20000 });
-  ok(await ov.evaluate(() => [...document.querySelectorAll('.cam .tag')].filter(t => /Ja!|Nein/.test(t.textContent)).length === 5), 'overlay: everyone\'s vote shows after the vote');
+  await ov.waitForFunction(() => document.querySelectorAll('#cams .gcard.up:not([hidden]) img[alt]').length === 5, null, { timeout: 5000 }).catch(() => {});
+  ok(await ov.evaluate(() => [...document.querySelectorAll('#cams .gcard.up:not([hidden]) img')].filter(i => /^(Ja!|Nein)$/.test(i.alt) && i.complete && i.naturalWidth).length === 5), 'overlay: everyone\'s ballot turns over on their camera after the vote');
+  await phone.waitForFunction(() => document.querySelectorAll('#cams .gcard.up:not([hidden])').length === 5, null, { timeout: 5000 }).then(() => true, () => false).then(x => ok(x, 'phone: the ballots turn over too'));
+  await sleep(900); await phone.screenshot({ path: SHOTS + '/24b-phone-sh-votes.png' }); await host.screenshot({ path: SHOTS + '/24c-host-sh-votes.png' });
   await sleep(300); await ov.screenshot({ path: SHOTS + '/24-overlay-sh-votes.png' });
   afterVote.go();
   const fin = await Promise.race([g.done, sleep(240e3).then(() => null)]); await sleep(1500); clearInterval(watch);

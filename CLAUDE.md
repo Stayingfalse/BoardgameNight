@@ -57,9 +57,16 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   (the room id stays out of the public state: `pubTable` sends `id: prefix`, `url: ''`; games' `tableId` = `prefix:t:match`), `inApp`
   (played in the room page), `newLobby()`. server.js goes through `modOf(table)`; BGA is the default. The page side is
   `window.GAME_UI[kind]` in `assets/game-<kind>.js`: `name`, `site`, `picking`, `noSeats`, `label`, `teams`, `winText`/`winColor`, `chip`,
-  `banner`, `go`, `line`, `tile` (camera tags + team), `teamColor`, `board(el,S,t,hole)` + `css` (the overlay draws it in the hole), and for
-  `inApp`: `panel(ctx)` (an element the Game tab shows in place of Open/claim; `ctx = {S, me, host, act, hostCall}`) and `stop()`.
+  `banner`, `go`, `line`, `tile(S,t,seat)` → `{tags, team, num, card}` (camera tags, team, turn-order number, a card in the tile's corner),
+  `order`, `teamColor`, `board(el,S,t,hole)` + `css` (the overlay draws it in the hole), `wide` (true or `(S,t)=>bool`: the room page gives the
+  game two thirds of the screen, cameras one third: `body.wide`, `#side` 66.7% wide or `#stage` 33vh on phones; `#pGame` is then a size
+  container, so a panel can lay itself out in columns with `@container`; the "Your turn" banner over the cameras is left out on the Game tab),
+  and for `inApp`: `panel(ctx)` (an element the Game tab shows in place of Open/claim; `ctx = {S, me, host, act, hostCall}`) and `stop()`.
   (Codenames still has its own code paths in room/overlay; only Secret Hitler uses `GAME_UI` so far.) Add a game: a server module + a page module.
+- `assets/game-ui.js` (`window.GAME_KIT`, loaded before the page modules by room and overlay): what the pages do for any game module.
+  `card(tile, card)`: the corner card on a camera tile (`.gcard`, top right; `{back:true,label,color,ink}` face down, `{src,alt}` face up; a new
+  card pops in, face down → face up turns it over; hides the tile's PLAYING badge while it shows). `wide(module, S)`.
+  Secret Hitler: a voter's ballot lies face down ("Voted") during the vote and turns over to Ja!/Nein when it's done (until the next nomination).
 - `secrethitler.js`: Secret Hitler on our copy of Secret Hitler Online (`secret-hitler/`, its own container). `newLobby()` (`GET /new-lobby`),
   `watch(code)` follows `/spectate?lobby=` (public data only, see below) → `info.sh` = `{state, last, president, chancellor, lastPresident,
   lastChancellor, target, liberal, fascist, tracker, trackerUp, draw, discard, lastPolicy, veto, votes (after a vote), voted, dead[],

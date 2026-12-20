@@ -34,6 +34,9 @@ html,body{height:100%;overflow:hidden}
 #side{width:380px;flex:none;border-left:1px solid var(--line);background:var(--bg);display:flex;flex-direction:column;min-height:0}
 @media(max-width:820px){#main{flex-direction:column}#stage{flex:none;height:42vh}#side{width:auto;flex:1;border-left:0;border-top:1px solid var(--line)}#bar .rn b{max-width:30vw}}
 @media(max-width:520px){#bar .rn{display:none}}
+/* a game played here that asks for room (module.wide: Secret Hitler): the game gets two thirds, the cameras one third */
+body.wide #side{width:66.667%}body.wide #pGame{container-type:inline-size}
+@media(max-width:820px){body.wide #side{width:auto}body.wide #stage{height:33vh;height:33dvh}}
 .tabs{display:flex;gap:4px;padding:8px 10px 0;border-bottom:1px solid var(--line)}
 .tabs button{border:0;background:none;color:var(--dim);font-weight:700;padding:9px 12px;border-bottom:2px solid transparent;cursor:pointer;position:relative}
 .tabs button.on{color:var(--ink);border-bottom-color:var(--amber)}
@@ -76,6 +79,7 @@ html,body{height:100%;overflow:hidden}
 .cam .tag{position:absolute;z-index:3;left:6px;bottom:6px;right:6px;display:flex;align-items:center;gap:6px;pointer-events:none}
 .tag>span{background:rgba(18,20,26,.85);padding:3px 9px;border-radius:8px;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;display:flex;align-items:center;gap:6px}
 .cam.turn .tag>span.nm{background:var(--amber);color:#1b1404}
+.tag>span.nm{flex-shrink:0;max-width:72%}
 .tag em{font-style:normal;font-size:10px;letter-spacing:.06em;font-weight:800;background:var(--ink);color:var(--bg);border-radius:4px;padding:1px 5px}
 .tag em.h{background:var(--amber);color:#1b1404}.cam.turn .tag em.h{background:#1b1404;color:var(--amber)}
 .tag .bga{font-weight:600;font-size:12px;opacity:.85}
@@ -159,6 +163,7 @@ html,body{height:100%;overflow:hidden}
 <script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.1/whip-client.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.1/whep-client.js"></script>
 <script src=/assets/vdo.js></script>
+<script src=/assets/game-ui.js></script>
 <script src=/assets/game-secrethitler.js></script>
 <script>
 // Flow: welcome (name) -> camera/mic setup -> join (a key from the server) -> waiting room until a host lets you in -> the room.
@@ -419,6 +424,7 @@ function drawChip(){const[t,c]=chipText(),el=$('#chip');el.textContent=t;el.clas
 function render(){
   if(phase!=='game'||!mine())return;
   const g=$('#cams'),keepIds=new Set(),act2=activeIds(),m=mine();
+  document.body.classList.toggle('wide',GAME_KIT.wide(GUI(),S));
   const go=GUI()&&GUI().order?GUI().order(S,S.table):null; // a game where the cameras show the turn order (Secret Hitler)
   const list=[...people()].sort((a,b)=>(a.away-b.away)||(go?go(a)-go(b):0));
   els=list.map(p=>{
@@ -430,6 +436,7 @@ function render(){
     d.classList.toggle('tm',CN()||!!(gt&&gt.team));d.style.setProperty('--tc',gt&&gt.team?GUI().teamColor(gt.team):TC[seat&&seat.team||'none']);
     {const o=d.querySelector('.ord');if(!o){d.querySelector('.tag').insertAdjacentHTML('beforebegin','<div class=ord></div>')}const n=gt&&gt.num||'';d.querySelector('.ord').textContent=n;d.querySelector('.ord').hidden=!n}
     d.querySelector('.tag').innerHTML=`<span class=nm>${esc(p.name)}${p.role!=='player'?'<em class=h>HOST</em>':''}${isMe?'<em>YOU</em>':''}${muted?'🔇':'<span class=eq><i></i><i></i><i></i></span>'}</span>${seat&&nameKey(seat.bgaName)!==nameKey(p.name)?`<span class=bga>${esc(seat.bgaName)}</span>`:''}${seat&&seat.role==='spymasters'?'<span class=bga>Spymaster</span>':''}${gt?gt.tags.map(x=>'<span class=bga>'+esc(x)+'</span>').join(''):''}${!isMe&&volOf(p.id)!==1?'<span class=bga>'+(volOf(p.id)?'🔉 '+Math.round(volOf(p.id)*100)+'%':'🔇 muted by you')+'</span>':''}${p.away?'<span class=bga>not playing</span>':''}${!p.on&&!isMe?'<span class=bga>offline</span>':''}`;
+    GAME_KIT.card(d,gt&&gt.card); // e.g. a vote card in the corner
     source(d,p,isMe);return d;
   });
   for(const k in cams)if(!keepIds.has(k)){cams[k].remove();delete cams[k];voice.unwatch(k)}
@@ -487,7 +494,7 @@ function tileMenu(id,d){
 const voice=nmjVoice((id,l,talk)=>{const d=cams[id];if(!d)return;d.style.setProperty('--lv',l.toFixed(2));if(d.classList.contains('talk')!==talk)d.classList.toggle('talk',talk)});
 function drawTurnBan(){
   const m=mine(),on=!!(m&&S.table&&S.table.status==='playing'&&activeIds().includes(m.id));
-  $('#turnBan').hidden=!on;
+  $('#turnBan').hidden=!on||(document.body.classList.contains('wide')&&curTab==='game'); // a wide game: your part is right there, and the chip says so
   const gu=GUI();
   if(on&&gu){$('#turnBan span').textContent=gu.banner(S.table);$('#turnGo').textContent=gu.go}
   else if(on){$('#turnBan span').textContent=CN()?(S.table.cn&&S.table.cn.role==='spymasters'?'🕵️ Your turn: give a clue':'🕵️ Your turn to guess'):'🎲 Your turn on BGA';$('#turnGo').textContent=CN()?'Go to Codenames':'Go to BGA'}

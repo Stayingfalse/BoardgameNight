@@ -135,6 +135,7 @@ html.portrait #banner{top:470px;min-width:0;width:900px;padding:22px 30px}html.p
 <script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.1/whep-client.js"></script>
 <script src=/assets/vdo.js></script>
 <script src=/assets/music.js></script>
+<script src=/assets/game-ui.js></script>
 <script src=/assets/game-secrethitler.js></script>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -176,6 +177,7 @@ function render(){
     const gu=GUI(),gt=gu&&gu.tile?gu.tile(S,S.table,seat):null; // a game module's tags (President, Ja!…) and team colour (once roles are out)
     d.classList.toggle('tm',isCn()||!!(gt&&gt.team));d.style.setProperty('--tc',gt&&gt.team?gu.teamColor(gt.team):TC[seat&&seat.team||'none']);
     {const o=d.querySelector('.ord'),n=gt&&S.scene==='game'&&gt.num||'';o.textContent=n;o.hidden=!n}
+    GAME_KIT.card(d,gt&&S.scene==='game'?gt.card:null);
     if(gt&&S.scene==='game')d.querySelector('.tag').insertAdjacentHTML('beforeend',gt.tags.map(x=>'<span class=b>'+esc(x)+'</span>').join(''));
     if(isCn()&&seat&&seat.role==='spymasters')d.querySelector('.tag').insertAdjacentHTML('beforeend','<span class=b>Spymaster</span>');
   });
