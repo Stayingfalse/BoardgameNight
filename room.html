@@ -34,6 +34,9 @@ html,body{height:100%;overflow:hidden}
 #side{width:380px;flex:none;border-left:1px solid var(--line);background:var(--bg);display:flex;flex-direction:column;min-height:0}
 @media(max-width:820px){#main{flex-direction:column}#stage{flex:none;height:42vh}#side{width:auto;flex:1;border-left:0;border-top:1px solid var(--line)}#bar .rn b{max-width:30vw}}
 @media(max-width:520px){#bar .rn{display:none}}
+/* a game played here that asks for room (module.wide: Secret Hitler): the game gets two thirds, the cameras one third */
+body.wide #side{width:66.667%}body.wide #pGame{container-type:inline-size}
+@media(max-width:820px){body.wide #side{width:auto}body.wide #stage{height:33vh;height:33dvh}}
 .tabs{display:flex;gap:4px;padding:8px 10px 0;border-bottom:1px solid var(--line)}
 .tabs button{border:0;background:none;color:var(--dim);font-weight:700;padding:9px 12px;border-bottom:2px solid transparent;cursor:pointer;position:relative}
 .tabs button.on{color:var(--ink);border-bottom-color:var(--amber)}
@@ -57,6 +60,11 @@ html,body{height:100%;overflow:hidden}
 /* your-turn banner over the cameras */
 #turnBan{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:8;display:flex;align-items:center;gap:14px;background:var(--amber);color:#1b1404;padding:10px 12px 10px 20px;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.45);font-weight:800;font-size:18px;white-space:nowrap}
 #turnBan .btn{background:#1b1404;color:var(--amber)}
+/* Hosts scene: hosts are live on stream; hosts hear only hosts, players only players */
+#liveBar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:8;display:flex;align-items:center;gap:12px;padding:9px 10px 9px 16px;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.45);font-weight:700;font-size:15px;max-width:calc(100% - 20px)}
+#liveBar{width:max-content;line-height:1.3}#liveBar span{min-width:0}@media(max-width:820px){#liveBar{font-size:13px;bottom:8px}}#liveBar.h{background:#c8352b;color:#fff}#liveBar.p{background:#2b3346;color:var(--ink,#eee);padding-right:16px}
+#liveBar .btn{background:#fff;color:#8f1f17;flex:none}
+.tag em.h.air{background:#c8352b;color:#fff}.cam.air{border-color:#c8352b}
 /* camera tiles */
 .cam{position:absolute;border-radius:12px;overflow:hidden;background:var(--bg2);border:2px solid var(--line);transition:left .35s,top .35s,width .35s,height .35s,border-color .3s,box-shadow .3s;container-type:size}
 .cam.click{cursor:pointer}
@@ -76,6 +84,7 @@ html,body{height:100%;overflow:hidden}
 .cam .tag{position:absolute;z-index:3;left:6px;bottom:6px;right:6px;display:flex;align-items:center;gap:6px;pointer-events:none}
 .tag>span{background:rgba(18,20,26,.85);padding:3px 9px;border-radius:8px;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;display:flex;align-items:center;gap:6px}
 .cam.turn .tag>span.nm{background:var(--amber);color:#1b1404}
+.tag>span.nm{flex-shrink:0;max-width:72%}
 .tag em{font-style:normal;font-size:10px;letter-spacing:.06em;font-weight:800;background:var(--ink);color:var(--bg);border-radius:4px;padding:1px 5px}
 .tag em.h{background:var(--amber);color:#1b1404}.cam.turn .tag em.h{background:#1b1404;color:var(--amber)}
 .tag .bga{font-weight:600;font-size:12px;opacity:.85}
@@ -144,7 +153,8 @@ html,body{height:100%;overflow:hidden}
 </div>
 <div id=main>
  <div id=stage><div id=cams></div>
-  <div id=turnBan hidden><span>🎲 Your turn on BGA</span><button class="btn sm" id=turnGo>Go to BGA</button></div></div>
+  <div id=turnBan hidden><span>🎲 Your turn on BGA</span><button class="btn sm" id=turnGo>Go to BGA</button></div>
+  <div id=liveBar hidden><span></span><button class="btn sm" id=liveBack hidden>Back to the stream</button></div></div>
  <div id=side>
   <div class=tabs id=tabs><button data-t=game class=on>Game</button><button data-t=join class=hostOnly>Join requests<span class=badge id=jBadge hidden></span></button><button data-t=stream class=hostOnly>Stream</button></div>
   <div class=pane id=pGame></div>
@@ -159,6 +169,8 @@ html,body{height:100%;overflow:hidden}
 <script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.1/whip-client.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.1/whep-client.js"></script>
 <script src=/assets/vdo.js></script>
+<script src=/assets/game-ui.js></script>
+<script src=/assets/cn-art.js></script>
 <script src=/assets/game-secrethitler.js></script>
 <script>
 // Flow: welcome (name) -> camera/mic setup -> join (a key from the server) -> waiting room until a host lets you in -> the room.
@@ -366,7 +378,7 @@ $('#bMic').onclick=()=>{micOn=!micOn;local&&local.getAudioTracks().forEach(t=>t.
 $('#bCam').onclick=()=>{if(!hasCam()){setPhase('setup');openDevices();return}camOn=!camOn;local.getVideoTracks().forEach(t=>t.enabled=camOn);$('#bCam').classList.toggle('off',!camOn);sendMedia();render()};
 const copyText=(t,label)=>navigator.clipboard.writeText(t).then(()=>toast('Copied',label||''),()=>prompt('Copy this:',t));
 $('#rCode').onclick=()=>copyText(location.origin+'/r/'+LINK,'Join link for '+SHOW);
-const unmute=()=>{$('#sound').hidden=true;document.querySelectorAll('.cam:not(.me) video').forEach(v=>{if(v.parentNode._boost)return;v.muted=false;v.play().catch(()=>{})});actx&&actx.resume().catch(()=>{})};
+const unmute=()=>{$('#sound').hidden=true;document.querySelectorAll('.cam:not(.me) video').forEach(v=>{if(v.parentNode._boost||v.parentNode._hush)return;v.muted=false;v.play().catch(()=>{})});actx&&actx.resume().catch(()=>{})};
 $('#sound').onclick=unmute;onGesture(()=>{if(!$('#sound').hidden)unmute()});
 function toast(t,s,ms){const el=$('#toast');el.querySelector('.t').textContent=t||'';el.querySelector('.s').textContent=s||'';el.classList.add('on');clearTimeout(T.toast);T.toast=setTimeout(()=>el.classList.remove('on'),ms||4500)}
 // ⋯ menu: everyone gets settings, leaving, and a link to move to another device; hosts get more from host.js
@@ -402,6 +414,7 @@ $('#turnGo').onclick=openTable;
 // status chip: the countdown while the starting screen is up, otherwise the game and whose turn it is
 function chipText(){
   const t=S.table,act2=activeIds(),m=mine();
+  if(S.scene==='hosts')return[amHost()?'🔴 LIVE · hosts only':'Hosts are on stream','live'];
   if(S.scene==='starting'&&S.start.at)return[countText(),'live'];
   if(!t)return['No game yet',''];
   const gu=GUI();
@@ -419,6 +432,7 @@ function drawChip(){const[t,c]=chipText(),el=$('#chip');el.textContent=t;el.clas
 function render(){
   if(phase!=='game'||!mine())return;
   const g=$('#cams'),keepIds=new Set(),act2=activeIds(),m=mine();
+  document.body.classList.toggle('wide',GAME_KIT.wide(GUI(),S));
   const go=GUI()&&GUI().order?GUI().order(S,S.table):null; // a game where the cameras show the turn order (Secret Hitler)
   const list=[...people()].sort((a,b)=>(a.away-b.away)||(go?go(a)-go(b):0));
   els=list.map(p=>{
@@ -429,12 +443,14 @@ function render(){
     const gt=GUI()&&GUI().tile?GUI().tile(S,S.table,seat):null; // a game module's tags (e.g. President, Ja!) and team colour
     d.classList.toggle('tm',CN()||!!(gt&&gt.team));d.style.setProperty('--tc',gt&&gt.team?GUI().teamColor(gt.team):TC[seat&&seat.team||'none']);
     {const o=d.querySelector('.ord');if(!o){d.querySelector('.tag').insertAdjacentHTML('beforebegin','<div class=ord></div>')}const n=gt&&gt.num||'';d.querySelector('.ord').textContent=n;d.querySelector('.ord').hidden=!n}
-    d.querySelector('.tag').innerHTML=`<span class=nm>${esc(p.name)}${p.role!=='player'?'<em class=h>HOST</em>':''}${isMe?'<em>YOU</em>':''}${muted?'🔇':'<span class=eq><i></i><i></i><i></i></span>'}</span>${seat&&nameKey(seat.bgaName)!==nameKey(p.name)?`<span class=bga>${esc(seat.bgaName)}</span>`:''}${seat&&seat.role==='spymasters'?'<span class=bga>Spymaster</span>':''}${gt?gt.tags.map(x=>'<span class=bga>'+esc(x)+'</span>').join(''):''}${!isMe&&volOf(p.id)!==1?'<span class=bga>'+(volOf(p.id)?'🔉 '+Math.round(volOf(p.id)*100)+'%':'🔇 muted by you')+'</span>':''}${p.away?'<span class=bga>not playing</span>':''}${!p.on&&!isMe?'<span class=bga>offline</span>':''}`;
-    source(d,p,isMe);return d;
+    d.querySelector('.tag').innerHTML=`<span class=nm>${esc(p.name)}${p.role!=='player'?(S.scene==='hosts'?'<em class="h air">🎙 LIVE</em>':'<em class=h>HOST</em>'):''}${isMe?'<em>YOU</em>':''}${muted?'🔇':'<span class=eq><i></i><i></i><i></i></span>'}</span>${seat&&nameKey(seat.bgaName)!==nameKey(p.name)?`<span class=bga>${esc(seat.bgaName)}</span>`:''}${seat&&seat.role==='spymasters'?'<span class=bga>Spymaster</span>':''}${gt?gt.tags.map(x=>'<span class=bga>'+esc(x)+'</span>').join(''):''}${!isMe&&volOf(p.id)!==1?'<span class=bga>'+(volOf(p.id)?'🔉 '+Math.round(volOf(p.id)*100)+'%':'🔇 muted by you')+'</span>':''}${p.away?'<span class=bga>not playing</span>':''}${!p.on&&!isMe?'<span class=bga>offline</span>':''}`;
+    GAME_KIT.card(d,gt&&gt.card); // e.g. a vote card in the corner
+    d.classList.toggle('air',S.scene==='hosts'&&isHostP(p));
+    source(d,p,isMe);if(!isMe&&d._ms)applyVol(d,p.id);return d;
   });
   for(const k in cams)if(!keepIds.has(k)){cams[k].remove();delete cams[k];voice.unwatch(k)}
   vid.setWant([...people().filter(p=>p.id!==m.id).map(p=>p.sid),...extraWant()]);
-  drawChip();drawTurnBan();drawGame();window.hostRender&&hostRender();layout();
+  drawChip();drawTurnBan();drawLive();drawGame();window.hostRender&&hostRender();layout();
 }
 function source(d,p,isMe){
   const want=isMe?'me':'sid:'+p.sid;
@@ -451,7 +467,7 @@ function source(d,p,isMe){
 }
 function showRemote(d,ms){
   const v=d.querySelector('video');if(!v)return;d._ms=ms;const p=people().find(q=>cams[q.id]===d);
-  if(ms){playInto(v,ms,false,()=>$('#sound').hidden=false);if(p){voice.watch(p.id,ms);applyVol(d,p.id)}}else{v.srcObject=null;if(p)voice.unwatch(p.id)}
+  if(ms){playInto(v,ms,!!p&&!heard(p),()=>$('#sound').hidden=false);if(p){voice.watch(p.id,ms);applyVol(d,p.id)}}else{v.srcObject=null;if(p)voice.unwatch(p.id)}
   if(p)source(d,p,false);
 }
 // ---- your own volume for each person (this device only, kept per room): 0-200%. Up to 100% sets the video's volume; louder, or any
@@ -460,15 +476,19 @@ const VOLK='bgn.vol.'+SEG;let VOL={};try{VOL=JSON.parse(localStorage.getItem(VOL
 const volOf=id=>typeof VOL[id]==='number'?VOL[id]:1;
 const roVol=(()=>{try{const a=document.createElement('audio');a.volume=.5;return a.volume!==.5}catch{return true}})();
 let actx=null;
+// Hosts scene: hosts hear only hosts and players only players (the hosts are talking to the stream). Done here, on each device.
+const isHostP=p=>!!p&&(p.role==='owner'||p.role==='host');
+const heard=p=>!S||S.scene!=='hosts'||isHostP(p)===amHost();
 function applyVol(d,id){
-  const v=d&&d.querySelector('video');if(!v||d.classList.contains('me'))return;const L=volOf(id),ms=d._ms,t=ms&&ms.getAudioTracks()[0];
-  if((L>1||(roVol&&L!==1))&&t&&window.AudioContext){
+  const v=d&&d.querySelector('video');if(!v||d.classList.contains('me'))return;const p=people().find(q=>q.id===id),hush=!heard(p),L=hush?0:volOf(id),ms=d._ms,t=ms&&ms.getAudioTracks()[0];
+  if(!hush&&(L>1||(roVol&&L!==1))&&t&&window.AudioContext){
     try{actx=actx||new AudioContext();if(actx.state==='suspended')actx.resume().catch(()=>{});
       if(!d._g||d._gt!==t){if(d._g)try{d._gs.disconnect();d._g.disconnect()}catch{}d._gs=actx.createMediaStreamSource(new MediaStream([t]));d._g=actx.createGain();d._gs.connect(d._g).connect(actx.destination);d._gt=t}
       d._g.gain.value=L;d._boost=true;v.muted=true;return}catch{}
   }
   if(d._g){try{d._gs.disconnect();d._g.disconnect()}catch{}d._g=d._gs=d._gt=null}
-  if(d._boost){d._boost=false;if($('#sound').hidden){v.muted=false;v.play().catch(()=>{})}}
+  if(hush){d._boost=false;d._hush=true;v.muted=true;return}
+  if(d._boost||d._hush){d._boost=d._hush=false;if($('#sound').hidden){v.muted=false;v.play().catch(()=>{})}}
   if(!roVol)v.volume=Math.min(1,L);
 }
 function setVol(id,L){L=Math.max(0,Math.min(2,Math.round(L*20)/20));if(L===1)delete VOL[id];else VOL[id]=L;try{localStorage.setItem(VOLK,JSON.stringify(VOL))}catch{}applyVol(cams[id],id)}
@@ -485,9 +505,15 @@ function tileMenu(id,d){
   menuAt(d,`<div class=mh>${esc(p.name)}</div>${top}`,wire);
 }
 const voice=nmjVoice((id,l,talk)=>{const d=cams[id];if(!d)return;d.style.setProperty('--lv',l.toFixed(2));if(d.classList.contains('talk')!==talk)d.classList.toggle('talk',talk)});
+function drawLive(){
+  const on=S.scene==='hosts',h=amHost(),b=$('#liveBar');b.hidden=!on;if(!on)return;
+  b.className=h?'h':'p';b.querySelector('span').textContent=h?"🔴 You're live with the stream. Only the hosts can hear you":'🎙 The hosts are on stream. You can only hear each other';
+  const bk=$('#liveBack'),to=S.prevScene&&S.prevScene!=='hosts'?S.prevScene:'game';bk.hidden=!h;bk.textContent={starting:'Back to Starting',game:'Back to the game',break:'Back to Break',ending:'Back to Ending'}[to]||'Back';
+  bk.onclick=()=>window.hostCall&&hostCall('scene',{scene:to},bk);
+}
 function drawTurnBan(){
   const m=mine(),on=!!(m&&S.table&&S.table.status==='playing'&&activeIds().includes(m.id));
-  $('#turnBan').hidden=!on;
+  $('#turnBan').hidden=!on||(document.body.classList.contains('wide')&&curTab==='game'); // a wide game: your part is right there, and the chip says so
   const gu=GUI();
   if(on&&gu){$('#turnBan span').textContent=gu.banner(S.table);$('#turnGo').textContent=gu.go}
   else if(on){$('#turnBan span').textContent=CN()?(S.table.cn&&S.table.cn.role==='spymasters'?'🕵️ Your turn: give a clue':'🕵️ Your turn to guess'):'🎲 Your turn on BGA';$('#turnGo').textContent=CN()?'Go to Codenames':'Go to BGA'}
@@ -532,11 +558,12 @@ function drawGame(){
   const gu=GUI(),cnT=CN(),st=gu&&t.status==='recruiting'?[gu.picking,'amber']:STATUS[cnT&&t.status==='recruiting'?'picking':t.status]||STATUS.loading,mySeat=seatOf(m.id),opened=t.openedBy.includes(m.id),c=cnT&&t.cn;
   const where=gu?gu.site:cnT?'Codenames':'BGA',cnLine=gu?gu.line(S,t):!c?'':t.status==='playing'?`<div class=cnline><b class=r>Red ${c.remaining.red}</b><b class=b>Blue ${c.remaining.blue}</b><span>${esc(roleWord(c.team,c.role))} ${c.role==='spymasters'?'giving a clue':'guessing'}</span>${c.clue?`<span class=pill>Clue: ${esc(c.clue.word)} ${esc(c.clue.number)}</span>`:''}</div>`
     :t.status==='finished'&&c.winner?`<div class=cnline><b class=${c.winner==='red'?'r':'b'}>${TN[c.winner]} team won</b>${c.reason==='assassin'?'<span class=muted>(assassin)</span>':''}<span class=muted>"Play again" on Codenames starts the next game here.</span></div>`:'';
+  const cnBoard=cnT&&!gu&&c&&(t.status==='playing'||t.status==='finished')?CN_ART.mini(c,t.status==='finished'):''; // the public cards, with our art (assets/cn-art.js)
   const turnsNote=t.status==='playing'?(t.turns==='live'?'<span class="pill green">Live turns</span>':t.turns==='polling'?'<span class=pill>Turns every 30 s</span>':t.turns==='off'?'<span class=pill title="'+esc(t.note)+'">No live turns</span>':t.turns==='connecting'||t.turns==='retry'?'<span class=pill>Connecting to turns…</span>':''):'';
   box.innerHTML=hostTop+`
    <div class=card><div class=tcard>${t.box?`<img src="${esc(t.box)}" alt="" onerror="this.style.visibility='hidden'">`:'<img alt="">'}<div><div class=gn>${esc(t.gameName||(gu?gu.name:cnT?'Codenames':'BGA table'))}</div>
     <div class=meta><span class="pill ${st[1]}">${st[0]}</span>${turnsNote}${gu&&gu.inApp?'':`<span class="pill">${t.openedBy.length} of ${people().filter(p=>!p.away).length} opened it</span>`}</div></div></div>
-    ${cnLine}${t.error?`<p class="err small" style="margin:10px 0 0">${esc(t.error)}</p>`:''}${t.turns==='off'&&amHost()?`<p class="small muted" style="margin:10px 0 0">${esc(t.note)} Seats, results and the stream still work.</p>`:''}</div>
+    ${cnLine}${cnBoard}${t.error?`<p class="err small" style="margin:10px 0 0">${esc(t.error)}</p>`:''}${t.turns==='off'&&amHost()?`<p class="small muted" style="margin:10px 0 0">${esc(t.note)} Seats, results and the stream still work.</p>`:''}</div>
    ${gu&&gu.inApp?'<div id=gPlay></div>':`<div class=step><i>1</i><div><b>${gu?'Open '+gu.site:cnT?'Open the room on Codenames':'Open the table on BGA'}</b><div class="small muted">${opened?'Opened. You can open it again any time.':gu?gu.openHint:cnT?'It opens in a new tab. Pick your team and role there.':'It opens in a new tab (BGA can\'t be shown inside this page).'}</div>
     <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn ${opened?'':'pri'}" id=gOpen>${gu?gu.open:cnT?'Open Codenames ↗':'Open table on BGA ↗'}</button>${matchMedia('(min-width:900px)').matches?`<button class="btn ghost" id=gSide title="Opens ${where} in a window on the left two-thirds of your screen">Side by side</button>`:''}</div></div></div>
    <div class=step><i>2</i><div><b>${cnT||gu?'Which player is you?':'Which seat is you?'}</b><div class="small muted">${S.seats.length?(mySeat?'You are '+esc(mySeat.bgaName)+(cnT||gu?' in this '+(gu?'game.':'room.'):' at this table.'):gu?gu.claimHint:cnT?'Tap your Codenames name so everyone sees your team and when it\'s your turn.':'Tap your BGA name so everyone sees when it\'s your turn.'):gu?gu.noSeats:cnT?'Names show up here once people join the Codenames room.':'The seats show up here once players sit at the BGA table.'}</div>
@@ -594,7 +621,9 @@ function countText(){
 function sceneNews(){
   const sc=S.scene;
   if(lastScene!==null&&sc!==lastScene&&phase==='game'){
-    if(sc==='game'&&lastScene==='starting')toast("🔴 We're live!",'The stream is on the game now');
+    if(sc==='hosts')toast(amHost()?'🔴 You\'re live with the stream':'🎙 The hosts are on stream',amHost()?'Only the hosts can hear you now, and you only hear the other hosts':'You can only hear each other until they\'re back');
+    else if(lastScene==='hosts'&&sc!=='ending')toast('Everyone can hear each other again',sc==='game'?'The stream shows the table again':sc==='break'?'The stream shows everyone\'s cameras':'The stream is counting down');
+    else if(sc==='game'&&lastScene==='starting')toast("🔴 We're live!",'The stream is on the game now');
     else if(sc==='game')toast('Back to the game','The stream shows the table again');
     else if(sc==='break')toast('Break','The stream shows everyone\'s cameras between games');
     else if(sc==='ending')toast('Ending screen is on','Thanks for playing!');

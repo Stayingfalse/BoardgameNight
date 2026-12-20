@@ -195,10 +195,13 @@
         else if (k === 'end') send('end-term');
         else if (k === 'kill') { if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Execute ' + b.textContent + '?'; b.classList.add('red'); return; } send('register-execution', { target: x }); }
       };
-      const st = document.createElement('style'); st.textContent = FONT + BOARD_CSS + PLAY_CSS; document.head.append(st);
+      const st = document.createElement('style'); st.textContent = FONT + BOARD_CSS + PLAY_CSS + WIDE_CSS; document.head.append(st);
     }
     draw(); return PL.el;
   }
+  // with room to spare (the room page gives the game two thirds of a wide screen): the board on the left, your part on the right
+  const WIDE_CSS = `@container (min-width:700px){.shplay:not(:has(>.shboard[hidden])){display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);grid-template-areas:"b o" "b x" "c c";gap:0 22px;align-items:start}
+.shplay>.shboard{grid-area:b}.shplay>.shordw{grid-area:o}.shplay>.shbody{grid-area:x}.shplay>.shcred{grid-area:c}.shplay .shc{max-width:150px}}`;
   const PLAY_CSS = `.shplay p{margin:6px 0}.shord{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:0 0 12px;font-size:13px}.shord>span{font-weight:700;color:var(--dim);margin-right:4px}
 .shord i{font-style:normal;display:inline-flex;align-items:center;gap:5px;background:var(--bg3);padding:2px 9px 2px 3px;border-radius:99px}.shord i em{font-style:normal;font-weight:800;font-size:11px;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--line)}
 .shord i.p{background:var(--amber);color:#1b1404;font-weight:700}.shord i.p em{background:rgba(0,0,0,.2)}.shord i.d{text-decoration:line-through;opacity:.5}.shord b{color:var(--dim);font-weight:400}.shcred{margin-top:12px;font-size:11px;color:var(--dim);opacity:.8}.shcred a{color:inherit}.shplay .err{color:#ff8a80}.shplay .hd{font-family:'Germania One',var(--font,system-ui);font-weight:400;font-size:1.3em;letter-spacing:.02em}
@@ -247,14 +250,20 @@
       if ((sh.dead || []).includes(n)) tags.push('☠ Executed');
       else if (!sh.winner) {
         if (sh.president === n) tags.push('President'); if (sh.chancellor === n) tags.push(sh.state === 'CHANCELLOR_VOTING' ? 'Nominee' : 'Chancellor');
-        if (showVotes(sh) && n in sh.votes) tags.push(sh.votes[n] ? 'Ja!' : 'Nein');
       }
-      return { tags, team: role ? (role === 'liberal' ? 'liberal' : 'fascist') : null, num };
+      // the ballot in the tile's corner: face down once someone has voted, turned over when the vote is done
+      let card = null;
+      if (!(sh.dead || []).includes(n) && !sh.winner) {
+        if (sh.state === 'CHANCELLOR_VOTING' && (sh.voted || []).includes(n)) card = { back: true, label: 'Voted', color: '#3b2f27', ink: '#efe3cb' };
+        else if (showVotes(sh) && n in sh.votes) card = { src: A(sh.votes[n] ? 'vote-yes' : 'vote-no'), alt: sh.votes[n] ? 'Ja!' : 'Nein' };
+      }
+      return { tags, team: role ? (role === 'liberal' ? 'liberal' : 'fascist') : null, num, card };
     },
     // cameras go in the game's turn order (the Presidency passes along it), during a game only
     order: (S, t) => inGame(t.sh) ? x => { const i = S.seats.findIndex(y => y.personId === x.id); return i < 0 ? 99 : i; } : null,
     teamColor: team => TEAM[team] ? TEAM[team].c : '#d8c7a3',
 
+    wide: true, // the room page gives the game two thirds of the screen and the cameras one third
     inApp: true, go: 'Play', // played right here, in the Game tab (playPanel below)
     // ---- the room page: playing. The phone talks to the game server itself (lobby + name from /act shJoin), so roles and policy
     // cards never pass through Boardgame Night. The server refuses (and disconnects) a move it won't take: we only offer legal ones.

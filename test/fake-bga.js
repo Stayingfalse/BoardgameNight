@@ -83,7 +83,7 @@ const server = http.createServer(async (req, res) => {
   if (p === '/_cn' && req.method === 'GET') { const r = cn[u.searchParams.get('room')]; res.end(JSON.stringify(r ? { players: r.players, match: r.match, watchers: r.socks.size } : null)); return; }
   if (p === '/_ctl' && req.method === 'POST') {
     let b = ''; for await (const c of req) b += c; const o = JSON.parse(b || '{}'), t = T(String(o.id));
-    for (const k of ['status', 'players', 'result', 'login', 'game', 'server']) if (o[k] !== undefined) t[k] = o[k];
+    for (const k of ['status', 'players', 'result', 'login', 'game', 'server', 'tablepage']) if (o[k] !== undefined) t[k] = o[k];
     if (o.active) { t.active = o.active; push(String(o.id), [o.active.length > 1 ? { type: 'gameStateChange', args: { type: 'multipleactiveplayer', multiactive: o.active } } : { type: 'gameStateChange', args: { type: 'activeplayer', active_player: o.active[0] } }]); }
     if (o.status === 'finished') push(String(o.id), [{ type: 'tableInfosChanged', args: {} }]);
     res.end('ok'); return;
@@ -105,7 +105,13 @@ const server = http.createServer(async (req, res) => {
       var cfg={"transport":"websocket","endpoint":"wss:\\/\\/ws-x1.example\\/connection\\/websocket"};var gd={${a},"gamestates":{"10":{"name":"play","type":"activeplayer"},"20":{"name":"vote","type":"multipleactiveplayer"}},"notifications":{}};</script>`);
   }
   if (p === '/account') { res.writeHead(200); return res.end('login page'); }
-  if (p === '/table') { res.writeHead(200); return res.end('table page'); }
+  // the table page: like BGA's, it carries the visitor's websocket credentials (user_infos, centrifuge_cred, endpoint), unless {tablepage:false}
+  if (p === '/table') {
+    const t = tables[u.searchParams.get('table')]; res.writeHead(200, { 'Content-Type': 'text/html' });
+    if (!t || t.tablepage === false) return res.end('table page');
+    return res.end(`<script>var g={"centrifuge_cred":"${'b'.repeat(32)}","centrifuge_username_cred":"${'c'.repeat(64)}","user_infos":{"id":-4242,"fullname":"Visitor-424","is_visitor":1}};
+      var cfg={"transport":"websocket","endpoint":"wss:\\/\\/ws-x3.example\\/connection\\/websocket"};</script>`);
+  }
   res.writeHead(404); res.end();
 });
 // ---- minimal websocket server (text frames only)
@@ -132,7 +138,7 @@ server.on('upgrade', (req, sock) => {
       if (sio) { sio(data.toString()); continue; }
       for (const line of data.toString().split('\n')) {
         if (!line.trim()) continue; const o = JSON.parse(line);
-        if (o.connect) wsSend(sock, JSON.stringify({ id: o.id, connect: { client: 'x' } }) + '\n');
+        if (o.connect) { const c = (o.connect.data || {}).credentials; wsSend(sock, JSON.stringify(c === 'a'.repeat(40) || c === 'b'.repeat(32) ? { id: o.id, connect: { client: 'x' } } : { id: o.id, error: { code: 101, message: 'unauthorized' } }) + '\n'); }
         if (o.subscribe) { const c = o.subscribe.channel; if (!subs.has(c)) subs.set(c, new Set()); subs.get(c).add(sock); mine.add(c); wsSend(sock, JSON.stringify({ id: o.id, subscribe: {} }) + '\n'); }
       }
     }

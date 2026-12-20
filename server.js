@@ -72,7 +72,7 @@ const defaults = (code, name) => ({
   people: [], table: null, seats: [], active: [], games: [], known: {},
   scene: 'starting', start: { at: null, auto: true, title: '', sub: '' }, end: { title: '', sub: '' },
   auto: { brk: true, game: true }, obs: { ok: false, msg: '', t: 0 },
-  music: { src: '', url: '', credit: '', vol: 35, starting: true, brk: true, ending: true, shuffle: true, show: true, paused: false },
+  music: { src: '', url: '', credit: '', vol: 35, starting: true, hosts: true, brk: true, ending: true, shuffle: true, show: true, paused: false },
   bg: { mode: 'default', url: '', zoom: 1, x: 50, y: 50, dim: 0, blur: 0, game: false },
 });
 function runtime(s) { return { s, lobby: new Map(), clients: new Set(), online: new Map(), offSince: new Map(), unwatch: null, brkT: null }; }
@@ -307,8 +307,10 @@ function hostAct(R, me, b) {
     case 'away': { const p = person(b.id); if (!p) return 'No such person'; p.away = !!b.away; if (p.away) release(p.id); break; }
     case 'mute': { const p = person(b.id); if (!p) return 'No such person'; p.muted = !!b.muted; break; }
     case 'scene': {
-      if (!['starting', 'game', 'break', 'ending'].includes(b.scene)) return 'Unknown scene';
-      s.scene = b.scene; clearTimeout(R.brkT); if (b.scene !== 'starting') s.start.at = null; break;
+      if (!['starting', 'hosts', 'game', 'break', 'ending'].includes(b.scene)) return 'Unknown scene';
+      // Hosts: the hosts talk to the stream (only they're heard there, and they only hear each other); "back" returns to the scene before
+      if (b.scene === 'hosts' && s.scene !== 'hosts') s.prevScene = s.scene;
+      s.scene = b.scene; clearTimeout(R.brkT); if (b.scene !== 'starting' && b.scene !== 'hosts') s.start.at = null; break;
     }
     case 'countdown': {
       const st = s.start, now = Date.now();
@@ -347,7 +349,7 @@ function hostAct(R, me, b) {
       if (b.url !== undefined) { const u = clean(b.url, 300); m.url = /^https?:\/\//i.test(u) || /^UC[\w-]{22}$/.test(u) ? u : ''; }
       if (b.credit !== undefined) m.credit = clean(b.credit, 120);
       if (b.vol !== undefined) m.vol = Math.max(0, Math.min(100, Math.round(+b.vol) || 0));
-      for (const k of ['starting', 'brk', 'ending', 'shuffle', 'show', 'paused']) if (b[k] !== undefined) m[k] = !!b[k];
+      for (const k of ['starting', 'hosts', 'brk', 'ending', 'shuffle', 'show', 'paused']) if (b[k] !== undefined) m[k] = !!b[k];
       break;
     }
     case 'bg': { // background picture of the starting/break/ending scenes (and round the table in Game when bg.game)
@@ -394,13 +396,14 @@ async function newShGame(R) {
 }
 async function setTable(R, url) {
   const s = R.s;
+  const links = bga.linksIn(url); // the pasted text and the links in it (BGA's share button adds "Play X for free with me:")
   for (const mod of games.list) { // a game module's room (Codenames, Secret Hitler): players join it there, we follow it as a spectator
-    const room = mod.enabled && mod.parseLink(url); if (!room) continue;
+    const room = mod.enabled && links.map(l => mod.parseLink(l)).find(Boolean); if (!room) continue;
     const id = mod.prefix + ':' + room;
     if (s.table && s.table.id === id) { mod.refresh(room); return null; }
     moduleTable(R, mod, room); return null;
   }
-  const link = await bga.resolveLink(url);
+  let link = null; for (const l of links) if ((link = await bga.resolveLink(l)) && link.id) break;
   if (!link || !link.id) return "That isn't a Board Game Arena table" + games.list.filter(g => g.enabled).map(g => ', ' + g.name).join('').replace(/, ([^,]+)$/, ' or $1') + " link. Copy the link from the table's page on BGA (it has table= and a number), or the room link from codenames.game" + (games.byKind('secrethitler').enabled ? ', or the lobby link from Secret Hitler (it has ?lobby=)' : '') + '.';
   if (!rooms.has(s.code)) return 'Room closed';
   if (s.table && s.table.id === link.id) { bga.refresh(link.id); return null; }
@@ -473,6 +476,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/' && M === 'GET') return roomPage(req, res, null, '', 'index.html');
     if (p === '/health') return json(res, { ok: true, rooms: rooms.size, store: store.ok });
     if (p === '/time') return json(res, { now: Date.now() });
+    if (p.startsWith('/assets/cn/')) return serveFile(res, path.join(__dirname, 'assets', 'cn'), p.slice(11)); // Codenames board fonts (OFL / Apache 2.0)
     if (p.startsWith('/assets/sh/')) return serveFile(res, path.join(__dirname, 'assets', 'sh'), p.slice(11)); // Secret Hitler Online's art (CC BY-NC-SA)
     if (p.startsWith('/assets/')) return serveFile(res, path.join(__dirname, 'assets'), p.slice(8));
     if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }

@@ -3,7 +3,7 @@
 // postMessage, so no extra script), or a custom YouTube link / direct audio URL (mp3, ogg, Icecast...).
 // Presets use ordinary PL... playlists: YouTube's embed stopped playing channel-uploads playlists (UU...) and live_stream?channel=
 // ("This content isn't available"), without reporting an error to the page.
-// state.music = {src:''|preset id|'custom', url, credit, vol:0-100, starting:bool, brk:bool (Break), ending:bool, shuffle:bool, show:bool, paused:bool}
+// state.music = {src:''|preset id|'custom', url, credit, vol:0-100, starting:bool, hosts:bool (Hosts, played quieter), brk:bool (Break), ending:bool, shuffle:bool, show:bool, paused:bool}
 const MUSIC_PRESETS=[
   {id:'streambeats',name:'StreamBeats by Harris Heller',genre:'lofi, chill, synthwave, hype mixes',credit:'Music: StreamBeats by Harris Heller',
    terms:'Free for streams. No sign-up and no credit needed.',more:'https://www.streambeats.com/',yt:['list:PLhIzey5JOsYHEnJ_xTu2OMUbJHi8TcB27']}, // StreamBeats Originals
@@ -13,7 +13,7 @@ const MUSIC_PRESETS=[
    terms:'Lofi Girl asks streamers to credit them in the stream description. Plays their live radios, or their Study Sessions playlist if those won\'t play.',more:'https://lofigirl.com/',
    yt:['list:PL6NdkXsPL07Il2hEQGcLI4dg_LTg7xA2L','list:PL6NdkXsPL07LBOz-XhgCJJGlI4jarMKzp']}, // Radios, Study Sessions
 ];
-const MUSIC0={src:'',url:'',credit:'',vol:35,starting:true,brk:true,ending:true,shuffle:true,show:true,paused:false};
+const MUSIC0={src:'',url:'',credit:'',vol:35,starting:true,hosts:true,brk:true,ending:true,shuffle:true,show:true,paused:false};
 const musicKey=scene=>scene==='break'?'brk':scene; // which tickbox a scene follows
 // A YouTube link becomes 'list:ID', 'video:ID', 'vlist:VIDEO:LIST' or 'live:CHANNEL'. A channel link (/channel/UC...) plays its uploads.
 function ytParse(u){

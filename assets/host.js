@@ -10,7 +10,7 @@
     } catch (e) { toast('Hmm', e.message); return null; } finally { if (btn) btn.disabled = false; }
   }
   window.hostCall = hostCall;
-  const sceneNames = { starting: 'Starting', game: 'Game', break: 'Break', ending: 'Ending' };
+  const sceneNames = { starting: 'Starting', hosts: 'Hosts', game: 'Game', break: 'Break', ending: 'Ending' };
   const css = document.createElement('style');
   css.textContent = `.seg{display:inline-flex;background:var(--bg3);border-radius:10px;padding:3px;gap:2px}.seg button{border:0;background:none;color:var(--dim);font-weight:700;font-size:13px;padding:6px 10px;border-radius:7px;cursor:pointer}
 .seg button.on{background:var(--amber);color:#1b1404}.seg button[data-armed]{outline:2px solid var(--red)}
@@ -30,7 +30,7 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
   function drawBar() {
     const n = lobby.length, sig = S.scene + ':' + n;
     if (sig === barSig) return; barSig = sig;
-    $('#hostBar').innerHTML = `<span class=seg data-seg>${Object.entries(sceneNames).map(([k, v]) => `<button data-scene=${k} class="${S.scene === k ? 'on' : ''}">${v}</button>`).join('')}</span>
+    $('#hostBar').innerHTML = `<span class=seg data-seg>${Object.entries(sceneNames).map(([k, v]) => `<button data-scene=${k} class="${S.scene === k ? 'on' : ''}"${k === 'hosts' ? ' title="Only the hosts on stream: they hear each other, players hear each other"' : ''}>${v}</button>`).join('')}</span>
       <button class=tb id=hBan title="Show a banner on stream">🏳</button><button class=tb id=hJoin title="Join requests">👋${n ? `<span class=badge>${n}</span>` : ''}</button>`;
     wireScenes($('#hostBar')); $('#hJoin').onclick = () => tab('join'); $('#hBan').onclick = e => bannerMenu(e.currentTarget);
     const b = $('#jBadge'); b.hidden = !n; b.textContent = n;
@@ -195,7 +195,7 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
         <label class=lb>Credit shown with it</label><input class=field id=muCred maxlength=120 value="${esc(m.credit)}"><div style="margin-top:6px"><button class="btn sm" id=muSave>Save link</button></div>
         ${m.url && !musicSource(m) ? '<p class="err small" style="margin:6px 0 0">That link can\'t be played. For a channel use its /channel/UC… link.</p>' : ''}` : ''}
       ${m.src ? `<label class=lb>Volume ${m.vol}</label><input type=range min=0 max=100 step=5 id=muVol value=${m.vol} style="width:100%">
-      <div class=row2 style="margin-top:4px">${[['starting', 'Starting'], ['brk', 'Break'], ['ending', 'Ending']].map(([k, n]) => `<label class=chk><input type=checkbox data-mu=${k}${m[k] ? ' checked' : ''}> ${n}</label>`).join('')}</div>
+      <div class=row2 style="margin-top:4px">${[['starting', 'Starting'], ['hosts', 'Hosts (quieter)'], ['brk', 'Break'], ['ending', 'Ending']].map(([k, n]) => `<label class=chk><input type=checkbox data-mu=${k}${m[k] !== false ? ' checked' : ''}> ${n}</label>`).join('')}</div>
       <label class=chk style="margin-top:6px"><input type=checkbox data-mu=shuffle${m.shuffle ? ' checked' : ''}> Shuffle playlists</label>
       <label class=chk style="margin-top:6px"><input type=checkbox data-mu=show${m.show ? ' checked' : ''}> Show "now playing" on stream</label>
       <label class=chk style="margin-top:6px"><input type=checkbox data-mu=paused${m.paused ? ' checked' : ''}> Paused (everywhere)</label>

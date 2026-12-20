@@ -79,11 +79,31 @@ await ov.waitForFunction(() => S.scene === 'break', null, { timeout: 15000 }); a
 ok(await ov.evaluate(() => !!document.querySelector('#music iframe[src*="youtube"]')), 'music player loaded on Break');
 await ov.screenshot({ path: SHOTS + '/7-overlay-break.png' });
 await host.click('[data-t=game]'); await host.waitForSelector('.tn .w'); ok((await host.textContent('.tn .w')).includes('Alice'), 'tonight shows Alice won');
+// Hosts scene: only the hosts on stream, big; hosts hear only hosts, players only players; back returns to the scene before
+await host.click('[data-t=stream]'); await host.click('#pStream [data-scene=hosts]');
+await ov.waitForFunction(() => S.scene === 'hosts'); await sleep(1300);
+{ const t = await ov.evaluate(() => S.people.map(p => { const d = tiles[p.id]; return { n: p.name, host: isHostP(p), gone: d.classList.contains('gone'), muted: d.querySelector('video').muted, w: d.getBoundingClientRect().width }; }));
+  ok(t.every(x => x.host ? !x.gone && !x.muted && x.w > 900 : x.gone && x.muted), 'overlay Hosts: host big and heard, player off screen and muted: ' + JSON.stringify(t));
+  ok(await ov.evaluate(() => document.querySelector('#lHosts').classList.contains('on') && /LIVE/.test(document.querySelector('#hoTitle').textContent) && /Cez/.test(document.querySelector('#hoSub').textContent)), 'overlay Hosts title and who is talking'); }
+await ov.screenshot({ path: SHOTS + '/7b-overlay-hosts.png' });
+await phone.waitForFunction(() => S.scene === 'hosts' && !document.querySelector('#liveBar').hidden);
+{ const r = await phone.evaluate(() => { const h = S.people.find(p => p.role === 'owner'), d = cams[h.id]; return { hush: !!d._hush, muted: d.querySelector('video').muted, bar: document.querySelector('#liveBar').textContent, back: document.querySelector('#liveBack').hidden, chip: document.querySelector('#chip').textContent }; });
+  ok(r.hush && r.muted && /only hear each other/.test(r.bar) && r.back && /Hosts are on stream/.test(r.chip), 'phone: the host is muted, bar and chip say so: ' + JSON.stringify(r)); }
+await sleep(400); await phone.screenshot({ path: SHOTS + '/7c-phone-hosts.png' });
+{ const r = await host.evaluate(() => { const a = S.people.find(p => p.role === 'player'), d = cams[a.id]; return { hush: !!d._hush, muted: d.querySelector('video').muted, bar: document.querySelector('#liveBar').textContent, back: document.querySelector('#liveBack').textContent }; });
+  ok(r.hush && r.muted && /Only the hosts can hear you/.test(r.bar) && r.back === 'Back to Break', 'host: the player is muted, live bar with Back to Break: ' + JSON.stringify(r)); }
+await host.screenshot({ path: SHOTS + '/7d-host-hosts.png' });
+await host.click('#liveBack'); await ov.waitForFunction(() => S.scene === 'break'); await sleep(900);
+ok(await ov.evaluate(() => S.people.every(p => { const d = tiles[p.id]; return !d.classList.contains('gone') && !d.querySelector('video').muted; })), 'back on Break: everyone on the overlay and heard');
+await phone.waitForFunction(() => { const h = S.people.find(p => p.role === 'owner'), d = cams[h.id]; return S.scene === 'break' && !d._hush && !d.querySelector('video').muted && document.querySelector('#liveBar').hidden; }); ok(true, 'phone hears the host again');
 await host.click('[data-t=stream]'); await host.click('#pStream [data-scene=ending]'); await host.click('#pStream [data-scene=ending]');
 await ov.waitForFunction(() => S.scene === 'ending'); await sleep(1200); await ov.screenshot({ path: SHOTS + '/8-overlay-ending.png' });
 const ovp = await ctx({ viewport: { width: 540, height: 960 } });
 await ovp.goto(B + '/r/' + code + '/overlay/portrait'); await host.click('#pStream [data-scene=starting]'); await host.click('#pStream [data-min="10"]');
 await ovp.waitForFunction(() => S && S.scene === 'starting' && S.start.at); await sleep(1200); await ovp.screenshot({ path: SHOTS + '/9-overlay-portrait-starting.png' });
+await host.click('#pStream [data-scene=hosts]'); await ovp.waitForFunction(() => S.scene === 'hosts'); await sleep(1300);
+ok(await ovp.evaluate(() => !!S.start.at && /starts in/.test(document.querySelector('#hoSub').textContent)), 'Hosts keeps the countdown and shows it'); await ovp.screenshot({ path: SHOTS + '/9b-overlay-portrait-hosts.png' });
+await host.click('#liveBack'); await ovp.waitForFunction(() => S.scene === 'starting'); ok(true, 'back to Starting');
 // ---- Codenames: same journey with a codenames.game room; cameras split by team with team-coloured borders, the board drawn by the overlay
 const CR = 'tango-' + Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 6);
 const cnc = o => fetch(F + '/_cn', { method: 'POST', body: JSON.stringify(o) });
@@ -123,11 +143,11 @@ ok(hx.find(t => t.n.startsWith('Cez')).x < hx.find(t => t.n.startsWith('Dan')).x
 await host.screenshot({ path: SHOTS + '/11b-host-codenames.png' });
 await cnc({ room: CR, reveal: 5 }); // FIRE, red: lifts, turns, lands; the score waits for it
 await ov.waitForSelector('#cnb .card.lift');
-{ const f = await ov.evaluate(() => { const cs = [...document.querySelectorAll('#cnb .card')]; return { i: cs.indexOf(document.querySelector('#cnb .card.lift')), dim: !!document.querySelector('#cnb .grid.focus'), red: document.querySelector('#cnb .sc.r').firstChild.textContent }; });
+{ const f = await ov.evaluate(() => { const cs = [...document.querySelectorAll('#cnb .card')]; return { i: cs.indexOf(document.querySelector('#cnb .card.lift')), dim: !!document.querySelector('#cnb .grid.focus'), red: document.querySelector('#cnb .sc.r b').textContent }; });
   ok(f.i === 5 && f.dim && f.red === '7', 'flip: FIRE lifts, board dims, score held back: ' + JSON.stringify(f)); }
 await sleep(450); await ov.screenshot({ path: SHOTS + '/13-overlay-codenames-flip.png' });
 await ov.waitForFunction(() => !document.querySelector('#cnb .card.busy') && !document.querySelector('#cnb .grid.focus'), null, { timeout: 5000 });
-{ const f = await ov.evaluate(() => { const cs = [...document.querySelectorAll('#cnb .card')]; return { rv: cs[5].className, last: cs.findIndex(e => e.hasAttribute('data-last')), red: document.querySelector('#cnb .sc.r').firstChild.textContent }; });
+{ const f = await ov.evaluate(() => { const cs = [...document.querySelectorAll('#cnb .card')]; return { rv: cs[5].className, last: cs.findIndex(e => e.hasAttribute('data-last')), red: document.querySelector('#cnb .sc.r b').textContent }; });
   ok(/c-red/.test(f.rv) && f.last === 5 && f.red === '6', 'flip: FIRE lands red and ringed, score now 6: ' + JSON.stringify(f)); }
 // the assassin (GHOST): turns over as a beige card, then the board goes dark, the assassin jumps out, Blue team wins
 await post(`/r/${code}/host`, { key: hk, action: 'stream', brk: false }); // the test's 1 s automatic Break would hide the board mid-sequence
@@ -201,7 +221,7 @@ if (await fetch(SH + '/ping').then(r => r.ok, () => false)) {
   await host.click('.shplay [data-sh=start]');
   await host.click('[data-t=stream]'); await host.click('#pStream [data-scene=game]');
   // the first vote: Alice's phone has Ja/Nein, her secret role behind a tap; the overlay draws the board and tags the President and the nominee
-  await phone.waitForSelector('.shplay [data-sh=ja]', { timeout: 20000 }); ok(/vote/i.test(await phone.textContent('#turnBan')), 'Alice: your turn to vote');
+  await phone.waitForSelector('.shplay [data-sh=ja]', { timeout: 20000 }); ok(await phone.waitForFunction(() => /vote/i.test(document.querySelector('#turnBan').textContent), null, { timeout: 5000 }).then(() => true, () => false), 'Alice: your turn to vote');
   ok((await phone.textContent('.shrole')).includes('secret role'), 'role hidden until tapped'); await phone.click('.shrole');
   ok(/You are (a Liberal|a Fascist|Hitler)/.test(await phone.textContent('.shrole')), 'role shown: ' + (await phone.textContent('.shrole b')));
   await ov.waitForFunction(() => document.querySelector('#gmb.on') && document.querySelectorAll('#gmb .shboard .bd').length === 2, null, { timeout: 8000 });
@@ -214,6 +234,15 @@ if (await fetch(SH + '/ping').then(r => r.ok, () => false)) {
     const ov2 = await ov.evaluate(() => { const want = S.seats.slice().sort((a, b) => a.order - b.order).map(x => x.order + ''); const tl = [...document.querySelectorAll('#cams .cam')].sort((a, b) => a.offsetLeft - b.offsetLeft || a.offsetTop - b.offsetTop).map(d => d.querySelector('.ord').textContent); return { want, tl }; });
     ok(JSON.stringify(ov2.tl) === JSON.stringify(ov2.want), 'overlay: cameras left to right in turn order: ' + JSON.stringify(ov2)); }
   ok(await phone.$('.shplay .shvc img[alt="Ja!"]') && await artOk(phone), 'Ja!/Nein vote cards; every picture in the play panel loads');
+  { // the game takes two thirds of the room page, the cameras one third; voters' ballots lie face down on their cameras
+    await host.click('[data-t=game]'); await sleep(300);
+    const w = await host.evaluate(() => ({ wide: document.body.classList.contains('wide'), side: Math.round($('#side').offsetWidth / innerWidth * 100), grid: getComputedStyle(document.querySelector('.shplay')).display }));
+    ok(w.wide && w.side > 60 && w.side < 72 && w.grid === 'grid', 'host (wide screen): game two thirds, board beside the actions: ' + JSON.stringify(w));
+    const ph = await phone.evaluate(() => ({ st: Math.round($('#stage').offsetHeight / innerHeight * 100) }));
+    ok(ph.st >= 30 && ph.st <= 36, 'phone: cameras take a third of the height: ' + JSON.stringify(ph));
+    await phone.waitForFunction(() => document.querySelectorAll('#cams .gcard:not([hidden]):not(.up)').length >= 1, null, { timeout: 8000 });
+    const v = await phone.evaluate(() => ({ down: document.querySelectorAll('#cams .gcard:not([hidden]):not(.up)').length, mine: !!document.querySelector('#cams .cam.me .gcard:not([hidden])') }));
+    ok(v.down >= 1 && !v.mine, 'face-down ballots on the cameras of people who voted (not on Alice, who hasn\'t): ' + JSON.stringify(v)); }
   { const o = await ov.evaluate(() => ({ hd: document.querySelector('#gmb .shhd').textContent, tags: [...document.querySelectorAll('.cam .tag')].map(t => t.textContent).join('|') }));
     ok(/^Vote: President/.test(o.hd) && /President/.test(o.tags) && /Nominee/.test(o.tags), 'overlay: board, vote line, President and nominee tags: ' + JSON.stringify(o)); }
   await sleep(500); await ov.screenshot({ path: SHOTS + '/21-overlay-sh-vote.png' }); await phone.screenshot({ path: SHOTS + '/22-phone-sh-vote.png' });
@@ -223,7 +252,9 @@ if (await fetch(SH + '/ping').then(r => r.ok, () => false)) {
   await phone.evaluate(() => window.holdVote = false); atVote.go();
   // after the vote: the votes are out, on the board and on the cameras
   await ov.waitForFunction(() => document.querySelector('#gmb .vt .ok, #gmb .vt .no'), null, { timeout: 20000 });
-  ok(await ov.evaluate(() => [...document.querySelectorAll('.cam .tag')].filter(t => /Ja!|Nein/.test(t.textContent)).length === 5), 'overlay: everyone\'s vote shows after the vote');
+  ok(await ov.waitForFunction(() => [...document.querySelectorAll('#cams .gcard.up:not([hidden]) img')].filter(i => /^(Ja!|Nein)$/.test(i.alt) && i.complete && i.naturalWidth).length === 5, null, { timeout: 8000 }).then(() => true, () => false), 'overlay: everyone\'s ballot turns over on their camera after the vote');
+  await phone.waitForFunction(() => document.querySelectorAll('#cams .gcard.up:not([hidden])').length === 5, null, { timeout: 5000 }).then(() => true, () => false).then(x => ok(x, 'phone: the ballots turn over too'));
+  await sleep(900); await phone.screenshot({ path: SHOTS + '/24b-phone-sh-votes.png' }); await host.screenshot({ path: SHOTS + '/24c-host-sh-votes.png' });
   await sleep(300); await ov.screenshot({ path: SHOTS + '/24-overlay-sh-votes.png' });
   afterVote.go();
   const fin = await Promise.race([g.done, sleep(240e3).then(() => null)]); await sleep(1500); clearInterval(watch);
