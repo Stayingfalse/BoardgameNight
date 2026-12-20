@@ -208,6 +208,11 @@ if (await fetch(SH + '/ping').then(r => r.ok, () => false)) {
   const artOk = p => p.evaluate(sel => new Promise(r => setTimeout(() => { const im = [...document.querySelectorAll(sel + ' img')]; r(im.length > 2 && im.every(i => i.complete && i.naturalWidth > 0) ? im.length : 0); }, 800)), p === ov ? '#gmb' : '.shplay');
   ok(await artOk(ov), 'overlay: the boards are Secret Hitler Online\'s art, all pictures load');
   ok(await phone.evaluate(() => !document.querySelector('.shplay .shboard').hidden && document.querySelectorAll('.shplay .shboard .bd').length === 2), 'players see the board');
+  { // the cameras follow the game's turn order (shuffled by the game server), numbered, on the phone and the overlay
+    const ord = p => p.evaluate(() => { const want = S.seats.slice().sort((a, b) => a.order - b.order).filter(x => x.personId && S.people.some(q => q.id === x.personId && !q.away)).map(x => x.order + ''); return { want, got: els.map(d => d.querySelector('.ord').textContent), vis: els.every(d => !d.querySelector('.ord').hidden), line: (document.querySelector('.shord') || {}).textContent || '' }; });
+    const o = await ord(phone); ok(o.want.length === 5 && JSON.stringify(o.got) === JSON.stringify(o.want) && o.vis && /Turn order/.test(o.line), 'phone: cameras in turn order, numbered: ' + JSON.stringify(o));
+    const ov2 = await ov.evaluate(() => { const want = S.seats.slice().sort((a, b) => a.order - b.order).map(x => x.order + ''); const tl = [...document.querySelectorAll('#cams .cam')].sort((a, b) => a.offsetLeft - b.offsetLeft || a.offsetTop - b.offsetTop).map(d => d.querySelector('.ord').textContent); return { want, tl }; });
+    ok(JSON.stringify(ov2.tl) === JSON.stringify(ov2.want), 'overlay: cameras left to right in turn order: ' + JSON.stringify(ov2)); }
   ok(await phone.$('.shplay .shvc img[alt="Ja!"]') && await artOk(phone), 'Ja!/Nein vote cards; every picture in the play panel loads');
   { const o = await ov.evaluate(() => ({ hd: document.querySelector('#gmb .shhd').textContent, tags: [...document.querySelectorAll('.cam .tag')].map(t => t.textContent).join('|') }));
     ok(/^Vote: President/.test(o.hd) && /President/.test(o.tags) && /Nominee/.test(o.tags), 'overlay: board, vote line, President and nominee tags: ' + JSON.stringify(o)); }

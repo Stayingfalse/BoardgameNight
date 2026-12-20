@@ -35,6 +35,10 @@
 .shboard .piles{display:flex;justify-content:center;gap:24px;line-height:1.2;font-weight:700;color:var(--dim)}.shboard .piles span{display:flex;align-items:center;gap:8px}
 .shboard .piles img{height:2.2em;width:auto}.shboard .piles b{color:var(--ink)}`;
 
+  const inGame = sh => !!sh && (sh.state !== 'LOBBY' || !!sh.winner) && sh.count >= 5;
+  // the turn order, President in bold, executed players struck through; seats nobody here has (computer players) by their game name
+  const orderLine = (S, sh) => '<div class=shord><span>Turn order</span>' + S.seats.slice().sort((a, b) => a.order - b.order).map(x =>
+    `<i class="${x.bgaId === sh.president ? 'p' : ''}${(sh.dead || []).includes(x.bgaId) ? ' d' : ''}"><em>${x.order}</em>${esc(who(S, x.bgaId))}</i>`).join('<b>→</b>') + '<b>↺</b></div>';
   // what's happening, in one sentence (names as the room knows them)
   function doing(S, sh) {
     const P = '<b>' + esc(who(S, sh.president)) + '</b>', C = '<b>' + esc(who(S, sh.chancellor)) + '</b>';
@@ -145,6 +149,7 @@
     const S = c.S, t = S.table, sh = t.sh || {}, mineIn = !!(t.names && t.names[c.me.id]);
     const board = !!t.sh && (sh.state !== 'LOBBY' || !!sh.winner) && sh.count >= 5; // everyone sees the board, playing or not
     PL.board.hidden = !board; if (board) paintBoard(PL.board, sh);
+    const ord = board && !sh.winner ? orderLine(S, sh) : ''; if (PL.ord.innerHTML !== ord) PL.ord.innerHTML = ord;
     let h = '';
     if (!PL.want) {
       if (PL.err) h += `<p class=err>${esc(PL.err)}</p>`;
@@ -170,7 +175,7 @@
       if (t.names && t.names[ctx.me.id] && !left && t.status !== 'gone') join(); } // back on the page: back in the game
     if (!PL.el) {
       PL.el = document.createElement('div'); PL.el.className = 'card shplay';
-      PL.el.innerHTML = '<div class=shboard hidden></div><div class=shbody></div><div class=shcred>' + CREDIT + '</div>'; PL.board = PL.el.children[0]; PL.body = PL.el.children[1];
+      PL.el.innerHTML = '<div class=shboard hidden></div><div class=shordw></div><div class=shbody></div><div class=shcred>' + CREDIT + '</div>'; PL.board = PL.el.children[0]; PL.ord = PL.el.children[1]; PL.body = PL.el.children[2];
       PL.el.onclick = e => {
         const b = e.target.closest('[data-sh]'); if (!b || b.disabled) return; const k = b.dataset.sh, x = b.dataset.t;
         if (k === 'join') join(); else if (k === 'new') PL.ctx.hostCall && PL.ctx.hostCall('shNew', {}, b);
@@ -194,7 +199,9 @@
     }
     draw(); return PL.el;
   }
-  const PLAY_CSS = `.shplay p{margin:6px 0}.shcred{margin-top:12px;font-size:11px;color:var(--dim);opacity:.8}.shcred a{color:inherit}.shplay .err{color:#ff8a80}.shplay .hd{font-family:'Germania One',var(--font,system-ui);font-weight:400;font-size:1.3em;letter-spacing:.02em}
+  const PLAY_CSS = `.shplay p{margin:6px 0}.shord{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:0 0 12px;font-size:13px}.shord>span{font-weight:700;color:var(--dim);margin-right:4px}
+.shord i{font-style:normal;display:inline-flex;align-items:center;gap:5px;background:var(--bg3);padding:2px 9px 2px 3px;border-radius:99px}.shord i em{font-style:normal;font-weight:800;font-size:11px;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--line)}
+.shord i.p{background:var(--amber);color:#1b1404;font-weight:700}.shord i.p em{background:rgba(0,0,0,.2)}.shord i.d{text-decoration:line-through;opacity:.5}.shord b{color:var(--dim);font-weight:400}.shcred{margin-top:12px;font-size:11px;color:var(--dim);opacity:.8}.shcred a{color:inherit}.shplay .err{color:#ff8a80}.shplay .hd{font-family:'Germania One',var(--font,system-ui);font-weight:400;font-size:1.3em;letter-spacing:.02em}
 .shplay .shboard{margin:-4px -4px 12px}.shplay .shboard .piles{font-size:13px}
 .shrole{display:flex;align-items:center;gap:14px;border-radius:12px;padding:10px 14px 10px 10px;margin-bottom:12px;background:var(--bg3);cursor:pointer;user-select:none}
 .shrole img{width:84px;height:auto;flex:none;border-radius:6px;filter:drop-shadow(0 4px 10px rgba(0,0,0,.45));transition:transform .25s}.shrole:hover img{transform:rotate(-3deg) scale(1.04)}
@@ -234,6 +241,7 @@
     // tags on a camera tile (room page and overlay); team colour once the roles are out
     tile(S, t, seat) {
       const sh = t.sh, tags = []; if (!sh || !seat) return { tags, team: null };
+      const num = inGame(sh) ? seat.order : 0; // the seat in the game's turn order (shuffled by the game server at each start)
       const n = seat.bgaId, role = sh.roles && sh.roles[n];
       if (role) tags.push(role === 'hitler' ? 'Hitler' : TEAM[role === 'liberal' ? 'liberal' : 'fascist'].one);
       if ((sh.dead || []).includes(n)) tags.push('☠ Executed');
@@ -241,8 +249,10 @@
         if (sh.president === n) tags.push('President'); if (sh.chancellor === n) tags.push(sh.state === 'CHANCELLOR_VOTING' ? 'Nominee' : 'Chancellor');
         if (showVotes(sh) && n in sh.votes) tags.push(sh.votes[n] ? 'Ja!' : 'Nein');
       }
-      return { tags, team: role ? (role === 'liberal' ? 'liberal' : 'fascist') : null };
+      return { tags, team: role ? (role === 'liberal' ? 'liberal' : 'fascist') : null, num };
     },
+    // cameras go in the game's turn order (the Presidency passes along it), during a game only
+    order: (S, t) => inGame(t.sh) ? x => { const i = S.seats.findIndex(y => y.personId === x.id); return i < 0 ? 99 : i; } : null,
     teamColor: team => TEAM[team] ? TEAM[team].c : '#d8c7a3',
 
     inApp: true, go: 'Play', // played right here, in the Game tab (playPanel below)

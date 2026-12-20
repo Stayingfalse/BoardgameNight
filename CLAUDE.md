@@ -76,6 +76,10 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   victory banners) and its font Germania One (OFL), in `assets/sh/` (WebP, made from the upstream PNGs; served by `/assets/sh/*`), credited under the
   panel and on the overlay board (CC BY-NC-SA). `paintBoard(el, sh)` draws the two boards from the public `table.sh` (Fascist board by player count;
   tiles at the upstream positions; a new tile drops in, the tracker slides), for everyone in the Game tab (playing or not) and on the overlay.
+  **Turn order**: the game server shuffles the seating at every start (`Lobby.startNewGame`) and the Presidency passes along `playerOrder`
+  (= `seats[].order`). During a game (`inGame`) the room page and the overlay put the cameras in that order (`GAME_UI.order`; the overlay
+  already sorts by seat) with a numbered badge (`tile().num` → `.ord`), and the Game tab shows "Turn order 1 A → 2 B … ↺" (President
+  highlighted, executed struck through, computer players by name). BGA and Codenames keep their camera order.
 - `index.html`: start page: your rooms (from `localStorage bgn.rooms`, checked against the server), Join a room (code), Host a room (→ code, links).
 - `room.html`: the app for everyone at `/r/CODE`: welcome → camera/mic setup → join → waiting room → the room (camera grid, Game tab: open the table,
   claim your seat, tonight's games; "Your turn" banner; status chip). Tapping someone else's camera gives your own volume for them

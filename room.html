@@ -81,6 +81,7 @@ html,body{height:100%;overflow:hidden}
 .tag .bga{font-weight:600;font-size:12px;opacity:.85}
 .tag .eq{display:none;gap:2px;align-items:flex-end;height:12px}.cam.talk .tag .eq{display:inline-flex}
 .eq i{width:3px;border-radius:2px;background:var(--green);height:calc(3px + var(--lv,0)*8px)}.eq i:nth-child(2){height:calc(3px + var(--lv,0)*11px)}
+.cam .ord{position:absolute;left:6px;top:6px;z-index:3;min-width:24px;height:24px;padding:0 6px;border-radius:12px;background:rgba(18,20,26,.88);border:2px solid var(--tc,var(--line));color:var(--ink);font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center}
 .cam .playing{position:absolute;right:6px;top:6px;z-index:3;background:var(--amber);color:#1b1404;font-size:11px;font-weight:800;letter-spacing:.06em;padding:3px 8px;border-radius:6px;display:none}.cam.turn .playing{display:block}
 /* menus, toasts */
 .menu{position:fixed;z-index:120;background:var(--bg2);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.5);padding:6px;min-width:220px;max-width:92vw;max-height:80vh;overflow:auto}
@@ -418,14 +419,16 @@ function drawChip(){const[t,c]=chipText(),el=$('#chip');el.textContent=t;el.clas
 function render(){
   if(phase!=='game'||!mine())return;
   const g=$('#cams'),keepIds=new Set(),act2=activeIds(),m=mine();
-  const list=[...people()].sort((a,b)=>(a.away-b.away));
+  const go=GUI()&&GUI().order?GUI().order(S,S.table):null; // a game where the cameras show the turn order (Secret Hitler)
+  const list=[...people()].sort((a,b)=>(a.away-b.away)||(go?go(a)-go(b):0));
   els=list.map(p=>{
     const k=p.id,isMe=p.id===m.id;keepIds.add(k);let d=cams[k];
-    if(!d){d=cams[k]=document.createElement('div');d.className='cam';d.innerHTML='<div class=face></div><div class=wait></div><div class=playing>PLAYING</div><div class=tag></div>';d.onclick=()=>tileMenu(p.id,d);g.append(d)}
+    if(!d){d=cams[k]=document.createElement('div');d.className='cam';d.innerHTML='<div class=face></div><div class=wait></div><div class=playing>PLAYING</div><div class=ord></div><div class=tag></div>';d.onclick=()=>tileMenu(p.id,d);g.append(d)}
     d.classList.toggle('me',isMe);d.classList.toggle('turn',act2.includes(p.id));d.classList.toggle('away',!!p.away);d.classList.toggle('click',amHost()||!isMe);
     const seat=seatOf(p.id),muted=isMe?!micOn:!!p.micOff;
     const gt=GUI()&&GUI().tile?GUI().tile(S,S.table,seat):null; // a game module's tags (e.g. President, Ja!) and team colour
     d.classList.toggle('tm',CN()||!!(gt&&gt.team));d.style.setProperty('--tc',gt&&gt.team?GUI().teamColor(gt.team):TC[seat&&seat.team||'none']);
+    {const o=d.querySelector('.ord');if(!o){d.querySelector('.tag').insertAdjacentHTML('beforebegin','<div class=ord></div>')}const n=gt&&gt.num||'';d.querySelector('.ord').textContent=n;d.querySelector('.ord').hidden=!n}
     d.querySelector('.tag').innerHTML=`<span class=nm>${esc(p.name)}${p.role!=='player'?'<em class=h>HOST</em>':''}${isMe?'<em>YOU</em>':''}${muted?'🔇':'<span class=eq><i></i><i></i><i></i></span>'}</span>${seat&&nameKey(seat.bgaName)!==nameKey(p.name)?`<span class=bga>${esc(seat.bgaName)}</span>`:''}${seat&&seat.role==='spymasters'?'<span class=bga>Spymaster</span>':''}${gt?gt.tags.map(x=>'<span class=bga>'+esc(x)+'</span>').join(''):''}${!isMe&&volOf(p.id)!==1?'<span class=bga>'+(volOf(p.id)?'🔉 '+Math.round(volOf(p.id)*100)+'%':'🔇 muted by you')+'</span>':''}${p.away?'<span class=bga>not playing</span>':''}${!p.on&&!isMe?'<span class=bga>offline</span>':''}`;
     source(d,p,isMe);return d;
   });

@@ -41,6 +41,7 @@ html.preview #hole::after{content:'BGA table shows here (OBS source "BGA table")
 .tag .b{font-weight:600;font-size:max(12px,6.5cqh);opacity:.85}
 .cam.turn .tag .n{background:var(--amber);color:#1b1404}
 .cam .pl{position:absolute;right:8px;top:8px;z-index:3;background:var(--amber);color:#1b1404;font-weight:800;letter-spacing:.08em;font-size:max(11px,6cqh);padding:3px 9px;border-radius:6px;display:none}.cam.turn .pl{display:block}
+.cam .ord{position:absolute;left:10px;top:10px;z-index:3;min-width:max(30px,13cqh);height:max(30px,13cqh);padding:0 8px;border-radius:99px;background:rgba(18,20,26,.9);border:3px solid var(--tc,var(--amber));color:#fff;font-weight:800;font-size:max(16px,8cqh);display:flex;align-items:center;justify-content:center}
 .cam .dot{position:absolute;left:10px;top:10px;width:14px;height:14px;border-radius:50%;z-index:3;border:2px solid rgba(0,0,0,.4)}
 /* Codenames: team colour round each camera (beige = no team yet); whose turn it is glows amber outside it */
 .cam.tm{border-width:5px;border-color:var(--tc)}.cam.tm.turn{border-color:var(--tc);box-shadow:0 0 0 4px var(--amber),0 0 36px rgba(242,184,75,.65)}
@@ -168,12 +169,13 @@ function render(){
   const list=shown(),keep=new Set(),act=active();
   list.forEach(p=>{
     keep.add(p.id);let d=tiles[p.id];
-    if(!d){d=tiles[p.id]=document.createElement('div');d.className='cam gone';d.innerHTML='<video autoplay playsinline></video><div class=face></div><div class=pl>PLAYING</div><div class=tag></div>';$('#cams').append(d);const ms=vid.live.get(p.sid);if(ms)setTimeout(()=>attach(d,ms))}
+    if(!d){d=tiles[p.id]=document.createElement('div');d.className='cam gone';d.innerHTML='<video autoplay playsinline></video><div class=face></div><div class=pl>PLAYING</div><div class=ord hidden></div><div class=tag></div>';$('#cams').append(d);const ms=vid.live.get(p.sid);if(ms)setTimeout(()=>attach(d,ms))}
     const seat=S.seats.find(x=>x.personId===p.id);
     d.querySelector('.tag').innerHTML=`<span class=n>${esc(p.name)}</span>${seat&&seat.bgaName.toLowerCase().replace(/[^a-z0-9]/g,'')!==p.name.toLowerCase().replace(/[^a-z0-9]/g,'')?`<span class=b>${esc(seat.bgaName)}</span>`:''}`;
     d.classList.toggle('turn',S.scene==='game'&&act.includes(p.id));face(d,p);
     const gu=GUI(),gt=gu&&gu.tile?gu.tile(S,S.table,seat):null; // a game module's tags (President, Ja!…) and team colour (once roles are out)
     d.classList.toggle('tm',isCn()||!!(gt&&gt.team));d.style.setProperty('--tc',gt&&gt.team?gu.teamColor(gt.team):TC[seat&&seat.team||'none']);
+    {const o=d.querySelector('.ord'),n=gt&&S.scene==='game'&&gt.num||'';o.textContent=n;o.hidden=!n}
     if(gt&&S.scene==='game')d.querySelector('.tag').insertAdjacentHTML('beforeend',gt.tags.map(x=>'<span class=b>'+esc(x)+'</span>').join(''));
     if(isCn()&&seat&&seat.role==='spymasters')d.querySelector('.tag').insertAdjacentHTML('beforeend','<span class=b>Spymaster</span>');
   });
