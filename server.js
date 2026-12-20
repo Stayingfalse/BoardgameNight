@@ -476,6 +476,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/' && M === 'GET') return roomPage(req, res, null, '', 'index.html');
     if (p === '/health') return json(res, { ok: true, rooms: rooms.size, store: store.ok });
     if (p === '/time') return json(res, { now: Date.now() });
+    if (p.startsWith('/assets/cn/')) return serveFile(res, path.join(__dirname, 'assets', 'cn'), p.slice(11)); // Codenames board fonts (OFL / Apache 2.0)
     if (p.startsWith('/assets/sh/')) return serveFile(res, path.join(__dirname, 'assets', 'sh'), p.slice(11)); // Secret Hitler Online's art (CC BY-NC-SA)
     if (p.startsWith('/assets/')) return serveFile(res, path.join(__dirname, 'assets'), p.slice(8));
     if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }

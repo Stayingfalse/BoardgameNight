@@ -49,21 +49,19 @@ html.preview #hole::after{content:'BGA table shows here (OBS source "BGA table")
 #cnb{position:absolute;z-index:4;display:none;flex-direction:column;gap:14px;padding:16px;background:var(--bg);border-radius:10px;opacity:0;transition:opacity .4s}
 #cnb.on{display:flex;opacity:1}
 #cnb .hd{display:flex;align-items:center;gap:16px;min-height:var(--hh,64px)}
-#cnb .sc{font-weight:800;font-size:calc(var(--hh,64px)*.5);padding:4px 18px;border-radius:12px;color:#fff;white-space:nowrap}#cnb .sc small{font-size:.5em;opacity:.85;margin-left:6px;letter-spacing:.1em}
-#cnb .r{background:#c93c33}#cnb .b{background:#2f66c4}
+#cnb .sc{display:flex;align-items:center;gap:.3em;font-family:Oswald,var(--font);font-weight:700;font-size:calc(var(--hh,64px)*.56);line-height:1;padding:3px 18px 3px 6px;border-radius:12px;color:#fff;white-space:nowrap;
+ box-shadow:inset 0 -4px 0 rgba(0,0,0,.2),0 3px 10px rgba(0,0,0,.35)}#cnb .sc small{font-size:.42em;opacity:.85;letter-spacing:.14em;font-weight:500}
+#cnb .sc i{display:block;width:1.25em;height:1.25em;border-radius:50%;background:rgba(255,255,255,.2);overflow:hidden}#cnb .sc i svg{display:block;width:100%;height:100%}
+#cnb .r{background:linear-gradient(#d84a40,#a82820)}#cnb .b{background:linear-gradient(#4a80dc,#24529f)}
 #cnb .mid{flex:1;text-align:center;min-width:0;font-size:calc(var(--hh,64px)*.42);font-weight:700;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#cnb .mid b{color:var(--ink)}#cnb .clue{display:inline-block;color:#fff;padding:2px 18px;border-radius:10px;margin-right:12px;font-size:1.25em;letter-spacing:.06em;text-transform:uppercase}
+#cnb .mid b{color:var(--ink)}#cnb .clue{display:inline-block;position:relative;padding:2px 20px 2px 26px;border-radius:4px;margin-right:14px;font-family:'Special Elite',monospace;font-size:1.3em;letter-spacing:.06em;text-transform:uppercase;
+ color:#2a2418;background:linear-gradient(#fbf3df,#ecdcb6);box-shadow:inset 8px 0 0 var(--tc),0 3px 10px rgba(0,0,0,.4);transform:rotate(-1deg)}
 #cnb .grid{flex:1;display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(5,1fr);gap:var(--cg,10px);min-height:0}
-#cnb .card{border-radius:10px;display:flex;align-items:center;justify-content:center;text-align:center;padding:4px;background:#e8dcc0;color:#2a2418;font-weight:800;letter-spacing:.04em;
- text-transform:uppercase;font-size:var(--cf,24px);box-shadow:inset 0 -6px 0 rgba(0,0,0,.12);overflow:hidden;line-height:1.05;word-break:break-word;transition:background .4s,color .4s,filter .3s}
-#cnb .card.c-red{background:#c93c33;color:#ffe3e0}#cnb .card.c-blue{background:#2f66c4;color:#e0ebff}#cnb .card.c-neutral{background:#b9aa83;color:#4a4232}#cnb .card.c-black{background:#151515;color:#888}
-#cnb .card.rv{font-size:calc(var(--cf,24px)*.8)}#cnb .card.rv span{opacity:.7}
-#cnb .card.key{box-shadow:inset 0 0 0 5px var(--k);background:#e8dcc0;color:#2a2418}#cnb .card.key span{opacity:.55}
-#cnb .card{position:relative}
-#cnb .tips{position:absolute;left:5px;right:5px;bottom:max(3px,calc(var(--cf,24px)*.3));display:flex;justify-content:center;gap:4px;flex-wrap:nowrap;overflow:hidden}
+#cnb .card{padding:4px;font-size:var(--cf,24px);transition:filter .3s} /* the look is CN_ART's .cnk (assets/cn-art.js) */
+#cnb .tips{z-index:3;position:absolute;left:5px;right:5px;bottom:max(3px,calc(var(--cf,24px)*.3));display:flex;justify-content:center;gap:4px;flex-wrap:nowrap;overflow:hidden}
 #cnb .tip{font-size:max(12px,calc(var(--cf,24px)*.66));line-height:1.25;padding:2px 9px;border-radius:99px;color:#fff;background:var(--tc);letter-spacing:0;text-transform:none;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.35)}
-#cnb .card.tipped{padding-bottom:max(20px,calc(var(--cf,24px)*1.3));box-shadow:inset 0 -6px 0 rgba(0,0,0,.12),inset 0 0 0 3px var(--tc)}
-#cnb .card.last{box-shadow:0 0 0 4px var(--amber),0 0 22px 2px rgba(242,184,75,.6);z-index:1}#cnb .card.last span{opacity:.95}
+#cnb .card.tipped{padding-bottom:max(20px,calc(var(--cf,24px)*1.3));box-shadow:inset 0 -5px 0 rgba(90,66,24,.2),inset 0 0 0 4px var(--tc),0 2px 5px rgba(0,0,0,.35)}
+#cnb .card.last{box-shadow:0 0 0 4px var(--amber),0 0 22px 2px rgba(242,184,75,.6);z-index:1}
 #cnb .bd{flex:1;display:flex;flex-direction:column;min-height:0}
 #cnb .card.busy{transition:none}#cnb .card.lift{z-index:3;box-shadow:0 18px 40px rgba(0,0,0,.55),0 0 0 4px var(--amber),0 0 30px rgba(242,184,75,.7)}
 #cnb .grid.focus .card:not(.busy){filter:brightness(.55) saturate(.8)}
@@ -73,8 +71,10 @@ html.preview #hole::after{content:'BGA table shows here (OBS source "BGA table")
 #cnb .assn .eyes{animation:glare 1.2s ease-in-out infinite alternate}@keyframes glare{from{opacity:.55}to{opacity:1;filter:drop-shadow(0 0 6px #ff3b30)}}
 #cnb .assn .say{color:#ff3b30;font-weight:900;font-size:calc(var(--hh,64px)*1.05);letter-spacing:.14em;text-shadow:0 0 24px rgba(255,40,30,.6)}
 #cnb .assn .won{position:absolute;bottom:12%;color:#fff;font-weight:900;font-size:calc(var(--hh,64px)*1.1);padding:10px 40px;border-radius:16px;opacity:0;box-shadow:0 12px 40px rgba(0,0,0,.6)}
-#cnb .empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--dim);font-size:34px;font-weight:700}#cnb .empty b{font-size:90px;color:var(--ink);letter-spacing:.04em}
-#cnb .win{color:#fff;padding:4px 20px;border-radius:12px}
+#cnb .empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--dim);font-size:34px;font-family:'Special Elite',monospace}
+#cnb .empty b{font-family:Oswald,var(--font);font-weight:700;font-size:96px;color:#2a2418;letter-spacing:.12em;padding:6px 40px;background:linear-gradient(#f6ead0,#dcc69a);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.5);transform:rotate(-1.5deg)}
+#cnb .empty .agents{display:flex;gap:18px;height:150px}#cnb .empty .agents i{display:block;width:150px;border-radius:12px;overflow:hidden}#cnb .empty .agents svg{display:block;width:100%;height:100%}
+#cnb .win{color:#fff;padding:4px 20px;border-radius:12px;font-family:Oswald,var(--font);letter-spacing:.04em}
 /* a game module's board (assets/game-*.js), drawn in the hole like Codenames' */
 #gmb{position:absolute;z-index:4;display:none;flex-direction:column;gap:14px;padding:18px;background:var(--bg);border-radius:10px}
 #gmb.on{display:flex}
@@ -143,6 +143,7 @@ html.portrait #banner{top:470px;min-width:0;width:900px;padding:22px 30px}html.p
 <script src=/assets/vdo.js></script>
 <script src=/assets/music.js></script>
 <script src=/assets/game-ui.js></script>
+<script src=/assets/cn-art.js></script>
 <script src=/assets/game-secrethitler.js></script>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -290,13 +291,13 @@ function drawBoard(show){
   const hh=Math.max(44,Math.min(70,hole.h*.075)),gh=hole.h-32-hh-14,cg=Math.max(6,Math.min(12,hole.w/120)),ch=(gh-4*cg)/5,cw=(hole.w-32-4*cg)/5;
   el.style.setProperty('--hh',hh+'px');el.style.setProperty('--cg',cg+'px');el.style.setProperty('--cf',Math.max(12,Math.min(ch*.3,cw*.13))+'px');
   const names=(team,role)=>S.seats.filter(x=>x.team===team&&(!role||x.role===role)).map(x=>{const p=x.personId&&S.people.find(q=>q.id===x.personId);return p?p.name:x.bgaName});
-  const sc=(k,n)=>`<span class="sc ${k[0]}">${n==null?'':n}<small>${TN[k].toUpperCase()}</small></span>`;
+  const sc=(k,n)=>`<span class="sc ${k[0]}"><i>${CN_ART.icon(k)}</i><b>${n==null?'':n}</b><small>${TN[k].toUpperCase()}</small></span>`;
   let mid='';
   if(!c||t.status==='loading')mid='Connecting to the Codenames room…';
   else if(t.status==='recruiting')mid='Picking teams…';
   else if(t.status==='finished')mid=c.winner?`<span class=win style="background:${TC[c.winner]}">${TN[c.winner]} team wins!</span>${c.reason==='assassin'?' <b>The assassin was found</b>':''}`:'Game over';
   else if(c.role==='spymasters')mid=`<b style="color:${TC[c.team]}">${esc(names(c.team,'spymasters').join(' & ')||TN[c.team]+' spymaster')}</b> is thinking of a clue…`;
-  else mid=(c.clue?`<span class=clue style="background:${TC[c.team]}">${esc(c.clue.word)} · ${esc(c.clue.number)}</span>`:'')+`<b>${TN[c.team]} team</b> guessing${c.guessesLeft!=null?` · ${c.guessesLeft} left`:''}`;
+  else mid=(c.clue?`<span class=clue style="--tc:${TC[c.team]}">${esc(c.clue.word)} · ${esc(c.clue.number)}</span>`:'')+`<b>${TN[c.team]} team</b> guessing${c.guessesLeft!=null?` · ${c.guessesLeft} left`:''}`;
   const cards=c&&c.board&&c.board.length===25?c.board:null,over=t.status==='finished';
   // operatives' marks: a tag per player in their team's colour (up to 3, then +N)
   const seatOf=id=>S.seats.find(x=>String(x.bgaId)===String(id)),short=v=>{v=String(v||'').trim().split(/\s+/)[0]||'?';return v.length>9?v.slice(0,8)+'…':v};
@@ -305,17 +306,17 @@ function drawBoard(show){
   const last=c&&Number.isInteger(c.last)?c.last:null;
   if(!el.firstChild)el.innerHTML='<div class=hd></div><div class=bd></div>';
   const hd=`${sc('red',c&&c.remaining?c.remaining.red:'')}<div class=mid>${mid}</div>${sc('blue',c&&c.remaining?c.remaining.blue:'')}`,bd=el.lastChild;
-  if(!cards){cardsKey='';cardEls=[];bd.innerHTML=`<div class=empty><b>CODENAMES</b>${t.status==='recruiting'?'Teams are being picked':'Waiting for the game to start'}</div>`}
+  if(!cards){cardsKey='';cardEls=[];bd.innerHTML=`<div class=empty><div class=agents><i class="cnk c-red">${CN_ART.face('red',1)}</i><i class="cnk c-neutral">${CN_ART.face('neutral',2)}</i><i class="cnk c-blue">${CN_ART.face('blue',0)}</i></div><b>CODENAMES</b>${t.status==='recruiting'?'Teams are being picked':'Waiting for the game to start'}</div>`}
   else{
     const key=cards.map(k=>k.w).join('|'),fresh=key!==cardsKey;
-    if(fresh){cardsKey=key;bd.innerHTML='<div class=grid>'+'<div class=card><span></span><div class=tips></div></div>'.repeat(25)+'</div>';cardEls=[...bd.querySelectorAll('.card')]}
+    if(fresh){cardsKey=key;bd.innerHTML='<div class=grid>'+'<div class="card cnk"><i class=art></i><span></span><div class=tips></div></div>'.repeat(25)+'</div>';cardEls=[...bd.querySelectorAll('.card')]}
     const starts=cards.map((k,i)=>!fresh&&k.r&&cardEls[i]._r===false&&!cardEls[i]._busy),hold=flipping||starts.includes(true); // a flip this update holds every other card's change
     cards.forEach((k,i)=>{
       const d=cardEls[i],paint=()=>{
         const tp=!over&&!k.r&&k.t&&k.t.length,lc=i===last&&k.r,ky=!k.r&&k.c&&over;
-        d.className='card'+(k.r&&k.c?' rv c-'+k.c:'')+(ky?' key':'')+(tp?' tipped':'')+(lc?' last':'');
+        d.className='card cnk'+(k.r&&k.c?' rv c-'+k.c:'')+(ky?' key':'')+(tp?' tipped':'')+(lc?' last':'');
         d.style.cssText=(ky?'--k:'+(KC[k.c]||'#888')+';':'')+(tp?'--tc:'+(TC[c.team]||TC.none):'');
-        d.toggleAttribute('data-last',lc);d.firstChild.textContent=k.w;d.lastChild.innerHTML=tp?tipsHTML(k):'';
+        art(d,k.r&&k.c,i);d.toggleAttribute('data-last',lc);{const sp=d.querySelector('span');sp.textContent=k.w;sp.style.fontSize=k.r&&k.c?'':CN_ART.fit(k.w,10)}d.lastChild.innerHTML=tp?tipsHTML(k):'';
       };
       if(d._busy)d._next=paint;else if(starts[i])flipCard(d,paint,k.c,c.team);else if(hold)d._next=paint;else paint();
       d._r=k.r;
@@ -329,14 +330,16 @@ const ASSASSIN=`<svg viewBox="0 0 200 230" aria-hidden=true><defs><radialGradien
  <path d="M100 40c-28 0-44 26-42 58 2 30 20 52 42 52s40-22 42-52c2-32-14-58-42-58Z" fill=#000 />
  <path d="M70 96l26 8-4 7-24-6Z M130 96l-26 8 4 7 24-6Z" fill=#ff3b30 class=eyes />
  <path d="M150 230l-10-70 6-4 12 72Z" fill=#9aa0a8 /><path d="M136 158h22v7h-22Z" fill=#c93c33 /></svg>`;
+// the picture on a card (CN_ART): an agent, a passer-by or the assassin once it's revealed, nothing while face down
+function art(d,c,i){const a=d.querySelector('.art'),k=c?c+i:'';if(a._k!==k){a._k=k;a.innerHTML=c?CN_ART.face(c,i):''}}
 async function flipCard(d,paint,col,guessing){
   d._busy=true;d._next=null;flipping++;const g=d.parentNode,T=(y,s,r,ry)=>`perspective(900px) translateY(${y}px) scale(${s}) rotate(${r}deg) rotateY(${ry}deg)`;
-  d.className='card busy lift';d.style.cssText='';d.lastChild.innerHTML='';g.classList.add('focus'); // as it was, face down, while it lifts
+  d.className='card cnk busy lift';d.style.cssText='';d.lastChild.innerHTML='';art(d,null);g.classList.add('focus'); // as it was, face down, while it lifts
   const A=(el,kf,o)=>el.animate(kf,{fill:'forwards',...o}).finished,wait=ms=>new Promise(r=>setTimeout(r,ms)),black=col==='black';
   try{
     await A(d,[{transform:T(0,1,0,0)},{transform:T(-8,1.1,0,0),offset:.3},{transform:T(-8,1.1,-1.6,0),offset:.5},{transform:T(-8,1.1,1.6,0),offset:.7},{transform:T(-8,1.1,-.6,0),offset:.85},{transform:T(-8,1.1,0,0)}],{duration:900,easing:'ease-out'});
     await A(d,[{transform:T(-8,1.1,0,0)},{transform:T(-8,1.1,0,90)}],{duration:200,easing:'ease-in'});
-    if(black)d.className='card rv c-neutral busy lift';else{(d._next||paint)();d._next=null;d.classList.add('busy','lift')}
+    if(black){d.className='card cnk rv c-neutral busy lift';art(d,'neutral',cardEls.indexOf(d))}else{(d._next||paint)();d._next=null;d.classList.add('busy','lift')}
     await A(d,[{transform:T(-8,1.1,0,-90),filter:'brightness(1.8)'},{transform:T(-2,1.04,0,10),filter:'brightness(1.25)',offset:.65},{transform:T(0,1,0,0),filter:'brightness(1)'}],{duration:520,easing:'ease-out'});
     if(black)await assassin(d,paint,guessing,A,wait);
   }catch(e){}

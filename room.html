@@ -170,6 +170,7 @@ body.wide #side{width:66.667%}body.wide #pGame{container-type:inline-size}
 <script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.1/whep-client.js"></script>
 <script src=/assets/vdo.js></script>
 <script src=/assets/game-ui.js></script>
+<script src=/assets/cn-art.js></script>
 <script src=/assets/game-secrethitler.js></script>
 <script>
 // Flow: welcome (name) -> camera/mic setup -> join (a key from the server) -> waiting room until a host lets you in -> the room.
@@ -557,11 +558,12 @@ function drawGame(){
   const gu=GUI(),cnT=CN(),st=gu&&t.status==='recruiting'?[gu.picking,'amber']:STATUS[cnT&&t.status==='recruiting'?'picking':t.status]||STATUS.loading,mySeat=seatOf(m.id),opened=t.openedBy.includes(m.id),c=cnT&&t.cn;
   const where=gu?gu.site:cnT?'Codenames':'BGA',cnLine=gu?gu.line(S,t):!c?'':t.status==='playing'?`<div class=cnline><b class=r>Red ${c.remaining.red}</b><b class=b>Blue ${c.remaining.blue}</b><span>${esc(roleWord(c.team,c.role))} ${c.role==='spymasters'?'giving a clue':'guessing'}</span>${c.clue?`<span class=pill>Clue: ${esc(c.clue.word)} ${esc(c.clue.number)}</span>`:''}</div>`
     :t.status==='finished'&&c.winner?`<div class=cnline><b class=${c.winner==='red'?'r':'b'}>${TN[c.winner]} team won</b>${c.reason==='assassin'?'<span class=muted>(assassin)</span>':''}<span class=muted>"Play again" on Codenames starts the next game here.</span></div>`:'';
+  const cnBoard=cnT&&!gu&&c&&(t.status==='playing'||t.status==='finished')?CN_ART.mini(c,t.status==='finished'):''; // the public cards, with our art (assets/cn-art.js)
   const turnsNote=t.status==='playing'?(t.turns==='live'?'<span class="pill green">Live turns</span>':t.turns==='polling'?'<span class=pill>Turns every 30 s</span>':t.turns==='off'?'<span class=pill title="'+esc(t.note)+'">No live turns</span>':t.turns==='connecting'||t.turns==='retry'?'<span class=pill>Connecting to turns…</span>':''):'';
   box.innerHTML=hostTop+`
    <div class=card><div class=tcard>${t.box?`<img src="${esc(t.box)}" alt="" onerror="this.style.visibility='hidden'">`:'<img alt="">'}<div><div class=gn>${esc(t.gameName||(gu?gu.name:cnT?'Codenames':'BGA table'))}</div>
     <div class=meta><span class="pill ${st[1]}">${st[0]}</span>${turnsNote}${gu&&gu.inApp?'':`<span class="pill">${t.openedBy.length} of ${people().filter(p=>!p.away).length} opened it</span>`}</div></div></div>
-    ${cnLine}${t.error?`<p class="err small" style="margin:10px 0 0">${esc(t.error)}</p>`:''}${t.turns==='off'&&amHost()?`<p class="small muted" style="margin:10px 0 0">${esc(t.note)} Seats, results and the stream still work.</p>`:''}</div>
+    ${cnLine}${cnBoard}${t.error?`<p class="err small" style="margin:10px 0 0">${esc(t.error)}</p>`:''}${t.turns==='off'&&amHost()?`<p class="small muted" style="margin:10px 0 0">${esc(t.note)} Seats, results and the stream still work.</p>`:''}</div>
    ${gu&&gu.inApp?'<div id=gPlay></div>':`<div class=step><i>1</i><div><b>${gu?'Open '+gu.site:cnT?'Open the room on Codenames':'Open the table on BGA'}</b><div class="small muted">${opened?'Opened. You can open it again any time.':gu?gu.openHint:cnT?'It opens in a new tab. Pick your team and role there.':'It opens in a new tab (BGA can\'t be shown inside this page).'}</div>
     <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn ${opened?'':'pri'}" id=gOpen>${gu?gu.open:cnT?'Open Codenames ↗':'Open table on BGA ↗'}</button>${matchMedia('(min-width:900px)').matches?`<button class="btn ghost" id=gSide title="Opens ${where} in a window on the left two-thirds of your screen">Side by side</button>`:''}</div></div></div>
    <div class=step><i>2</i><div><b>${cnT||gu?'Which player is you?':'Which seat is you?'}</b><div class="small muted">${S.seats.length?(mySeat?'You are '+esc(mySeat.bgaName)+(cnT||gu?' in this '+(gu?'game.':'room.'):' at this table.'):gu?gu.claimHint:cnT?'Tap your Codenames name so everyone sees your team and when it\'s your turn.':'Tap your BGA name so everyone sees when it\'s your turn.'):gu?gu.noSeats:cnT?'Names show up here once people join the Codenames room.':'The seats show up here once players sit at the BGA table.'}</div>

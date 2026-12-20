@@ -143,11 +143,11 @@ ok(hx.find(t => t.n.startsWith('Cez')).x < hx.find(t => t.n.startsWith('Dan')).x
 await host.screenshot({ path: SHOTS + '/11b-host-codenames.png' });
 await cnc({ room: CR, reveal: 5 }); // FIRE, red: lifts, turns, lands; the score waits for it
 await ov.waitForSelector('#cnb .card.lift');
-{ const f = await ov.evaluate(() => { const cs = [...document.querySelectorAll('#cnb .card')]; return { i: cs.indexOf(document.querySelector('#cnb .card.lift')), dim: !!document.querySelector('#cnb .grid.focus'), red: document.querySelector('#cnb .sc.r').firstChild.textContent }; });
+{ const f = await ov.evaluate(() => { const cs = [...document.querySelectorAll('#cnb .card')]; return { i: cs.indexOf(document.querySelector('#cnb .card.lift')), dim: !!document.querySelector('#cnb .grid.focus'), red: document.querySelector('#cnb .sc.r b').textContent }; });
   ok(f.i === 5 && f.dim && f.red === '7', 'flip: FIRE lifts, board dims, score held back: ' + JSON.stringify(f)); }
 await sleep(450); await ov.screenshot({ path: SHOTS + '/13-overlay-codenames-flip.png' });
 await ov.waitForFunction(() => !document.querySelector('#cnb .card.busy') && !document.querySelector('#cnb .grid.focus'), null, { timeout: 5000 });
-{ const f = await ov.evaluate(() => { const cs = [...document.querySelectorAll('#cnb .card')]; return { rv: cs[5].className, last: cs.findIndex(e => e.hasAttribute('data-last')), red: document.querySelector('#cnb .sc.r').firstChild.textContent }; });
+{ const f = await ov.evaluate(() => { const cs = [...document.querySelectorAll('#cnb .card')]; return { rv: cs[5].className, last: cs.findIndex(e => e.hasAttribute('data-last')), red: document.querySelector('#cnb .sc.r b').textContent }; });
   ok(/c-red/.test(f.rv) && f.last === 5 && f.red === '6', 'flip: FIRE lands red and ringed, score now 6: ' + JSON.stringify(f)); }
 // the assassin (GHOST): turns over as a beige card, then the board goes dark, the assassin jumps out, Blue team wins
 await post(`/r/${code}/host`, { key: hk, action: 'stream', brk: false }); // the test's 1 s automatic Break would hide the board mid-sequence

@@ -112,7 +112,13 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   and pictures at `/r/CODE/av/av-*.jpg|png|webp`.
 - `assets/music.js`: StreamOverlay's music player (`MUSIC_PRESETS` stream-safe YouTube playlists, custom YouTube/audio links, `nmjMusic` with fades,
   skip-on-stall watchdog, blocked-sound detection). `musicKey(scene)` maps Break to the `brk` tickbox. The overlay plays it; hosts get "Listen here".
-- `assets/codenames.svg`: box art for Codenames tables. `assets/og.png`: the link-preview picture (1200×630, our own design, made once with Playwright).
+- `assets/cn-art.js` (`window.CN_ART`, loaded by room and overlay): the Codenames board's look, all our own (Codenames' official art isn't
+  openly licensed, so none of it is used): `.cnk` dossier-style word cards (manila paper, frame, eye mark; long words shrink with `fit(word,n)`
+  instead of breaking), and once revealed `face(c,i)`: an SVG figure on the team colour with a halftone, agents for red/blue (fedora, beret,
+  headset, bowler… picked by the card's place), passers-by for bystanders, the hooded assassin on black; the word moves to a typed label.
+  `icon(team)` for the score pills, `mini(cn, over)`: a small read-only board for the room page's Game tab (public cards only).
+  Fonts in `assets/cn/` (served by `/assets/cn/*`): Oswald (SIL OFL) for words and scores, Special Elite (Apache 2.0) for the clue and labels; licences beside them.
+- `assets/codenames.svg`: box art for Codenames tables (made from `CN_ART`'s figures). `assets/og.png`: the link-preview picture (1200×630, our own design, made once with Playwright).
 - `assets/app.css`: shared look (ground `#12141a`, amber `#f2b84b`).
 
 ## Rooms
