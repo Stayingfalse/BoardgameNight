@@ -97,7 +97,8 @@ const server = http.createServer(async (req, res) => {
   if (g) {
     const id = u.searchParams.get('table'), t = tables[id];
     if (!t) { res.writeHead(404); return res.end(); }
-    if (t.login) { res.writeHead(302, { Location: '/account?warn&redirect=' + encodeURIComponent(p + u.search) }); return res.end(); }
+    // like BGA as seen from a server: a page request with fetch()'s Sec-Fetch-Mode header goes to the login page (bga.js must not send it)
+    if (t.login || req.headers['sec-fetch-mode']) { res.writeHead(302, { Location: '/account?warn&redirect=' + encodeURIComponent(p + u.search) }); return res.end(); }
     const a = t.active.length > 1 ? `"gamestate":{"id":"20","active_player":"${t.active[0]}","type":"multipleactiveplayer","multiactive":[${t.active.map(x => '"' + x + '"').join(',')}]}` : `"gamestate":{"id":"10","active_player":"${t.active[0] || '0'}"}`;
     res.writeHead(200, { 'Content-Type': 'text/html' });
     return res.end(`<script>globalThis.gameui.completesetup("${t.game}","Game",${id},-12345,"${'a'.repeat(40)}");globalThis.gameui.current_player_name="Spectator123";

@@ -43,7 +43,7 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   Polls `tableinfos` (status, roster in `table_order`, final standings in `result.player[]` with `gamerank`); while playing, loads the game page
   (`/{server}/{game}?table=ID`), reads the spectator bootstrap (`gameui.completesetup(...)`, `current_player_name`, ws endpoint, `"gamestate"` +
   `"gamestates"` types + `"multiactive"`) and follows the Centrifugo websocket (`/table/t<ID>`: `gameStateChange`, `gameStateMultipleActiveUpdate`,
-  `tableInfosChanged`, "end of game"). After 4 failed reconnects it polls the game page every 30 s. `info.turns`: waiting/connecting/live/retry/polling/off/done.
+  `tableInfosChanged`, "end of game"). After 4 failed reconnects it polls the game page every 30 s. HTTP is `node:http(s)`, never `fetch` (see Known limits). `info.turns`: waiting/connecting/live/retry/polling/off/done.
 - `codenames.js`: Codenames rooms (protocol from the Discord bot's `docs/codenames-protocol.md`). `parseLink` (`codenames.game/r/<words-with-dashes>`),
   `watch(room, cb)`: one shared watcher per room that joins it as a spectator called `🤖 Boardgame Night` (Socket.IO v4 over a websocket, namespace `/cno2`:
   lobby → `updateServerURL` → shard → `createdMatch` → `sync` → `patch` (RFC 6902, `_stateID` checked, resync when out of step), `matchData`, `playNextMatch`).
@@ -140,7 +140,7 @@ person's unique name in the game, ≤12 chars, kept in `table.names`; only for p
 Hosts: `POST /r/CODE/host {key, action}`: `admit|deny {id}`, `table {url}` (BGA table or Codenames room), `nextGame`, `refresh`, `finish {winners?|team?}` (Codenames: `team` red|blue), `delGame {i}`, `winner {i,bgaId}`,
 `assign {bgaId, personId|null}`, `role {id, role}`, `owner {id}` (owner only), `remove {id}`, `away {id,away}`, `mute {id,muted}`, `scene {scene}`,
 `countdown {min|add|clear, auto?}`, `room {name}`, `stream {title,sub,endTitle,endSub,brk,game}`, `vdo {mode,res,kbps,liteKbps,mcBase}`,
-`obs {cmd:reload|sync}`, `bg {mode,url,zoom,x,y,dim,blur,game}` (url: http(s) or the room's own upload), `music {src,url,credit,vol,starting,brk,ending,shuffle,show,paused}`,
+`obs {cmd:reload|sync|login, on}` (login: OBS's BGA source shows BGA's sign-in page for up to 20 min), `bg {mode,url,zoom,x,y,dim,blur,game}` (url: http(s) or the room's own upload), `music {src,url,credit,vol,starting,brk,ending,shuffle,show,paused}`,
 `shNew` (opens a new Secret Hitler lobby as the table), `banner {title,sub,color:blue|amber|green|red,sec}` (fx `banner`: big on the overlay, a toast on room pages; the 🏳 button in the host bar), `summary` (returns tonight's JSON), `close` (owner only). Operator: `/admin`, `POST /admin/close {code}` (Basic auth, `ADMIN_PASSWORD`).
 
 ## Automatic scenes
@@ -176,8 +176,14 @@ window (a spare BGA account); OBS keeps the cookie between restarts. Done turns 
 ## Known limits (found while building)
 - BGA blocks iframes (`X-Frame-Options: SAMEORIGIN`), so the table opens in a tab/popup (`window.open(url,'bga')`).
 - From this dev sandbox, BGA sent anonymous visitors of every live game page to its login page (`/account?warn&redirect=…`), so live turns couldn't be
-  tried against real BGA here; `tableinfos` (status, players, results) worked. On a server where the same happens, live turns show "No live turns"
-  and everything else works. `BGA_COOKIE` (cookie header of a separate BGA account that never plays) may get past it; untested.
+  tried against real BGA here; `tableinfos` (status, players, results) worked. Production hit the same wall while the Discord bot, on the same
+  server, didn't: the one difference in the requests was `Sec-Fetch-Mode: cors`, which Node's `fetch` always adds (no browser sends it when it
+  opens a page). So `bga.js` uses plain `node:http(s)` with the bot's headers in its order (and `HTTPS_PROXY` by CONNECT), and loads the game page
+  on the `tableview` host in the same cookie session, like the bot. `fake-bga.js` sends a game-page request carrying `Sec-Fetch-Mode` to its login
+  page, so the tests catch it coming back. Not yet confirmed against real BGA from production (this sandbox's network gets the wall even with the
+  bot's own Python client). When the wall is still there, live turns are off with a note and the watcher tries again every 10 minutes; the server log
+  says `bga <id>: game page sent to /account (login wall)` once per table. `BGA_COOKIE` (cookie header of a separate BGA account that never plays)
+  may also get past it; untested.
 - Secret Hitler: the game server (`secret-hitler/`, Java 17) is our copy of Secret Hitler Online's backend (CC BY-NC-SA 4.0: credit, non-commercial,
   changes listed in `secret-hitler/BOARDGAME-NIGHT.md`). Players' votes reach other players' sockets during a vote (upstream behaviour); the
   spectator feed hides them. Not built with Docker here (no daemon); the jar and its own tests were built and run with Gradle 8.

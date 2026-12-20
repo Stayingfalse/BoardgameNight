@@ -48,15 +48,46 @@ const statusOf = s => ['open', 'new', 'pending', 'setup', 'asyncinit', 'init'].i
   : ['play', 'asyncplay'].includes(s) ? 'playing' : ['finished', 'archive', 'end'].includes(s) ? 'finished' : 'loading';
 
 // ---- HTTP with a cookie jar (BGA needs the session cookie it sets on the first page for the XHR endpoint)
+// Plain node:http(s), not fetch: fetch always adds "Sec-Fetch-Mode: cors", which no browser sends when it opens a page, and
+// BGA sent our game-page requests to its login page while the Discord bot (Python requests: no Sec-Fetch headers) got the
+// spectator page from the same server. The headers below are the bot's, in its order. HTTPS_PROXY is honoured (CONNECT).
+const http_ = require('http'), https_ = require('https'), zlib = require('zlib'), net = require('net');
+function tunnel(host, port) {
+  const px = process.env.HTTPS_PROXY || process.env.https_proxy; if (!px) return null;
+  const no = (process.env.NO_PROXY || process.env.no_proxy || '').split(',').map(x => x.trim().replace(/^\./, '')).filter(Boolean);
+  if (no.some(n => n === '*' || host === n || host.endsWith('.' + n))) return null;
+  const pu = new URL(px);
+  return new Promise((ok, bad) => {
+    const auth = pu.username ? { 'Proxy-Authorization': 'Basic ' + Buffer.from(decodeURIComponent(pu.username) + ':' + decodeURIComponent(pu.password)).toString('base64') } : {};
+    const q = (pu.protocol === 'https:' ? https_ : http_).request({ host: pu.hostname, port: pu.port || (pu.protocol === 'https:' ? 443 : 80), method: 'CONNECT', path: host + ':' + port, headers: { Host: host + ':' + port, ...auth } });
+    q.on('connect', (r, sock) => r.statusCode === 200 ? ok(sock) : (sock.destroy(), bad(new Error('proxy ' + r.statusCode))));
+    q.on('error', bad); q.setTimeout(15000, () => q.destroy(new Error('proxy timeout'))); q.end();
+  });
+}
+async function request(u, headers) {
+  const url = new URL(u), sec = url.protocol === 'https:', port = +url.port || (sec ? 443 : 80);
+  const sock = sec ? await tunnel(url.hostname, port) : null;
+  return new Promise((ok, bad) => {
+    const q = (sec ? https_ : http_).request({ host: url.hostname, port, path: url.pathname + url.search, method: 'GET', headers, servername: url.hostname, ...(sock ? { socket: sock, agent: false } : {}) }, r => {
+      const enc = String(r.headers['content-encoding'] || '').toLowerCase();
+      const body = enc === 'gzip' ? r.pipe(zlib.createGunzip()) : enc === 'deflate' ? r.pipe(zlib.createInflate()) : enc === 'br' ? r.pipe(zlib.createBrotliDecompress()) : r;
+      const parts = []; body.on('data', c => parts.push(c)); body.on('error', bad);
+      body.on('end', () => { const buf = Buffer.concat(parts).toString('utf8'); ok({ status: r.statusCode, headers: r.headers, text: async () => buf, json: async () => JSON.parse(buf) }); });
+    });
+    q.on('error', bad); q.setTimeout(15000, () => q.destroy(new Error('timeout'))); q.end();
+  });
+}
 function client() {
   const jar = {};
   const ck = () => [COOKIE, ...Object.entries(jar).map(([k, v]) => k + '=' + v)].filter(Boolean).join('; ');
-  const take = r => { for (const c of (r.headers.getSetCookie ? r.headers.getSetCookie() : [])) { const kv = c.split(';')[0], i = kv.indexOf('='); if (i > 0) jar[kv.slice(0, i).trim()] = kv.slice(i + 1); } };
+  const take = r => { let sc = r.headers['set-cookie'] || []; if (!Array.isArray(sc)) sc = [sc]; for (const c of sc) { const kv = String(c).split(';')[0], i = kv.indexOf('='); if (i > 0) jar[kv.slice(0, i).trim()] = kv.slice(i + 1); } };
   async function get(u, h = {}) {
     for (let i = 0; i < 6; i++) {
-      const r = await fetch(u, { headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml,*/*;q=0.8', 'Accept-Language': 'en', 'Cache-Control': 'no-cache', Cookie: ck(), ...h }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+      const host = new URL(u).host, c = ck();
+      const r = await request(u, { Host: host, 'User-Agent': UA, 'Accept-Encoding': 'gzip, deflate', Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        Connection: 'close', 'Accept-Language': 'en,en-US;q=0.9,fr;q=0.8,fr-FR;q=0.7', 'Cache-Control': 'no-cache', Pragma: 'no-cache', ...(c ? { Cookie: c } : {}), ...h });
       take(r);
-      const loc = r.status >= 300 && r.status < 400 && r.headers.get('location');
+      const loc = r.status >= 300 && r.status < 400 && r.headers.location;
       if (loc) { u = new URL(loc, u).href; continue; }
       r.finalUrl = u; return r;
     }
@@ -101,7 +132,7 @@ function watch(id, cb) {
 }
 function makeWatcher(id) {
   const info = { id, status: 'loading', game: '', gameName: '', server: '', players: [], result: null, active: null, turns: 'waiting', note: '', error: '' };
-  const subs = new Set(); let http = client(), token = '', pollT = null, stopped = false, ws = null, wsTry = 0, pageT = null, sig = '', fails = 0;
+  const subs = new Set(); let http = client(), token = '', pollT = null, stopped = false, ws = null, wsTry = 0, pageT = null, sig = '', fails = 0, loginLogged = false;
   const emit = () => { const s = JSON.stringify(info); if (s === sig) return; sig = s; for (const f of subs) try { f(info); } catch (e) { console.error('bga watcher callback', e); } };
   async function fetchInfo() {
     if (!token) {
@@ -134,8 +165,8 @@ function makeWatcher(id) {
   // live turns: load the game page as a spectator, take the current state from it, then follow the websocket
   async function loadPage() {
     if (!info.server || !info.game) await poll();
-    const r = await http.get(spectUrl(info)); const html = await r.text();
-    if (/\/account|\/welcome|\/login/.test(new URL(r.finalUrl).pathname)) { const e = new Error('login'); e.login = true; throw e; }
+    const r = await http.get(`${INFO_BASE}/${info.server}/${info.game}?table=${id}`); const html = await r.text(); // same host and session as tableview, like the bot
+    if (/\/account|\/welcome|\/login/.test(new URL(r.finalUrl).pathname)) { if (!loginLogged) { loginLogged = true; console.log(`bga ${id}: game page sent to ${new URL(r.finalUrl).pathname} (login wall)`); } const e = new Error('login'); e.login = true; throw e; }
     const b = parsePage(html); if (!b) throw new Error('This table has no spectator view (spectators may be off)');
     return b;
   }
@@ -145,7 +176,7 @@ function makeWatcher(id) {
     let b;
     try { b = await loadPage(); }
     catch (e) {
-      if (e.login) { info.turns = 'off'; info.note = 'BGA asks this server to log in before it can watch the game, so live turns are off.'; info.active = null; emit(); return; }
+      if (e.login) return loginWall();
       info.turns = 'retry'; info.note = String(e.message || e); emit(); pageT = setTimeout(() => { pageT = null; startTurns(); }, 60e3 * K); return;
     }
     info.note = ''; if (b.active) info.active = b.active; emit();
@@ -191,13 +222,18 @@ function makeWatcher(id) {
     } else if (type === 'gameStateMultipleActiveUpdate' && Array.isArray(a)) { info.active = a.map(String); emit(); }
     else if (type === 'tableInfosChanged' || (type === 'simpleNote' && /end of game/i.test(JSON.stringify(a || '')))) setTimeout(poll, 2000);
   }
+  // BGA sent the game page to its login page: no live turns for now, try again in 10 minutes (it isn't always the same answer)
+  function loginWall() {
+    info.turns = 'off'; info.note = 'BGA asks this server to log in before it can watch the game, so live turns are off for now (trying again every 10 minutes).'; info.active = null; emit();
+    clearTimeout(pageT); pageT = setTimeout(() => { pageT = null; if (!stopped && info.status === 'playing' && !ws) startTurns(); }, 600e3 * K);
+  }
   function pagePoll() {
     if (stopped || info.status === 'finished') return;
     info.turns = 'polling'; emit();
     const tick = async () => {
       pageT = null; if (stopped || info.status === 'finished') return;
       try { const b = await loadPage(); if (b.active) info.active = b.active; info.turns = 'polling'; emit(); }
-      catch (e) { if (e.login) { info.turns = 'off'; info.note = 'BGA asks this server to log in before it can watch the game, so live turns are off.'; info.active = null; emit(); return; } }
+      catch (e) { if (e.login) return loginWall(); }
       pageT = setTimeout(tick, 30e3 * K);
     };
     pageT = setTimeout(tick, 30e3 * K);
