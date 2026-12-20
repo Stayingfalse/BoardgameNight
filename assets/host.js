@@ -45,6 +45,7 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
   }
 
   // ---- Game tab: the link box, seat pickers, tonight's list
+  const loginOn = () => !!S.obsLogin && Date.now() - S.obsLogin < 20 * 60e3; // the server's limit too
   window.hostGameTop = () => {
     if (!H()) return '';
     const t = S.table, cnT = t && t.kind === 'codenames', gu = t && window.GAME_UI && GAME_UI[t.kind], src = gu ? gu.site : cnT ? 'Codenames' : 'BGA';
@@ -88,18 +89,19 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
   };
 
   // ---- camera tile menu
-  window.hostTile = (id, el) => {
+  window.hostTile = (id, el, top, wireTop) => {
     if (!H()) return;
     const p = byId(id), m = mine(); if (!p) return;
     const seat = seatOf(p.id), isMe = p.id === m.id;
     const seatSel = S.seats.length ? `<div class=small style="padding:6px 10px 0;color:var(--dim)">BGA seat</div><select class=field id=tSeat><option value="">None</option>${S.seats.map(x => {
       const o = x.personId && x.personId !== p.id && byId(x.personId); return `<option value="${esc(x.bgaId)}"${seat && seat.bgaId === x.bgaId ? ' selected' : ''}>${esc(x.bgaName)}${o ? ' (' + esc(o.name) + ')' : ''}</option>`; }).join('')}</select>` : '';
-    menuAt(el, `<div class=mh>${esc(p.name)}${p.role === 'owner' ? ' · owner' : p.role === 'host' ? ' · host' : ''}</div>${seatSel}
+    menuAt(el, `<div class=mh>${esc(p.name)}${p.role === 'owner' ? ' · owner' : p.role === 'host' ? ' · host' : ''}</div>${top || ''}${top ? '<div class=sep></div>' : ''}${seatSel}
       <button data-t=away>${p.away ? '✅ Playing this game' : '💤 Not playing this game'}</button>
       <button data-t=mute>${p.muted ? '🔊 Unmute on stream' : '🔇 Mute on stream'}</button>
       ${p.role === 'owner' ? '' : `<button data-t=role>${p.role === 'host' ? '⬇ Remove co-host' : '⭐ Make co-host'}</button>`}
       ${m.role === 'owner' && !isMe ? '<button data-t=owner>👑 Make owner</button>' : ''}
       ${p.role === 'owner' || isMe ? '' : '<div class=sep></div><button data-t=remove class=danger>Remove from room</button>'}`, menu => {
+      if (wireTop) wireTop(menu);
       const ss = menu.querySelector('#tSeat');
       if (ss) ss.onchange = () => {
         if (ss.value) hostCall('assign', { bgaId: ss.value, personId: p.id }); else if (seat) hostCall('assign', { bgaId: seat.bgaId, personId: null });
@@ -212,7 +214,7 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
   const BG0 = { mode: 'default', url: '', zoom: 1, x: 50, y: 50, dim: 0, blur: 0, game: false };
   const bgSliders = [['zoom', 'Zoom', 1, 2.5, .05], ['x', 'Left ↔ right', 0, 100, 1], ['y', 'Top ↕ bottom', 0, 100, 1], ['dim', 'Darken', 0, .85, .05], ['blur', 'Blur', 0, 20, 1]];
   function bgHTML() {
-    const g = Object.assign({}, BG0, S.bg), own = /^\/r\/[A-Z0-9]{6}\/av\/bg-/.test(g.url);
+    const g = Object.assign({}, BG0, S.bg), own = /^\/r\/[A-Z0-9]{3,20}\/av\/bg-/.test(g.url);
     return `<div class=sec><h3>Background</h3>
       <select class=field id=bgMode><option value=default>Boardgame Night glow</option><option value=gradient>Drifting gradient</option><option value=custom>Picture</option></select>
       ${g.mode === 'custom' ? `${g.url ? `<div class=bgprev style="background-image:url(${esc(JSON.stringify(g.url))});background-position:${g.x}% ${g.y}%"></div>` : ''}
@@ -249,7 +251,7 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
   let streamSig = '';
   function drawStream() {
     const box = $('#pStream'); if (box.hidden) return;
-    const sig = JSON.stringify([S.scene, S.start, S.end, S.auto, S.obs, S.vdo, S.name, mine().role, S.store, S.music, S.bg]);
+    const sig = JSON.stringify([S.scene, S.start, S.end, S.auto, S.obs, S.obsLogin, S.vdo, S.name, mine().role, S.store, S.music, S.bg]);
     if (sig === streamSig) return;
     if (box.contains(document.activeElement) && document.activeElement.matches('input:not([type]),input[type=text],input[type=range],textarea')) return; // don't redraw under someone typing or dragging
     streamSig = sig;
@@ -267,10 +269,20 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
      <div class=sec><h3>OBS</h3>
       <label class=lb>Overlay (Browser source, 1920×1080, on top)</label>${cp('oL', base + '/overlay')}
       <label class=lb>Portrait overlay (1080×1920)</label>${cp('oP', base + '/overlay/portrait')}
-      <label class=lb>BGA table (Browser source under the overlay, logged out of BGA)</label>${cp('oB', base + '/bga')}
+      <label class=lb>BGA table (Browser source under the overlay)</label>${cp('oB', base + '/bga')}
       <p class="small muted" style="margin:8px 0 0">To switch tables by itself, turn on OBS's WebSocket server (Tools → WebSocket Server Settings), name the BGA source <b>BGA table</b>, and add <span class=code>#obs=PASSWORD</span> to the overlay's URL. Without it, tick "Refresh browser when scene becomes active" on the BGA source.</p>
       <div style="margin-top:8px">${obsSeen ? (S.obs.ok ? '<span class="pill green">OBS connected</span>' : `<span class="pill red">OBS: ${esc(S.obs.msg || 'not connected')}</span>`) : '<span class=pill>No overlay with an OBS password running</span>'}
-       <button class="btn sm ghost" id=sReload>Reload BGA source</button></div>${obsSeen && S.obs.hole && S.obs.hole.w ? `<p class="small muted" style="margin:6px 0 0">Table area: ${S.obs.hole.w}×${S.obs.hole.h} at ${S.obs.hole.x},${S.obs.hole.y}</p>` : ''}</div>
+       <button class="btn sm ghost" id=sReload>Reload BGA source</button></div>${obsSeen && S.obs.hole && S.obs.hole.w ? `<p class="small muted" style="margin:6px 0 0">Table area: ${S.obs.hole.w}×${S.obs.hole.h} at ${S.obs.hole.x},${S.obs.hole.y}</p>` : ''}
+      <label class=lb style="margin-top:14px">Sign OBS in to BGA</label>
+      <p class="small muted" style="margin:0">BGA only shows a table to signed-in visitors, so OBS's BGA source needs an account. Use a spare BGA account that doesn't play tonight (it shows up as a spectator). Sign in once: OBS remembers it, also after a restart.</p>
+      ${loginOn() ? `<div class=box style="margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--bg3)"><span class="pill amber">BGA's sign-in page is in OBS</span>
+        <ol class=small style="margin:8px 0 8px 18px;padding:0">
+         <li>In OBS, right-click the <b>BGA table</b> source → <b>Interact</b>.</li>
+         <li>Sign in with the spare account (tick "Remember me"). If you see BGA's home page, you're already signed in.</li>
+         <li>Close the Interact window and click Done.</li></ol>
+        <p class="small muted" style="margin:0 0 8px">${obsSeen && S.obs.ok ? 'The sign-in page is in the BGA source now. On the Game scene viewers see it in the table area, so do this on Starting or Break, or before you go live.' : 'No overlay with an OBS password is running, so OBS won\'t switch by itself: in the BGA source\'s properties click "Refresh cache of current page" (it opens the sign-in page), then sign in as above.'}</p>
+        <button class="btn sm pri" id=sLoginDone>Done</button></div>`
+        : `<div style="margin-top:8px"><button class="btn sm" id=sLogin>Sign OBS in to BGA…</button></div>`}</div>
      ${bgHTML()}
      ${musicHTML()}
      <div class=sec><h3>Screens</h3>
@@ -295,6 +307,9 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
     $('#sBrk').onchange = e => hostCall('stream', { brk: e.target.checked });
     $('#sGame').onchange = e => hostCall('stream', { game: e.target.checked });
     $('#sReload').onclick = e => hostCall('obs', { cmd: 'reload' }, e.target);
+    const li = $('#sLogin'), ld = $('#sLoginDone');
+    if (li) li.onclick = e => hostCall('obs', { cmd: 'login', on: true }, e.target);
+    if (ld) ld.onclick = async e => { if (await hostCall('obs', { cmd: 'login', on: false }, e.target)) { await hostCall('obs', { cmd: 'reload' }); toast('OBS is back on the table', 'If the table still asks you to sign in, try again'); } };
     $('#sSave').onclick = async e => { if (await hostCall('stream', { title: $('#sT1').value, sub: $('#sS1').value, endTitle: $('#sT2').value, endSub: $('#sS2').value }, e.target)) { e.target.blur(); toast('Saved'); } };
     $('#vMode').onchange = e => hostCall('vdo', { mode: e.target.value });
     $('#vRes').onchange = e => hostCall('vdo', { res: +e.target.value });

@@ -43,7 +43,7 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   Polls `tableinfos` (status, roster in `table_order`, final standings in `result.player[]` with `gamerank`); while playing, loads the game page
   (`/{server}/{game}?table=ID`), reads the spectator bootstrap (`gameui.completesetup(...)`, `current_player_name`, ws endpoint, `"gamestate"` +
   `"gamestates"` types + `"multiactive"`) and follows the Centrifugo websocket (`/table/t<ID>`: `gameStateChange`, `gameStateMultipleActiveUpdate`,
-  `tableInfosChanged`, "end of game"). After 4 failed reconnects it polls the game page every 30 s. `info.turns`: waiting/connecting/live/retry/polling/off/done.
+  `tableInfosChanged`, "end of game"). After 4 failed reconnects it polls the game page every 30 s. HTTP is `node:http(s)`, never `fetch` (see Known limits). `info.turns`: waiting/connecting/live/retry/polling/off/done.
 - `codenames.js`: Codenames rooms (protocol from the Discord bot's `docs/codenames-protocol.md`). `parseLink` (`codenames.game/r/<words-with-dashes>`),
   `watch(room, cb)`: one shared watcher per room that joins it as a spectator called `🤖 Boardgame Night` (Socket.IO v4 over a websocket, namespace `/cno2`:
   lobby → `updateServerURL` → shard → `createdMatch` → `sync` → `patch` (RFC 6902, `_stateID` checked, resync when out of step), `matchData`, `playNextMatch`).
@@ -72,9 +72,19 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   "Bot N" players fill in below 5). Screens: role card (hidden until tapped; teammates), nominate, Ja/Nein, discard, enact (+ veto at 5
   fascist policies), veto answer, peek, investigate (result private), execute (tap twice), special election, end term, game over with roles,
   "Back to the lobby" (`get-state`: after a game the server is back in the lobby but only says so on the next update).
+  **Art**: Secret Hitler Online's pictures (boards, policy tiles and cards, election tracker, piles, role cards in an envelope, Ja!/Nein cards,
+  victory banners) and its font Germania One (OFL), in `assets/sh/` (WebP, made from the upstream PNGs; served by `/assets/sh/*`), credited under the
+  panel and on the overlay board (CC BY-NC-SA). `paintBoard(el, sh)` draws the two boards from the public `table.sh` (Fascist board by player count;
+  tiles at the upstream positions; a new tile drops in, the tracker slides), for everyone in the Game tab (playing or not) and on the overlay.
+  **Turn order**: the game server shuffles the seating at every start (`Lobby.startNewGame`) and the Presidency passes along `playerOrder`
+  (= `seats[].order`). During a game (`inGame`) the room page and the overlay put the cameras in that order (`GAME_UI.order`; the overlay
+  already sorts by seat) with a numbered badge (`tile().num` → `.ord`), and the Game tab shows "Turn order 1 A → 2 B … ↺" (President
+  highlighted, executed struck through, computer players by name). BGA and Codenames keep their camera order.
 - `index.html`: start page: your rooms (from `localStorage bgn.rooms`, checked against the server), Join a room (code), Host a room (→ code, links).
 - `room.html`: the app for everyone at `/r/CODE`: welcome → camera/mic setup → join → waiting room → the room (camera grid, Game tab: open the table,
-  claim your seat, tonight's games; "Your turn" banner; status chip). Codenames: cameras split red left / blue right, no team in a strip below,
+  claim your seat, tonight's games; "Your turn" banner; status chip). Tapping someone else's camera gives your own volume for them
+  (0–200%, `bgn.vol.<room>` in localStorage, `🔉 N%` tag; up to 100% = the video's volume, louder or on iPhones (volume read-only) = a Web Audio
+  gain node with the video muted; `applyVol`, `tileMenu`); hosts get their tile menu (`hostTile(id, el, top, wireTop)`) under it. Codenames: cameras split red left / blue right, no team in a strip below,
   team-coloured borders (red `#e0463c`, blue `#3f7fe0`, beige `#d8c7a3` for no team), "Spymaster" tags, a score/clue line in the Game tab. Setup/video/voice code comes from StreamOverlay's play page.
 - `assets/host.js`: host tools, inert unless this person is owner/host: scene buttons, join requests (badge, toast, camera previews), link box,
   Next game, Record result, Refresh, seat pickers, camera tile menu (seat, not playing, mute on stream, co-host, owner, remove), ⋯ extras
@@ -95,7 +105,7 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   and pictures at `/r/CODE/av/av-*.jpg|png|webp`.
 - `assets/music.js`: StreamOverlay's music player (`MUSIC_PRESETS` stream-safe YouTube playlists, custom YouTube/audio links, `nmjMusic` with fades,
   skip-on-stall watchdog, blocked-sound detection). `musicKey(scene)` maps Break to the `brk` tickbox. The overlay plays it; hosts get "Listen here".
-- `assets/codenames.svg`: box art for Codenames tables.
+- `assets/codenames.svg`: box art for Codenames tables. `assets/og.png`: the link-preview picture (1200×630, our own design, made once with Playwright).
 - `assets/app.css`: shared look (ground `#12141a`, amber `#f2b84b`).
 
 ## Rooms
@@ -140,18 +150,28 @@ person's unique name in the game, ≤12 chars, kept in `table.names`; only for p
 Hosts: `POST /r/CODE/host {key, action}`: `admit|deny {id}`, `table {url}` (BGA table or Codenames room), `nextGame`, `refresh`, `finish {winners?|team?}` (Codenames: `team` red|blue), `delGame {i}`, `winner {i,bgaId}`,
 `assign {bgaId, personId|null}`, `role {id, role}`, `owner {id}` (owner only), `remove {id}`, `away {id,away}`, `mute {id,muted}`, `scene {scene}`,
 `countdown {min|add|clear, auto?}`, `room {name}`, `stream {title,sub,endTitle,endSub,brk,game}`, `vdo {mode,res,kbps,liteKbps,mcBase}`,
-`obs {cmd:reload|sync}`, `bg {mode,url,zoom,x,y,dim,blur,game}` (url: http(s) or the room's own upload), `music {src,url,credit,vol,starting,brk,ending,shuffle,show,paused}`,
+`obs {cmd:reload|sync|login, on}` (login: OBS's BGA source shows BGA's sign-in page for up to 20 min), `bg {mode,url,zoom,x,y,dim,blur,game}` (url: http(s) or the room's own upload), `music {src,url,credit,vol,starting,brk,ending,shuffle,show,paused}`,
 `shNew` (opens a new Secret Hitler lobby as the table), `banner {title,sub,color:blue|amber|green|red,sec}` (fx `banner`: big on the overlay, a toast on room pages; the 🏳 button in the host bar), `summary` (returns tonight's JSON), `close` (owner only). Operator: `/admin`, `POST /admin/close {code}` (Basic auth, `ADMIN_PASSWORD`).
 
 ## Automatic scenes
 Table finishes → recorded in `games[]`; if `auto.brk` and the scene is Game, Break after `BREAK_DELAY` (20 s). Table starts playing → if `auto.game`
 and the scene is Break, Game. Countdown with `start.auto` → Game at zero. Ending is always manual (the host clicks it twice).
 
+## Link previews
+`/` and `/r/CODE` are served with Open Graph tags written in (`roomPage`, `preview` in server.js; the page files are read once and cached):
+title "Room · N people in", description: who's online now (🟢), who else is in the room (not away), the table's game, tonight's games. A room
+that isn't open says so. `og:image` = `/assets/og.png`, absolute from `X-Forwarded-Host/Proto` or `Host`. Every name goes through `esc()`.
+Discord and others cache a link's preview for a while, so it shows who was in when the link was first posted there.
+
 ## OBS
 Overlay URL `/r/CODE/overlay#obs=PASSWORD` (also `&source=Name`, `&port=4455`): connects to obs-websocket v5 at `ws://127.0.0.1:PORT` (auth with
 crypto.subtle), finds the "BGA table" source in the current program scene, sets its `url` and `width/height` to the hole, moves it to the hole
 (`SetSceneItemTransform`), and enables it only on Game with a table. Host "Reload BGA source" → `PressInputPropertiesButton refreshnocache`.
-The fragment never reaches the server. Fallback without obs-websocket: point the source at `/r/CODE/bga` and tick "Refresh browser when scene becomes active".
+The fragment never reaches the server.
+**Signing OBS in to BGA**: BGA only shows tables to signed-in visitors. Host Stream tab "Sign OBS in to BGA…" → `obs {cmd:'login', on}` sets
+`s.obsLogin` (a time; on for 20 minutes at most, `obsLoginOn`): the overlay puts `https://boardgamearena.com/account` in the BGA source and shows
+it (the table area, or 1280×800 at 40,40 when there's no hole), and `/r/CODE/bga` redirects there too. The host signs in with OBS's Interact
+window (a spare BGA account); OBS keeps the cookie between restarts. Done turns it off and reloads the source. Fallback without obs-websocket: point the source at `/r/CODE/bga` and tick "Refresh browser when scene becomes active".
 
 ## Security rules
 - Keys are private: `pub()` strips them; `/join` and `/me` return only the caller's own. Keys travel in POST bodies, the `X-Key` header, the SSE query
@@ -166,8 +186,14 @@ The fragment never reaches the server. Fallback without obs-websocket: point the
 ## Known limits (found while building)
 - BGA blocks iframes (`X-Frame-Options: SAMEORIGIN`), so the table opens in a tab/popup (`window.open(url,'bga')`).
 - From this dev sandbox, BGA sent anonymous visitors of every live game page to its login page (`/account?warn&redirect=…`), so live turns couldn't be
-  tried against real BGA here; `tableinfos` (status, players, results) worked. On a server where the same happens, live turns show "No live turns"
-  and everything else works. `BGA_COOKIE` (cookie header of a separate BGA account that never plays) may get past it; untested.
+  tried against real BGA here; `tableinfos` (status, players, results) worked. Production hit the same wall while the Discord bot, on the same
+  server, didn't: the one difference in the requests was `Sec-Fetch-Mode: cors`, which Node's `fetch` always adds (no browser sends it when it
+  opens a page). So `bga.js` uses plain `node:http(s)` with the bot's headers in its order (and `HTTPS_PROXY` by CONNECT), and loads the game page
+  on the `tableview` host in the same cookie session, like the bot. `fake-bga.js` sends a game-page request carrying `Sec-Fetch-Mode` to its login
+  page, so the tests catch it coming back. Not yet confirmed against real BGA from production (this sandbox's network gets the wall even with the
+  bot's own Python client). When the wall is still there, live turns are off with a note and the watcher tries again every 10 minutes; the server log
+  says `bga <id>: game page sent to /account (login wall)` once per table. `BGA_COOKIE` (cookie header of a separate BGA account that never plays)
+  may also get past it; untested.
 - Secret Hitler: the game server (`secret-hitler/`, Java 17) is our copy of Secret Hitler Online's backend (CC BY-NC-SA 4.0: credit, non-commercial,
   changes listed in `secret-hitler/BOARDGAME-NIGHT.md`). Players' votes reach other players' sockets during a vote (upstream behaviour); the
   spectator feed hides them. Not built with Docker here (no daemon); the jar and its own tests were built and run with Gradle 8.
@@ -176,6 +202,8 @@ The fragment never reaches the server. Fallback without obs-websocket: point the
   probed with a made-up room and answered "match not found" as expected).
 
 ## Gotchas
+- Room codes are 3–20 characters (named rooms), not always 6: a pattern for `/r/CODE/...` paths must allow that (pictures in named rooms
+  were shown as initials because `faceHTML` only took 6).
 - Don't declare page globals named like window properties (`top`, `name`, `status`, `open`, `close`).
 - A CSS `display` overrides `hidden`: `[hidden]{display:none!important}` is in app.css.
 - The Game tab re-renders when state changes; it keeps a half-typed link in `#hLink`. The Stream tab doesn't redraw while a text box or slider in it has focus.

@@ -17,6 +17,12 @@ under the same licence. This adapted copy is under the same licence.
   in the repository, and Gradle 7.4 fails on Java 21) and `config/Dockerfile.dev`: build with Gradle 8.
 - `Dockerfile`: builds the jar with Gradle (JDK 17) and runs it on a JRE; `PORT` (8080).
 
+## Art used in Boardgame Night
+The parent project's `assets/sh/` holds pictures from Secret Hitler Online's `frontend/src/assets` (boards, policies, tracker, piles, role and
+party cards, envelope, vote cards, victory banners), converted to WebP (boards scaled to 1200 px wide), unchanged otherwise, under the same
+CC BY-NC-SA 4.0 licence, with a credit line wherever they're shown. The font Germania One (`germania-one.woff2`) is under the SIL Open Font
+License (`OFL-GermaniaOne.txt`).
+
 ## Run
 ```
 cd backend && gradle jar && PORT=8080 java -jar build/libs/secret-hitler-online.jar

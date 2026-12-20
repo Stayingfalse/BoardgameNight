@@ -185,7 +185,7 @@ function nmjVoice(onLevel) {
 // What a tile shows when there's no video: the player's picture, or their initials on a colour picked from their name.
 function faceHTML(p) {
   const n = String(p.name || '?'), esc1 = s => s.replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
-  if (p.avatar && /^\/r\/[A-Z0-9]{6}\/av\/av-[\w]+\.(jpg|png|webp)$/.test(p.avatar)) return `<img src="${esc1(p.avatar)}" alt="">`;
+  if (p.avatar && /^\/r\/[A-Z0-9]{3,20}\/av\/av-[\w]+\.(jpg|png|webp)$/.test(p.avatar)) return `<img src="${esc1(p.avatar)}" alt="">`;
   const ini = n.trim().split(/\s+/).slice(0, 2).map(w => [...w][0] || '').join('').toUpperCase() || '?';
   let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 360;
   return `<span class=ini style="background:hsl(${h},45%,38%)">${esc1(ini)}</span>`;

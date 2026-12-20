@@ -81,12 +81,15 @@ html,body{height:100%;overflow:hidden}
 .tag .bga{font-weight:600;font-size:12px;opacity:.85}
 .tag .eq{display:none;gap:2px;align-items:flex-end;height:12px}.cam.talk .tag .eq{display:inline-flex}
 .eq i{width:3px;border-radius:2px;background:var(--green);height:calc(3px + var(--lv,0)*8px)}.eq i:nth-child(2){height:calc(3px + var(--lv,0)*11px)}
+.cam .ord{position:absolute;left:6px;top:6px;z-index:3;min-width:24px;height:24px;padding:0 6px;border-radius:12px;background:rgba(18,20,26,.88);border:2px solid var(--tc,var(--line));color:var(--ink);font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center}
 .cam .playing{position:absolute;right:6px;top:6px;z-index:3;background:var(--amber);color:#1b1404;font-size:11px;font-weight:800;letter-spacing:.06em;padding:3px 8px;border-radius:6px;display:none}.cam.turn .playing{display:block}
 /* menus, toasts */
 .menu{position:fixed;z-index:120;background:var(--bg2);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.5);padding:6px;min-width:220px;max-width:92vw;max-height:80vh;overflow:auto}
 .menu .mh{padding:8px 10px 6px;font-weight:700;border-bottom:1px solid var(--line);margin-bottom:4px}
 .menu button,.menu a{display:flex;width:100%;align-items:center;gap:8px;text-align:left;background:none;border:0;padding:9px 10px;border-radius:8px;cursor:pointer;color:var(--ink);text-decoration:none;font-size:14px}
 .menu button:hover,.menu a:hover{background:var(--bg3)}.menu .danger{color:#ff958d}.menu select{margin:4px 10px 8px;width:calc(100% - 20px)}
+.menu .vol{padding:8px 10px 6px}.menu .vl{display:flex;justify-content:space-between;font-weight:700;font-size:14px}.menu .vol input{width:100%;margin:10px 0 6px;accent-color:var(--amber)}
+.menu .vb{display:flex;gap:6px;margin-bottom:6px}.menu .vb button{flex:1;justify-content:center;background:var(--bg3);padding:6px;font-size:13px}
 .menu .sep{height:1px;background:var(--line);margin:4px 0}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,16px);opacity:0;pointer-events:none;z-index:130;text-align:center;max-width:92vw;transition:.3s;border-radius:12px;padding:11px 20px;background:var(--bg3);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.4)}
 #toast.on{opacity:1;transform:translate(-50%,0)}#toast .t{font-size:18px;font-weight:800}#toast .s{font-size:14px;color:var(--dim)}
@@ -363,7 +366,7 @@ $('#bMic').onclick=()=>{micOn=!micOn;local&&local.getAudioTracks().forEach(t=>t.
 $('#bCam').onclick=()=>{if(!hasCam()){setPhase('setup');openDevices();return}camOn=!camOn;local.getVideoTracks().forEach(t=>t.enabled=camOn);$('#bCam').classList.toggle('off',!camOn);sendMedia();render()};
 const copyText=(t,label)=>navigator.clipboard.writeText(t).then(()=>toast('Copied',label||''),()=>prompt('Copy this:',t));
 $('#rCode').onclick=()=>copyText(location.origin+'/r/'+LINK,'Join link for '+SHOW);
-const unmute=()=>{$('#sound').hidden=true;document.querySelectorAll('.cam:not(.me) video').forEach(v=>{v.muted=false;v.play().catch(()=>{})})};
+const unmute=()=>{$('#sound').hidden=true;document.querySelectorAll('.cam:not(.me) video').forEach(v=>{if(v.parentNode._boost)return;v.muted=false;v.play().catch(()=>{})});actx&&actx.resume().catch(()=>{})};
 $('#sound').onclick=unmute;onGesture(()=>{if(!$('#sound').hidden)unmute()});
 function toast(t,s,ms){const el=$('#toast');el.querySelector('.t').textContent=t||'';el.querySelector('.s').textContent=s||'';el.classList.add('on');clearTimeout(T.toast);T.toast=setTimeout(()=>el.classList.remove('on'),ms||4500)}
 // ⋯ menu: everyone gets settings, leaving, and a link to move to another device; hosts get more from host.js
@@ -416,15 +419,17 @@ function drawChip(){const[t,c]=chipText(),el=$('#chip');el.textContent=t;el.clas
 function render(){
   if(phase!=='game'||!mine())return;
   const g=$('#cams'),keepIds=new Set(),act2=activeIds(),m=mine();
-  const list=[...people()].sort((a,b)=>(a.away-b.away));
+  const go=GUI()&&GUI().order?GUI().order(S,S.table):null; // a game where the cameras show the turn order (Secret Hitler)
+  const list=[...people()].sort((a,b)=>(a.away-b.away)||(go?go(a)-go(b):0));
   els=list.map(p=>{
     const k=p.id,isMe=p.id===m.id;keepIds.add(k);let d=cams[k];
-    if(!d){d=cams[k]=document.createElement('div');d.className='cam';d.innerHTML='<div class=face></div><div class=wait></div><div class=playing>PLAYING</div><div class=tag></div>';d.onclick=()=>window.hostTile&&hostTile(p.id,d);g.append(d)}
-    d.classList.toggle('me',isMe);d.classList.toggle('turn',act2.includes(p.id));d.classList.toggle('away',!!p.away);d.classList.toggle('click',amHost());
+    if(!d){d=cams[k]=document.createElement('div');d.className='cam';d.innerHTML='<div class=face></div><div class=wait></div><div class=playing>PLAYING</div><div class=ord></div><div class=tag></div>';d.onclick=()=>tileMenu(p.id,d);g.append(d)}
+    d.classList.toggle('me',isMe);d.classList.toggle('turn',act2.includes(p.id));d.classList.toggle('away',!!p.away);d.classList.toggle('click',amHost()||!isMe);
     const seat=seatOf(p.id),muted=isMe?!micOn:!!p.micOff;
     const gt=GUI()&&GUI().tile?GUI().tile(S,S.table,seat):null; // a game module's tags (e.g. President, Ja!) and team colour
     d.classList.toggle('tm',CN()||!!(gt&&gt.team));d.style.setProperty('--tc',gt&&gt.team?GUI().teamColor(gt.team):TC[seat&&seat.team||'none']);
-    d.querySelector('.tag').innerHTML=`<span class=nm>${esc(p.name)}${p.role!=='player'?'<em class=h>HOST</em>':''}${isMe?'<em>YOU</em>':''}${muted?'🔇':'<span class=eq><i></i><i></i><i></i></span>'}</span>${seat&&nameKey(seat.bgaName)!==nameKey(p.name)?`<span class=bga>${esc(seat.bgaName)}</span>`:''}${seat&&seat.role==='spymasters'?'<span class=bga>Spymaster</span>':''}${gt?gt.tags.map(x=>'<span class=bga>'+esc(x)+'</span>').join(''):''}${p.away?'<span class=bga>not playing</span>':''}${!p.on&&!isMe?'<span class=bga>offline</span>':''}`;
+    {const o=d.querySelector('.ord');if(!o){d.querySelector('.tag').insertAdjacentHTML('beforebegin','<div class=ord></div>')}const n=gt&&gt.num||'';d.querySelector('.ord').textContent=n;d.querySelector('.ord').hidden=!n}
+    d.querySelector('.tag').innerHTML=`<span class=nm>${esc(p.name)}${p.role!=='player'?'<em class=h>HOST</em>':''}${isMe?'<em>YOU</em>':''}${muted?'🔇':'<span class=eq><i></i><i></i><i></i></span>'}</span>${seat&&nameKey(seat.bgaName)!==nameKey(p.name)?`<span class=bga>${esc(seat.bgaName)}</span>`:''}${seat&&seat.role==='spymasters'?'<span class=bga>Spymaster</span>':''}${gt?gt.tags.map(x=>'<span class=bga>'+esc(x)+'</span>').join(''):''}${!isMe&&volOf(p.id)!==1?'<span class=bga>'+(volOf(p.id)?'🔉 '+Math.round(volOf(p.id)*100)+'%':'🔇 muted by you')+'</span>':''}${p.away?'<span class=bga>not playing</span>':''}${!p.on&&!isMe?'<span class=bga>offline</span>':''}`;
     source(d,p,isMe);return d;
   });
   for(const k in cams)if(!keepIds.has(k)){cams[k].remove();delete cams[k];voice.unwatch(k)}
@@ -446,8 +451,38 @@ function source(d,p,isMe){
 }
 function showRemote(d,ms){
   const v=d.querySelector('video');if(!v)return;d._ms=ms;const p=people().find(q=>cams[q.id]===d);
-  if(ms){playInto(v,ms,false,()=>$('#sound').hidden=false);if(p)voice.watch(p.id,ms)}else{v.srcObject=null;if(p)voice.unwatch(p.id)}
+  if(ms){playInto(v,ms,false,()=>$('#sound').hidden=false);if(p){voice.watch(p.id,ms);applyVol(d,p.id)}}else{v.srcObject=null;if(p)voice.unwatch(p.id)}
   if(p)source(d,p,false);
+}
+// ---- your own volume for each person (this device only, kept per room): 0-200%. Up to 100% sets the video's volume; louder, or any
+// change where a video's volume can't be set (iPhone), plays the person's audio through a Web Audio gain node with the video muted.
+const VOLK='bgn.vol.'+SEG;let VOL={};try{VOL=JSON.parse(localStorage.getItem(VOLK))||{}}catch{}
+const volOf=id=>typeof VOL[id]==='number'?VOL[id]:1;
+const roVol=(()=>{try{const a=document.createElement('audio');a.volume=.5;return a.volume!==.5}catch{return true}})();
+let actx=null;
+function applyVol(d,id){
+  const v=d&&d.querySelector('video');if(!v||d.classList.contains('me'))return;const L=volOf(id),ms=d._ms,t=ms&&ms.getAudioTracks()[0];
+  if((L>1||(roVol&&L!==1))&&t&&window.AudioContext){
+    try{actx=actx||new AudioContext();if(actx.state==='suspended')actx.resume().catch(()=>{});
+      if(!d._g||d._gt!==t){if(d._g)try{d._gs.disconnect();d._g.disconnect()}catch{}d._gs=actx.createMediaStreamSource(new MediaStream([t]));d._g=actx.createGain();d._gs.connect(d._g).connect(actx.destination);d._gt=t}
+      d._g.gain.value=L;d._boost=true;v.muted=true;return}catch{}
+  }
+  if(d._g){try{d._gs.disconnect();d._g.disconnect()}catch{}d._g=d._gs=d._gt=null}
+  if(d._boost){d._boost=false;if($('#sound').hidden){v.muted=false;v.play().catch(()=>{})}}
+  if(!roVol)v.volume=Math.min(1,L);
+}
+function setVol(id,L){L=Math.max(0,Math.min(2,Math.round(L*20)/20));if(L===1)delete VOL[id];else VOL[id]=L;try{localStorage.setItem(VOLK,JSON.stringify(VOL))}catch{}applyVol(cams[id],id)}
+onGesture(()=>actx&&actx.state==='suspended'&&actx.resume().catch(()=>{}));
+// tapping a camera: your volume for that person, then (hosts) the host's tile menu
+function tileMenu(id,d){
+  const p=people().find(q=>q.id===id),m=mine();if(!p)return;const isMe=m&&p.id===m.id;
+  const top=isMe?'':`<div class=vol><div class=vl><span>🔊 Volume</span><b>${Math.round(volOf(id)*100)}%</b></div><input type=range min=0 max=200 step=5 value=${Math.round(volOf(id)*100)} aria-label="Volume for ${esc(p.name)}"><div class=vb><button data-v=0>Mute</button><button data-v=100>100%</button><button data-v=150>150%</button></div><div class="small muted">Only for you, on this device.</div></div>`;
+  const wire=menu=>{const r=menu.querySelector('.vol input');if(!r)return;const show=()=>{menu.querySelector('.vl b').textContent=r.value+'%'};
+    r.oninput=()=>{show();setVol(id,r.value/100)};r.onchange=()=>render();
+    menu.querySelectorAll('[data-v]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();r.value=b.dataset.v;show();setVol(id,r.value/100);render()})};
+  if(amHost()&&window.hostTile)return hostTile(id,d,top,wire);
+  if(isMe)return;
+  menuAt(d,`<div class=mh>${esc(p.name)}</div>${top}`,wire);
 }
 const voice=nmjVoice((id,l,talk)=>{const d=cams[id];if(!d)return;d.style.setProperty('--lv',l.toFixed(2));if(d.classList.contains('talk')!==talk)d.classList.toggle('talk',talk)});
 function drawTurnBan(){

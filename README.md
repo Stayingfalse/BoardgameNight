@@ -43,6 +43,10 @@ CC BY-NC-SA 4.0), with its React site removed and a spectator feed added; our ro
 
 ## OBS
 
+BGA only shows a table to signed-in visitors, so sign OBS's BGA source in once with a spare BGA account: Stream tab → **Sign OBS in to BGA…**,
+then right-click the BGA source in OBS → **Interact** and sign in. OBS remembers it.
+
+
 Add two Browser sources to one scene:
 
 1. **BGA table** (bottom), logged out of BGA.

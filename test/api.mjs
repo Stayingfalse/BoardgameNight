@@ -18,6 +18,21 @@ r=await j(`/r/${C}/me`,{key:AK});ok(r.v.status==='in'&&r.v.role==='player','alic
 r=await j(`/r/${C}/host`,{key:AK,action:'scene',scene:'game'});ok(r.s===403,'player cannot host');
 r=await j(`/r/${C}/host`,{key:OK,action:'role',id:AID,role:'host'});r=await j(`/r/${C}/host`,{key:AK,action:'scene',scene:'game'});ok(r.s===200,'co-host can set scene');
 r=await j(`/r/${C}/host`,{key:AK,action:'remove',id:(await j(`/r/${C}/state`)).v.ownerId});ok(r.s===409,'cannot remove owner');
+// link previews: Open Graph tags on the room page say who's in (escaped), the start page and a room that isn't open have their own
+{const og=async u=>{const h=await(await fetch(B+u)).text(),g=k=>(h.match(new RegExp(`<meta (?:property|name)="${k}" content="([^"]*)"`))||[])[1]||'';return{t:g('og:title'),d:g('og:description'),i:g('og:image'),u:g('og:url'),h}};
+let o=await og(`/r/${C}`);ok(o.t.startsWith('Friday · 3 people in')&&/Cez, Alice and Bob/.test(o.d)&&o.i===B+'/assets/og.png'&&o.u===B+'/r/'+C,'room preview: '+o.t+' / '+o.d);
+r=await j(`/r/${C}/join`,{name:'Eve "<b>"'});await j(`/r/${C}/host`,{key:OK,action:'admit',id:r.v.id});const EID=r.v.id;
+o=await og(`/r/${C}`);ok(o.d.includes('Eve &quot;&lt;b&gt;&quot;')&&!o.h.includes('"<b>"'),'names escaped in the preview');
+await j(`/r/${C}/host`,{key:OK,action:'remove',id:EID});
+o=await og('/r/Nowhere42');ok(/Nowhere42 isn&#39;t open/.test(o.d)&&o.t.startsWith('Nowhere42'),'preview of a room that is not open');
+o=await og('/');ok(o.t==='Boardgame Night'&&o.d&&o.i,'start page preview');
+ok((await fetch(B+'/assets/og.png')).headers.get('content-type')==='image/png','preview picture served');}
+// signing OBS in to BGA: while on, the BGA source's link goes to BGA's sign-in page
+r=await j(`/r/${C}/host`,{key:BK,action:'obs',cmd:'login',on:true});ok(r.s===403,'players cannot sign OBS in');
+await j(`/r/${C}/host`,{key:OK,action:'obs',cmd:'login',on:true});
+r=await fetch(B+`/r/${C}/bga`,{redirect:'manual'});ok(r.status===302&&r.headers.get('location')==='https://boardgamearena.com/account','BGA source opens the sign-in page');
+await j(`/r/${C}/host`,{key:OK,action:'obs',cmd:'login',on:false});
+r=await fetch(B+`/r/${C}/bga`,{redirect:'manual'});ok(r.status===200,'and goes back to the table (none yet) when done');
 // table
 await ctl({id:'123456',status:'open',players:[{id:'11',name:'AliceBGA',order:1},{id:'22',name:'bob_b',order:2},{id:'33',name:'Stranger',order:3}]});
 r=await j(`/r/${C}/host`,{key:OK,action:'table',url:'https://example.com/table?table=123456'});ok(r.s===400,'rejects non-BGA link');
