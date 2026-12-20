@@ -413,14 +413,16 @@ let syncing=false,again=false;
 async function obsSync(){
   if(!obsOk||!S)return;if(syncing){again=true;return}syncing=true;
   try{
-    const t=S.table&&!S.table.kind?S.table:null,want=JSON.stringify([t&&t.url,S.scene,hole]); // Codenames: the overlay draws the board, so the BGA source stays hidden
+    // signing OBS in to BGA (host's Stream tab): BGA's sign-in page in the source, shown in the table area whatever the scene, for 20 minutes at most
+    const login=!!S.obsLogin&&Date.now()-S.obsLogin<20*60e3;clearTimeout(obsSync.lt);if(login)obsSync.lt=setTimeout(()=>{obsLast='';obsSync()},S.obsLogin+20*60e3-Date.now()+500);
+    const t=login?{url:'https://boardgamearena.com/account'}:S.table&&!S.table.kind?S.table:null,want=JSON.stringify([t&&t.url,S.scene,hole,login]); // Codenames: the overlay draws the board, so the BGA source stays hidden
     if(want!==obsLast){
       const cs=await obsCall('GetCurrentProgramScene',{}),scene=cs.sceneName||cs.currentProgramSceneName;
       const item=(await obsCall('GetSceneItemId',{sceneName:scene,sourceName:OBS_SRC})).sceneItemId;
-      const show=S.scene==='game'&&!!t&&hole.w>0;
+      const show=login||S.scene==='game'&&!!t&&hole.w>0,hx=hole.w>0?hole:{x:40,y:40,w:1280,h:800};
       if(t){const cur=(await obsCall('GetInputSettings',{inputName:OBS_SRC})).inputSettings||{};
-        if(cur.url!==t.url||cur.width!==hole.w||cur.height!==hole.h)await obsCall('SetInputSettings',{inputName:OBS_SRC,inputSettings:{url:t.url,width:hole.w||1280,height:hole.h||720}})}
-      if(show)await obsCall('SetSceneItemTransform',{sceneName:scene,sceneItemId:item,sceneItemTransform:{positionX:hole.x,positionY:hole.y,scaleX:1,scaleY:1,rotation:0,boundsType:'OBS_BOUNDS_NONE',cropLeft:0,cropRight:0,cropTop:0,cropBottom:0}});
+        if(cur.url!==t.url||cur.width!==hx.w||cur.height!==hx.h)await obsCall('SetInputSettings',{inputName:OBS_SRC,inputSettings:{url:t.url,width:hx.w,height:hx.h}})}
+      if(show)await obsCall('SetSceneItemTransform',{sceneName:scene,sceneItemId:item,sceneItemTransform:{positionX:hx.x,positionY:hx.y,scaleX:1,scaleY:1,rotation:0,boundsType:'OBS_BOUNDS_NONE',cropLeft:0,cropRight:0,cropTop:0,cropBottom:0}});
       await obsCall('SetSceneItemEnabled',{sceneName:scene,sceneItemId:item,sceneItemEnabled:show});
       obsLast=want;obsMsg='';
     }

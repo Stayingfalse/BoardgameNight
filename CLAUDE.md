@@ -95,7 +95,7 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   and pictures at `/r/CODE/av/av-*.jpg|png|webp`.
 - `assets/music.js`: StreamOverlay's music player (`MUSIC_PRESETS` stream-safe YouTube playlists, custom YouTube/audio links, `nmjMusic` with fades,
   skip-on-stall watchdog, blocked-sound detection). `musicKey(scene)` maps Break to the `brk` tickbox. The overlay plays it; hosts get "Listen here".
-- `assets/codenames.svg`: box art for Codenames tables.
+- `assets/codenames.svg`: box art for Codenames tables. `assets/og.png`: the link-preview picture (1200×630, our own design, made once with Playwright).
 - `assets/app.css`: shared look (ground `#12141a`, amber `#f2b84b`).
 
 ## Rooms
@@ -147,11 +147,21 @@ Hosts: `POST /r/CODE/host {key, action}`: `admit|deny {id}`, `table {url}` (BGA 
 Table finishes → recorded in `games[]`; if `auto.brk` and the scene is Game, Break after `BREAK_DELAY` (20 s). Table starts playing → if `auto.game`
 and the scene is Break, Game. Countdown with `start.auto` → Game at zero. Ending is always manual (the host clicks it twice).
 
+## Link previews
+`/` and `/r/CODE` are served with Open Graph tags written in (`roomPage`, `preview` in server.js; the page files are read once and cached):
+title "Room · N people in", description: who's online now (🟢), who else is in the room (not away), the table's game, tonight's games. A room
+that isn't open says so. `og:image` = `/assets/og.png`, absolute from `X-Forwarded-Host/Proto` or `Host`. Every name goes through `esc()`.
+Discord and others cache a link's preview for a while, so it shows who was in when the link was first posted there.
+
 ## OBS
 Overlay URL `/r/CODE/overlay#obs=PASSWORD` (also `&source=Name`, `&port=4455`): connects to obs-websocket v5 at `ws://127.0.0.1:PORT` (auth with
 crypto.subtle), finds the "BGA table" source in the current program scene, sets its `url` and `width/height` to the hole, moves it to the hole
 (`SetSceneItemTransform`), and enables it only on Game with a table. Host "Reload BGA source" → `PressInputPropertiesButton refreshnocache`.
-The fragment never reaches the server. Fallback without obs-websocket: point the source at `/r/CODE/bga` and tick "Refresh browser when scene becomes active".
+The fragment never reaches the server.
+**Signing OBS in to BGA**: BGA only shows tables to signed-in visitors. Host Stream tab "Sign OBS in to BGA…" → `obs {cmd:'login', on}` sets
+`s.obsLogin` (a time; on for 20 minutes at most, `obsLoginOn`): the overlay puts `https://boardgamearena.com/account` in the BGA source and shows
+it (the table area, or 1280×800 at 40,40 when there's no hole), and `/r/CODE/bga` redirects there too. The host signs in with OBS's Interact
+window (a spare BGA account); OBS keeps the cookie between restarts. Done turns it off and reloads the source. Fallback without obs-websocket: point the source at `/r/CODE/bga` and tick "Refresh browser when scene becomes active".
 
 ## Security rules
 - Keys are private: `pub()` strips them; `/join` and `/me` return only the caller's own. Keys travel in POST bodies, the `X-Key` header, the SSE query

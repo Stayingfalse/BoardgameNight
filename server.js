@@ -155,6 +155,42 @@ const body = (req, max = 4e4) => new Promise(ok => { let b = ''; req.on('data', 
 const raw = (req, max) => new Promise(ok => { const ch = []; let n = 0; req.on('data', c => { n += c.length; if (n > max) { req.destroy(); ok(null); } else ch.push(c); }); req.on('end', () => ok(Buffer.concat(ch))); });
 const json = (res, o, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
 const fail = (res, error, code = 400) => json(res, { error }, code);
+// ---- link previews (Discord, WhatsApp, social media): Open Graph tags written into the page for each room, so a posted link says who's in
+const origin = req => { const h = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim(), pr = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  return (pr || (/^(localhost|127\.|\[::1\])/.test(h) ? 'http' : 'https')) + '://' + h; };
+// signing OBS in to BGA: the source shows BGA's sign-in page for at most 20 minutes after the host asks
+const BGA_LOGIN = 'https://boardgamearena.com/account', obsLoginOn = s => !!s.obsLogin && Date.now() - s.obsLogin < 20 * 60e3;
+const listNames = list => list.length <= 1 ? list.join('') : list.length <= 4 ? list.slice(0, -1).join(', ') + ' and ' + list.at(-1) : list.slice(0, 3).join(', ') + ' and ' + (list.length - 3) + ' more';
+function preview(R, slug) {
+  if (!R) return { title: slug + ' · Boardgame Night', desc: `${slug} isn't open right now. Open the link to start it, then send it to your friends.` };
+  const s = R.s, ppl = s.people.filter(p => !p.away), on = ppl.filter(p => isOn(R, p.key)), t = s.table;
+  const lines = [];
+  if (on.length) lines.push(`🟢 ${listNames(on.map(p => p.name))} ${on.length === 1 ? 'is' : 'are'} here now.`);
+  const off = ppl.filter(p => !on.includes(p));
+  if (off.length) lines.push(`${on.length ? 'Also in' : 'In'} the room: ${listNames(off.map(p => p.name))}.`);
+  if (!ppl.length) lines.push('Nobody here yet.');
+  if (t && t.status !== 'gone') lines.push(`🎲 ${t.status === 'playing' ? 'Playing' : t.status === 'finished' ? 'Just played' : 'Up next'}: ${t.gameName || 'a game'}`);
+  const won = s.games.filter(g => !g.cancelled);
+  if (won.length) lines.push(`🏆 Tonight: ${won.slice(-3).map(g => g.gameName || g.game).join(', ')}${won.length > 3 ? ' and ' + (won.length - 3) + ' more' : ''}`);
+  lines.push('Tap to join on camera.');
+  return { title: `${s.name} · ${ppl.length} ${ppl.length === 1 ? 'person' : 'people'} in · Boardgame Night`, desc: lines.join(' ') };
+}
+const htmlCache = {};
+function roomPage(req, res, R, slug, file = 'room.html') {
+  const go = b => {
+    const o = origin(req), home = file === 'index.html', a = x => esc(x).replace(/\n/g, ' ');
+    const v = home ? { title: 'Boardgame Night', desc: 'Host a game night room: everyone on camera, Board Game Arena, Codenames or Secret Hitler, and an OBS overlay to stream it.' } : preview(R, slug);
+    const url = o + (home ? '/' : '/r/' + encodeURIComponent(R ? linkOf(R.s) : slug));
+    const tags = `<meta property="og:type" content="website"><meta property="og:site_name" content="Boardgame Night"><meta property="og:title" content="${a(v.title)}">`
+      + `<meta property="og:description" content="${a(v.desc)}"><meta name="description" content="${a(v.desc)}"><meta property="og:url" content="${a(url)}">`
+      + `<meta property="og:image" content="${a(o)}/assets/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">`
+      + `<meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#f2b84b">`;
+    const html = b.replace('<title>Boardgame Night</title>', `<title>${a(R ? R.s.name + ' · Boardgame Night' : 'Boardgame Night')}</title>` + tags);
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); res.end(html);
+  };
+  if (htmlCache[file]) return go(htmlCache[file]);
+  fs.readFile(path.join(__dirname, file), 'utf8', (e, b) => { if (e) { res.writeHead(500); return res.end(); } htmlCache[file] = b; go(b); });
+}
 const page = (res, f) => fs.readFile(path.join(__dirname, f), (e, b) => { if (e) { res.writeHead(500); return res.end(); } res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); res.end(b); });
 const MIME = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.js': 'application/javascript', '.css': 'text/css', '.ico': 'image/x-icon' };
 const serveFile = (res, dir, name) => {
@@ -301,7 +337,10 @@ function hostAct(R, me, b) {
       if (b.mcBase !== undefined) { const u = clean(b.mcBase, 200); v.mcBase = /^https:\/\/[\w.-]+(:\d+)?(\/[\w./-]*)?$/.test(u) ? u : ''; }
       break;
     }
-    case 'obs': send(R, 'fx', { kind: 'obs', cmd: b.cmd === 'reload' ? 'reload' : 'sync' }); return null;
+    case 'obs':
+      // BGA only shows tables to signed-in visitors: "login" puts BGA's sign-in page in OBS's BGA source (the host signs in with Interact; OBS keeps the cookie)
+      if (b.cmd === 'login') { s.obsLogin = b.on ? Date.now() : 0; send(R, 'fx', { kind: 'obs', cmd: 'sync' }); break; }
+      send(R, 'fx', { kind: 'obs', cmd: b.cmd === 'reload' ? 'reload' : 'sync' }); return null;
     case 'music': { // background music on the starting/break/ending scenes (assets/music.js plays it in the overlay)
       const m = s.music;
       if (b.src !== undefined) m.src = b.src === 'custom' || /^[a-z0-9]{1,20}$/.test(b.src) ? b.src : '';
@@ -431,7 +470,7 @@ function adminPage() {
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'), p = u.pathname, M = req.method;
   try {
-    if (p === '/' && M === 'GET') return page(res, 'index.html');
+    if (p === '/' && M === 'GET') return roomPage(req, res, null, '', 'index.html');
     if (p === '/health') return json(res, { ok: true, rooms: rooms.size, store: store.ok });
     if (p === '/time') return json(res, { now: Date.now() });
     if (p.startsWith('/assets/')) return serveFile(res, path.join(__dirname, 'assets'), p.slice(8));
@@ -475,7 +514,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(302, { Location: '/r/' + canon + rest + u.search }); return res.end();
     }
     if (!R) {
-      if (M === 'GET' && (rest === '' || rest === '/')) return page(res, 'room.html'); // the page explains the room is gone
+      if (M === 'GET' && (rest === '' || rest === '/')) return roomPage(req, res, null, m[1].replace(/-/g, '')); // the page explains the room is gone
       if (M === 'GET' && /^\/overlay(\/portrait)?\/?$/.test(rest)) return page(res, 'overlay.html'); // OBS keeps it open: it waits for the room to open
       if (M === 'GET' && rest === '/bga') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<body style="background:#12141a"></body>'); }
       if (M === 'GET' && rest === '/state') { // 404, with a stand-in for the overlay: the Starting scene of an empty room named after the link
@@ -485,12 +524,13 @@ const server = http.createServer(async (req, res) => {
       return fail(res, 'No open room with that code', 404);
     }
     const s = R.s;
-    if (M === 'GET' && (rest === '' || rest === '/')) return page(res, 'room.html');
+    if (M === 'GET' && (rest === '' || rest === '/')) return roomPage(req, res, R);
     if (M === 'GET' && /^\/overlay(\/portrait)?\/?$/.test(rest)) return page(res, 'overlay.html');
     if (M === 'GET' && rest === '/state') return json(res, pub(R));
     if (M === 'GET' && rest.startsWith('/av/')) return serveFile(res, avDir(code), rest.slice(4));
     // OBS fallback: the BGA Browser source points here and follows the redirect to the current table's spectator view
     if (M === 'GET' && rest === '/bga') {
+      if (obsLoginOn(s)) { res.writeHead(302, { Location: BGA_LOGIN, 'Cache-Control': 'no-store' }); return res.end(); }
       if (s.table && s.table.url && !modOf(s.table)) { res.writeHead(302, { Location: s.table.url, 'Cache-Control': 'no-store' }); return res.end(); }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       return res.end('<!doctype html><body style="margin:0;background:#12141a;color:#9aa0ab;font:32px system-ui;display:flex;align-items:center;justify-content:center;height:100vh">No game yet</body>');

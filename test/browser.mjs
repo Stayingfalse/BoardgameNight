@@ -233,7 +233,30 @@ if (await fetch(SH + '/ping').then(r => r.ok, () => false)) {
   // after a game everyone is back in the lobby; the host can start another
   await host.click('.shplay [data-sh=lobby]'); await host.waitForSelector('.shplay [data-sh=start]', { timeout: 15000 }); ok(true, 'back in the lobby for the next game');
 } else console.log('SKIP Secret Hitler: no server at ' + SH);
-for (const [n, p] of [['host', host], ['phone', phone], ['overlay', ov], ['portrait', ovp], ['waiting overlay', ovw], ['named host', nh], ['create from link', nc]]) ok(!p.errs.length, n + ' page errors: ' + p.errs.join(' | '));
+// ---- link preview: who's online now (the host and Alice have the room open; Dan, Erin and Finn were let in by the test, never online)
+{ const h = await (await fetch(B + '/r/' + code)).text(), d = (h.match(/<meta property="og:description" content="([^"]*)"/) || [])[1] || '';
+  ok(/🟢 Cez and Alice are here now\. Also in the room: Dan, Erin and Finn\./.test(d), 'preview says who is here: ' + d); }
+// ---- signing OBS in to BGA: an overlay with #obs= drives a fake obs-websocket; "Sign OBS in" puts BGA's sign-in page in the BGA source
+const obsLog = [], ob = await ctx({ viewport: { width: 1920, height: 1080 } });
+await ob.routeWebSocket('ws://127.0.0.1:4455/', ws => {
+  ws.send(JSON.stringify({ op: 0, d: { rpcVersion: 1 } }));
+  ws.onMessage(raw => { const m = JSON.parse(raw);
+    if (m.op === 1) return ws.send(JSON.stringify({ op: 2, d: { negotiatedRpcVersion: 1 } }));
+    if (m.op !== 6) return; const { requestType: t, requestId: id, requestData: q } = m.d; obsLog.push([t, q]);
+    const data = t === 'GetCurrentProgramScene' ? { sceneName: 'Main' } : t === 'GetSceneItemId' ? { sceneItemId: 7 } : t === 'GetInputSettings' ? { inputSettings: {} } : {};
+    ws.send(JSON.stringify({ op: 7, d: { requestType: t, requestId: id, requestStatus: { result: true, code: 100 }, responseData: data } })); });
+});
+await ob.goto(B + '/r/' + code + '/overlay#obs=pw'); await sleep(1500);
+await host.click('[data-t=stream]'); await host.waitForSelector('.pill.green:text("OBS connected")', { timeout: 8000 });
+obsLog.length = 0; await host.click('#sLogin'); await host.waitForSelector('#sLoginDone');
+await ob.waitForFunction(() => true); for (let i = 0; i < 20 && !obsLog.some(x => x[0] === 'SetSceneItemEnabled'); i++) await sleep(200);
+{ const set = obsLog.find(x => x[0] === 'SetInputSettings'), en = obsLog.filter(x => x[0] === 'SetSceneItemEnabled').at(-1);
+  ok(set && set[1].inputSettings.url === 'https://boardgamearena.com/account' && en && en[1].sceneItemEnabled === true, 'OBS: the BGA source shows the sign-in page: ' + JSON.stringify(obsLog.map(x => x[0]))); }
+ok((await host.textContent('#pStream')).includes('Interact'), 'host sees the sign-in steps'); await host.screenshot({ path: SHOTS + '/30-host-obs-login.png' });
+obsLog.length = 0; await host.click('#sLoginDone'); await host.waitForSelector('#sLogin');
+for (let i = 0; i < 20 && !obsLog.some(x => x[0] === 'SetSceneItemEnabled'); i++) await sleep(200);
+ok(obsLog.filter(x => x[0] === 'SetSceneItemEnabled').at(-1)?.[1].sceneItemEnabled === false && obsLog.some(x => x[0] === 'PressInputPropertiesButton'), 'Done: the BGA source goes back (hidden: no BGA table now) and reloads');
+for (const [n, p] of [['host', host], ['obs overlay', ob], ['phone', phone], ['overlay', ov], ['portrait', ovp], ['waiting overlay', ovw], ['named host', nh], ['create from link', nc]]) ok(!p.errs.length, n + ' page errors: ' + p.errs.join(' | '));
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'all passed', '· screenshots in', SHOTS);
 process.exit(fails ? 1 : 0);
