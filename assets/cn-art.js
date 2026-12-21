@@ -65,6 +65,14 @@
 .cnk.c-black>span{background:#c93c33;color:#fff}
 .cnk.key{box-shadow:inset 0 0 0 5px var(--k),0 2px 5px rgba(0,0,0,.35)}.cnk.key>span{opacity:.6}
 .cnmini{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:10px}.cnmini .cnk{aspect-ratio:1.55;font-size:clamp(8px,1.6cqw,13px);border-radius:6px}
+.cnlogs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.cnlogs .cnlog{border-top:4px solid var(--tc);background:rgba(255,255,255,.03);border-radius:8px;padding:8px;min-width:0;display:flex;flex-direction:column;gap:6px}
+.cnlogs .lh{font-family:Oswald,system-ui,sans-serif;font-weight:600;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--tc)}.cnlogs .le0{font-size:12px;opacity:.6}
+.cnlogs .ls{display:flex;flex-direction:column;gap:8px}.cnlogs .ce{display:flex;flex-direction:column;gap:4px}.cnlogs .cl{display:flex;align-items:baseline;gap:6px;min-width:0}
+.cnlogs .cl b{font-family:'Special Elite',monospace;font-weight:400;font-size:14px;text-transform:uppercase;color:#2a2418;background:#f3e6c6;padding:0 6px;border-radius:3px;box-shadow:inset 4px 0 0 var(--tc);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cnlogs .cl i{font-style:normal;font-weight:700}.cnlogs .cl small{opacity:.6;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;margin-left:auto}
+.cnlogs .gs{display:flex;flex-wrap:wrap;gap:3px}.cnlogs .g{font-family:Oswald,system-ui,sans-serif;font-weight:600;font-size:11px;letter-spacing:.03em;text-transform:uppercase;padding:1px 5px;border-radius:4px;color:#fff;white-space:nowrap}
+.cnlogs .g em{font-style:normal;margin-right:3px}.cnlogs .g.c-red{background:#c93c33}.cnlogs .g.c-blue{background:#2f66c4}.cnlogs .g.c-neutral{background:#d9c9a3;color:#3d3424}.cnlogs .g.c-black{background:#0a0a0a;color:#ff5a4f;box-shadow:inset 0 0 0 1px #c93c33}.cnlogs .g.c-x{background:#555}
+.cnlogs .gl{font-size:11px;color:#f2b84b;font-weight:700}.cnlogs .ce.live .cl b{box-shadow:inset 4px 0 0 var(--tc),0 0 0 2px #f2b84b}
 .cnmini .cnk>span{padding:.1em .3em}.cnmini .cnk.rv>span{font-size:.75em}.cnmini .cnk.last{box-shadow:0 0 0 2px #f2b84b}`;
   // a small read-only board (room page): the public cards only, as everyone sees them on codenames.game
   // long words get a smaller size instead of breaking in the middle (fit(word) → a CSS font-size relative to the card's)
@@ -78,6 +86,17 @@
       return `<div class="cnk${rv ? ' rv c-' + k.c : ''}${ky ? ' key' : ''}${i === cn.last && k.r ? ' last' : ''}"${ky ? ` style="--k:${KC[k.c] || '#888'}"` : ''}>${rv ? `<i class=art>${face(k.c, i)}</i>` : ''}<span${fit(k.w, 6) ? ` style="font-size:${fit(k.w, 6)}"` : ''}>${esc(k.w)}</span></div>`;
     }).join('') + '</div>';
   }
+  // a team's clues, newest first (cn.log is oldest first): the clue, who gave it, the words guessed for it coloured by what they were
+  // (✓ their own, ✗ the other team's, ☠ the assassin, plain for a bystander); the clue being guessed now says so
+  function logHTML(c, team) {
+    const L = (c.log || []).filter(h => h.team === team).reverse(), live = c.clue && c.team === team && c.role === 'operatives' ? c.clue.word : null;
+    const chip = g => { const k = g.c === 'black' ? '☠' : g.c === team ? '✓' : g.c === 'neutral' ? '' : g.c ? '✗' : ''; return `<span class="g c-${g.c || 'x'}${g.c && g.c !== team ? ' miss' : ''}">${k ? `<em>${k}</em>` : ''}${esc(g.w)}</span>`; };
+    return `<div class=lh>${team === 'red' ? 'Red' : 'Blue'} clues</div>` + (!L.length ? `<div class=le0>${c.team === team && c.role === 'spymasters' ? 'Thinking of the first clue…' : 'No clues yet'}</div>` :
+      '<div class=ls>' + L.map((h, k) => { const lv = k === 0 && live === h.word; return `<div class="ce${lv ? ' live' : ''}" style="opacity:${Math.max(.45, 1 - k * .14).toFixed(2)}"><div class=cl><b>${esc(h.word)}</b><i>${esc(h.number)}</i>${h.by ? `<small>${esc(h.by)}</small>` : ''}</div>
+      <div class=gs>${h.g.map(chip).join('')}${lv ? `<span class=gl>guessing${c.guessesLeft != null ? ' · ' + c.guessesLeft + ' left' : ''}…</span>` : ''}</div></div>`; }).join('') + '</div>');
+  }
+  // the room page: both teams' logs side by side
+  const logs = c => c && (c.log || []).length ? `<div class=cnlogs>${['red', 'blue'].map(t => `<div class="cnlog on" style="--tc:${t === 'red' ? '#e0463c' : '#3f7fe0'}">${logHTML(c, t)}</div>`).join('')}</div>` : '';
   if (!document.getElementById('cnArtCss')) { const st = document.createElement('style'); st.id = 'cnArtCss'; st.textContent = CSS; document.head.append(st); }
-  window.CN_ART = { face, icon, mini, fit, KC };
+  window.CN_ART = { face, icon, mini, fit, logHTML, logs, KC };
 })();

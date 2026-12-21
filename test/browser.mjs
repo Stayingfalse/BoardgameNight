@@ -133,6 +133,8 @@ ok(/castle · 2/i.test(await ov.textContent('#cnb .mid')), 'overlay shows the cl
 await ov.waitForFunction(() => document.querySelectorAll('#cnb .tip').length === 3);
 { const b = await ov.evaluate(() => { const cs = [...document.querySelectorAll('#cnb .card')]; return { t1: [...cs[1].querySelectorAll('.tip')].map(e => e.textContent), last: cs.findIndex(e => e.hasAttribute('data-last')), ring: getComputedStyle(cs[8]).boxShadow }; });
   ok(b.t1.join() === 'Alice,Gus' && b.last === 8 && /242, 184, 75/.test(b.ring), 'overlay: marks on cards, last flip ringed: ' + JSON.stringify(b)); }
+{ const l = await ov.evaluate(() => ({ on: document.querySelector('#lgred').classList.contains('on'), red: [...document.querySelectorAll('#lgred .ce')].map(e => e.querySelector('.cl b').textContent + ':' + [...e.querySelectorAll('.g')].map(g => g.className.replace('g ', '') + '=' + g.textContent).join(',')), live: !!document.querySelector('#lgred .ce.live .gl'), blue: document.querySelector('#lgblue').textContent, under: document.querySelector('#lgred').getBoundingClientRect().top >= Math.max(...[...document.querySelectorAll('.cam')].filter(d => d.getBoundingClientRect().x < 300).map(d => d.getBoundingClientRect().bottom)) }));
+  ok(l.on && l.red.length === 1 && l.red[0] === 'castle:c-red=✓APPLE,c-red=✓CASTLE,c-blue miss=✗EAGLE,c-neutral miss=ICE' && l.live && /No clues yet/.test(l.blue) && l.under, 'overlay: red clue log under the red cameras, guesses coloured: ' + JSON.stringify(l)); }
 await ov.screenshot({ path: SHOTS + '/10-overlay-codenames.png' });
 await ovp.waitForFunction(() => document.querySelector('#cnb.on')); await sleep(1200); await ovp.screenshot({ path: SHOTS + '/10b-overlay-codenames-portrait.png' });
 await phone.waitForSelector('#turnBan:not([hidden])'); ok((await phone.textContent('#turnBan')).includes('guess'), 'Alice: your turn to guess');
@@ -145,10 +147,27 @@ await cnc({ room: CR, reveal: 5 }); // FIRE, red: lifts, turns, lands; the score
 await ov.waitForSelector('#cnb .card.lift');
 { const f = await ov.evaluate(() => { const cs = [...document.querySelectorAll('#cnb .card')]; return { i: cs.indexOf(document.querySelector('#cnb .card.lift')), dim: !!document.querySelector('#cnb .grid.focus'), red: document.querySelector('#cnb .sc.r b').textContent }; });
   ok(f.i === 5 && f.dim && f.red === '7', 'flip: FIRE lifts, board dims, score held back: ' + JSON.stringify(f)); }
+ok(!/FIRE/.test(await ov.textContent('#lgred')), 'flip: the clue log waits for the card to land');
 await sleep(450); await ov.screenshot({ path: SHOTS + '/13-overlay-codenames-flip.png' });
 await ov.waitForFunction(() => !document.querySelector('#cnb .card.busy') && !document.querySelector('#cnb .grid.focus'), null, { timeout: 5000 });
 { const f = await ov.evaluate(() => { const cs = [...document.querySelectorAll('#cnb .card')]; return { rv: cs[5].className, last: cs.findIndex(e => e.hasAttribute('data-last')), red: document.querySelector('#cnb .sc.r b').textContent }; });
   ok(/c-red/.test(f.rv) && f.last === 5 && f.red === '6', 'flip: FIRE lands red and ringed, score now 6: ' + JSON.stringify(f)); }
+ok(/FIRE/.test(await ov.textContent('#lgred')), 'flip: then FIRE shows in the log');
+// more clues, then four people a side (as on a real night): cameras shrink, each team's log under them
+await cnc({ room: CR, active: 'blue/spymasters' }); await cnc({ room: CR, active: 'blue/operatives', clue: { word: 'sea', number: 2 }, by: 'Dan' });
+await cnc({ room: CR, reveal: 7 }); await sleep(1900); await cnc({ room: CR, reveal: 9 }); await sleep(1900);
+await cnc({ room: CR, active: 'red/spymasters' }); await cnc({ room: CR, active: 'red/operatives', clue: { word: 'haunted', number: 1 }, by: 'Cez' });
+await cnc({ room: CR, players: [{ id: 6, name: 'Hana' }, { id: 7, name: 'Ivan' }, { id: 8, name: 'Jo' }] });
+for (const n of ['Hana', 'Ivan', 'Jo']) { const r = await post(`/r/${code}/join`, { name: n }); await post(`/r/${code}/host`, { key: hk, action: 'admit', id: r.id }); extra[n] = r.id; }
+for (const [n, id] of [['Hana', '6'], ['Ivan', '7'], ['Jo', '8']]) await post(`/r/${code}/host`, { key: hk, action: 'assign', bgaId: id, personId: extra[n] });
+await cnc({ room: CR, teams: { 4: 'red/operatives', 6: 'red/operatives', 7: 'blue/operatives', 8: 'blue/operatives' } });
+await ov.waitForFunction(() => document.querySelectorAll('.cam.tm').length === 8 && document.querySelectorAll('#lgblue .ce').length === 1 && document.querySelectorAll('#lgred .ce').length === 2, null, { timeout: 8000 }); await sleep(1300);
+{ const g = await ov.evaluate(() => { const r = document.querySelector('#lgred').getBoundingClientRect(), cams = [...document.querySelectorAll('.cam')].filter(d => d.getBoundingClientRect().x < 100).map(d => d.getBoundingClientRect()); return { n: cams.length, logH: r.height, bottom: Math.max(...cams.map(c => c.bottom)), top: r.top, blue: document.querySelector('#lgblue .ce').textContent.replace(/\s+/g, ' ') }; });
+  ok(g.n === 4 && g.logH > 340 && g.top >= g.bottom && /sea/.test(g.blue) && /SHARK|HOTEL|ICE|JAM/.test(g.blue + 'JAM'), 'four a side: the log keeps a third of the column under the cameras: ' + JSON.stringify(g)); }
+await ov.screenshot({ path: SHOTS + '/10c-overlay-codenames-log-4aside.png' }); await ovp.screenshot({ path: SHOTS + '/10d-overlay-codenames-log-portrait.png' });
+await host.click('[data-t=game]'); await sleep(500); ok(await host.evaluate(() => document.querySelectorAll('#pGame .cnlogs .cnlog').length === 2), 'room page: both teams\' logs in the Game tab');
+await host.screenshot({ path: SHOTS + '/11c-host-codenames-log.png' });
+for (const n of ['Hana', 'Ivan', 'Jo']) await post(`/r/${code}/host`, { key: hk, action: 'remove', id: extra[n] }); // the later checks expect the five of us
 // the assassin (GHOST): turns over as a beige card, then the board goes dark, the assassin jumps out, Blue team wins
 await post(`/r/${code}/host`, { key: hk, action: 'stream', brk: false }); // the test's 1 s automatic Break would hide the board mid-sequence
 await cnc({ room: CR, reveal: 6 }); await cnc({ room: CR, gameover: { team: 'blue', reason: 'assassin' } });

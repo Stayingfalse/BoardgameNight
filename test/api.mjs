@@ -90,12 +90,25 @@ await cnc({room:CNR,tip:{i:3,pid:1,on:false}});
 await cnc({room:CNR,reveal:1});await sleep(300);S=(await j(`/r/${C}/state`)).v;
 ok(S.table.cn.last===1&&!S.table.cn.board[1].t&&!S.table.cn.board[3].t,'last flip is card 1, marks cleared: '+S.table.cn.last);
 ok(S.table.cn.board[1].r&&S.table.cn.board[1].c==='blue'&&S.table.cn.remaining.blue===7,'card revealed, blue left '+S.table.cn.remaining.blue);
+// clue history: each clue with the cards guessed for it (from reveals we see, or the log's guessCard), kept through a resync with or without the log
+{const L=()=>S.table.cn.log,show=()=>JSON.stringify(L());
+ok(L().length===1&&L()[0].word==='ocean'&&L()[0].team==='blue'&&L()[0].g.length===1&&L()[0].g[0].w==='BANK'&&L()[0].g[0].c==='blue','clue log: ocean got BANK '+show());
+await cnc({room:CNR,reveal:3,logGuess:true});await sleep(300);S=(await j(`/r/${C}/state`)).v;
+ok(L()[0].g.length===2&&L()[0].g[1].w==='DRAGON'&&L()[0].g[1].c==='neutral','a bystander, logged once '+show());
+await cnc({room:CNR,active:'red/spymasters'});await cnc({room:CNR,active:'red/operatives',clue:{word:'tower',number:1},by:'Alice'});await cnc({room:CNR,reveal:4});await sleep(300);S=(await j(`/r/${C}/state`)).v;
+ok(L().length===2&&L()[1].team==='red'&&L()[1].by==='Alice'&&L()[1].g[0].w==='EAGLE'&&L()[1].g[0].c==='blue','red clue, a wrong guess (blue card) '+show());
+const before=show();await j(`/r/${C}/host`,{key:OK,action:'refresh'});await sleep(500);S=(await j(`/r/${C}/state`)).v;
+ok(show()===before,'resync with the whole log: the same history '+show());
+await cnc({room:CNR,noLog:true});await j(`/r/${C}/host`,{key:OK,action:'refresh'});await sleep(500);S=(await j(`/r/${C}/state`)).v;
+ok(show()===before&&S.table.cn.clue&&S.table.cn.clue.word==='tower','resync without the log: history and clue kept');
+await cnc({room:CNR,noLog:false});}
 await cnc({room:CNR,gameover:{team:'blue',reason:'assassin'}});await sleep(400);S=(await j(`/r/${C}/state`)).v;
 const cg=S.games.find(g=>g.game==='codenames');
 ok(cg&&cg.winner==='blue'&&cg.standings.find(x=>x.rank===1).personId===BID&&cg.standings.length===2&&S.table.cn.board.every(c=>c.c),'codenames recorded: blue won, key shown');
 await sleep(1300);S=(await j(`/r/${C}/state`)).v;ok(S.scene==='break','auto break after Codenames');
 await cnc({room:CNR,next:true});await sleep(800);S=(await j(`/r/${C}/state`)).v;
 ok(!S.table.ended&&S.table.status==='recruiting'&&S.seats.find(x=>x.bgaId==='0').personId===AID,'play again: new game, claims kept');
+ok(!S.table.cn.log||S.table.cn.log.length===0,'play again: the clue log starts empty');
 await cnc({room:CNR,phase:'game',active:'red/operatives'});await sleep(400);await cnc({room:CNR,gameover:{team:'red',reason:'cards'}});await sleep(400);
 S=(await j(`/r/${C}/state`)).v;ok(S.games.filter(g=>g.game==='codenames').length===2,'second Codenames game recorded');
 let fk=await(await fetch(F+'/_cn?room='+CNR)).json();ok(fk.players.filter(p=>/Boardgame Night/.test(p.name)).length===1,'one spectator seat in the room (credentials reused)');

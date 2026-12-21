@@ -8,7 +8,7 @@
 // One watcher per Codenames room, shared by every room watching it. Info has the same shape as bga.js's, plus `cn`:
 //   status loading|recruiting (picking teams)|playing|finished|gone, players [{id,name,order,team,role}], active [ids],
 //   result [{id,name,rank,team}], match (the current game in the room: "Play again" starts a new one), turns, note, error,
-//   cn {team, role, clue {word,number,team}, guessesLeft, remaining {red,blue}, board [{w,c,r}], winner, reason, starting}.
+//   cn {team, role, clue {word,number,team}, guessesLeft, remaining {red,blue}, board [{w,c,r}], winner, reason, starting, log [{team,word,number,by,g [{i,w,c}]}]}.
 // Env (tests): CN_LOBBY (lobby origin + path), CN_POLL_SCALE (shortens the reconnect waits).
 'use strict';
 const crypto = require('crypto');
@@ -79,6 +79,9 @@ function view(m) {
   // the last card flipped: one that wasn't revealed at the previous update (not when we first see a game already under way)
   const rev = grid.map(c => !!c.revealed);
   if (m.rev && m.rev.length === rev.length) { const i = rev.findIndex((r, k) => r && !m.rev[k]); if (i >= 0) m.last = i; }
+  // cards turned over since the last update were guessed for the latest clue (if the log didn't already say so)
+  const hist = m.hist || (m.hist = []), cur = hist[hist.length - 1];
+  if (cur && m.rev && m.rev.length === rev.length) rev.forEach((r, k) => { if (r && !m.rev[k] && !hist.some(x => x.g.some(y => y.i === k))) cur.g.push({ i: k }); });
   if (!rev.some(Boolean)) m.last = null;
   m.rev = rev;
   return {
@@ -90,15 +93,44 @@ function view(m) {
       remaining, starting: g.startingTeam || null, winner, reason: over && typeof over === 'object' ? over.reason || '' : '',
       board: grid.map(c => { const o = { w: String(c.word || ''), c: c.color || null, r: !!c.revealed }; const t = c.revealed ? [] : tipIds(c.tips); if (t.length) o.t = t; return o; }),
       last: playing || phase === 'finished' ? m.last ?? null : null,
+      // every clue this match, oldest first, with the cards guessed for it (word, colour once turned over)
+      log: phase === 'recruiting' ? [] : hist.map(h => ({ team: h.team, word: h.word, number: h.number, by: h.by, g: h.g.map(y => ({ i: y.i, w: String((grid[y.i] || {}).word || ''), c: (grid[y.i] || {}).revealed ? (grid[y.i].color || null) : null })) })),
     },
   };
 }
-function readLog(m, entries) {
+// The move log: clues (giveClue) and, if they say which card, guesses (guessCard). m.hist = this match's clues, oldest first:
+// {team, word, number, by, g: [{i}]} (the cards guessed for it; their words and colours come from the grid). full = a sync's whole log:
+// the history is rebuilt from it when it has clues (guesses we saw ourselves are kept), otherwise what we have stays.
+const cardOf = v => { const x = v && typeof v === 'object' ? v.index ?? v.cardIndex ?? v.i ?? v.id : v; const n = Number(x); return Number.isInteger(n) && n >= 0 && n < 25 ? n : null; };
+function readLog(m, entries, full) {
+  const old = m.hist || [], hist = full ? [] : old;
+  let clue = full ? null : m.clue;
   for (const e of entries || []) {
     const p = (e && e.action && e.action.payload) || {}, a = p.args || [], md = (e && e.metadata) || {};
-    if (p.type === 'giveClue' && a[0] && typeof a[0] === 'object') { const gv = a[1] && typeof a[1] === 'object' ? a[1] : {}; m.clue = { word: String(a[0].word || ''), number: String(a[0].number ?? ''), team: gv.team || md.playerTeam || null }; }
-    else if (p.type === 'startMatch') m.clue = null;
+    if (p.type === 'giveClue' && a[0] && typeof a[0] === 'object') {
+      const gv = a[1] && typeof a[1] === 'object' ? a[1] : {};
+      clue = { word: String(a[0].word || '').slice(0, 40), number: String(a[0].number ?? '').slice(0, 4), team: gv.team || md.playerTeam || null };
+      hist.push({ ...clue, by: String(md.playerName || gv.name || '').slice(0, 40), g: [] });
+    } else if (p.type === 'guessCard') { const i = cardOf(a[0]), h = hist[hist.length - 1]; if (h && i != null && !hist.some(x => x.g.some(y => y.i === i))) h.g.push({ i }); }
+    else if (p.type === 'startMatch') { clue = null; hist.length = 0; }
   }
+  if (!full) { m.clue = clue; return; }
+  if (!hist.length) { m.hist = old; return; } // a log without clues: keep the history and the current clue
+  m.clue = clue;
+  for (const h of hist) { // guesses we saw ourselves stay, in the order they happened
+    const o = old.find(x => x.word === h.word && x.team === h.team); if (!o) continue;
+    const mine = o.g.filter(y => !hist.some(x => x !== h && x.g.some(z => z.i === y.i)));
+    h.g = mine.concat(h.g.filter(y => !mine.some(z => z.i === y.i)));
+  }
+  m.hist = hist;
+}
+// Server side, after a restart (or a sync without the log): keep the clues stored for this match that the new list doesn't have.
+function keep(prev, next) {
+  if (!next || !prev || !Array.isArray(prev.log) || !prev.log.length) return next;
+  const nl = next.log || [], same = (x, y) => x && y && x.word === y.word && x.team === y.team;
+  if (!nl.length) return { ...next, log: prev.log };
+  let k = -1; for (let i = prev.log.length - 1; i >= 0; i--) if (same(prev.log[i], nl[0])) { k = i; break; }
+  return { ...next, log: (k >= 0 ? prev.log.slice(0, k) : prev.log).concat(nl) };
 }
 
 // ---- one watcher per Codenames room
@@ -154,12 +186,12 @@ function start(id) {
     if (ev === 'updateServerURL') move(a[0]);
     else if (ev === 'createdMatch') {
       const [, match, pid, , surl] = a; if (move(surl)) return;
-      if (!m || m.id !== String(match)) m = { id: String(match), me: pid == null ? null : String(pid), state: null, names: {}, clue: null };
+      if (!m || m.id !== String(match)) m = { id: String(match), me: pid == null ? null : String(pid), state: null, names: {}, clue: null, hist: [] };
       else m.me = pid == null ? null : String(pid);
       sync(m.id, m.me);
     } else if (ev === 'sync') {
       const [match, pl] = a; if (!m || m.id !== match || !pl) return; if (move(pl.serverURL)) return;
-      m.state = structuredClone(pl.state || {}); m.clue = null; readLog(m, pl.log); names(pl.filteredMetadata);
+      m.state = structuredClone(pl.state || {}); readLog(m, pl.log, true); names(pl.filteredMetadata);
       joined = true; fails = 0; publish();
     } else if (ev === 'patch') {
       const [match, prev, sid, ops, logs] = a; if (!m || m.id !== match) return;
@@ -188,4 +220,4 @@ function start(id) {
 const refresh = id => { const w = watchers.get(String(id)); if (w) w.refresh(); };
 
 module.exports = { kind: 'codenames', prefix: 'cn', data: 'cn', name: 'Codenames', site: 'Codenames', box: '/assets/codenames.svg', teams: ['red', 'blue'], enabled: true, home: 'https://codenames.game',
-  tipIds, parseLink, roomUrl, credentials, applyPatch, view, watch, refresh, setIdentity, BOT_NAME };
+  tipIds, parseLink, roomUrl, credentials, applyPatch, view, readLog, keep, watch, refresh, setIdentity, BOT_NAME };
