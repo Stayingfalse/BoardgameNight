@@ -2,7 +2,7 @@
 
 Bring Wavelength over from the Discord bot (`Stayingfalse/potato-game-bot`, `src/games/wavelength/`). The rules and scoring stay the same. The interface is new: everyone drags a real dial, on their own screen, while on camera together.
 
-Status: **plan only, nothing built.** Points marked **(decide)** are listed at the end with a suggested answer.
+Status: **step 1 (the rules) is built** in `wavelength.js`, tested by `test/wavelength.mjs`. Nothing is hooked up to the server or the pages yet. The choices made are listed at the end.
 
 ## The big difference from the other games
 
@@ -12,11 +12,11 @@ BGA, Codenames and Secret Hitler all run on some other server, and this app watc
 - The server becomes the referee. It holds the target and the guesses, runs the timer and does the scoring.
 - The server has secrets to keep for the first time. Today the whole room state goes to every page and to the public `/r/CODE/state`. The target must never be in there.
 
-## Rules carried over unchanged
+## Rules carried over
 
 | | |
 |---|---|
-| Players | 2 or more (the bot allows 20; a room holds 12) |
+| Players | **3 or more** (changed: the bot allows 2). A room holds 12 |
 | Target | A whole number, 0 to 100, picked at random |
 | Clue giver | Picks 1 of 2 random spectra, sees the target, writes a clue (up to 120 characters) |
 | Guessers | One guess each, 0 to 100, starting at 50, hidden from each other. Locking in is final |
@@ -53,16 +53,29 @@ A half circle like the bot's (0 far left, 100 far right), drawn in SVG so it's s
 
 ### A round, screen by screen
 
-1. **Clue giver** picks a spectrum, sees the dial with the scoring bands on the target, and types a clue. Everyone else sees "Alice is thinking of a clue".
-2. **Guessing:** the clue in big letters, your dial, the countdown, and who has locked in. The clue giver keeps the target in view and waits.
-3. **Reveal:** the needles swing in with everyone's name, then the group average, then the cover slides off the target, then points count up. About 6 seconds.
+1. **Clue giver** picks a spectrum, sees the dial with the scoring bands on the target, and types a clue. The other players see "Alice is thinking of a clue"; the stream sees the spectrum and target.
+2. **Guessing:** the clue in big letters, your dial, the countdown, and who has locked in. The clue giver sees the target and everyone's needles moving live. The stream sees neither.
+3. **Reveal:** a drum-roll moment once the last mark is in. The needles land one at a time with everyone's name, then the group average, then a pause, then the cover sweeps off the target and the points count up. About 8 seconds, together on every screen and the stream.
 4. **Scores**, then the host presses "Next round", or it starts by itself. The bot waits 5 seconds; here it should be about 12, so the reveal has time to land.
 
 ### On stream
 
 The overlay draws the dial in the middle, as it does for Codenames and Secret Hitler: the spectrum, the clue, the countdown, who has locked in, the reveal and running totals. It needs no OBS source. Cameras keep their usual places, with a "Clue giver" tag and running points.
 
-The target stays hidden on stream until the reveal. **(decide)**
+| While | Viewers see |
+|---|---|
+| The clue giver is choosing a spectrum | "Alice is choosing" |
+| The clue giver is writing the clue | **The spectrum and the target**, so they're in on it |
+| People are guessing | The spectrum, clue, countdown and who has locked in. The cover closes over the target, and no needles show |
+| All marks are in (or time is up) | The reveal, then the scores |
+
+**This needs a private overlay link.** The overlay address and `/state` are public, so a player could open them and read the target.
+So the public state never holds it, and the overlay gets it only with a stream key:
+
+- Hosts copy the overlay link from the Stream tab with the key in its fragment (`#stream=KEY`, beside `#obs=`). The overlay passes it on when it connects.
+- Without the key the overlay still works, but shows "Alice is thinking of a clue" instead of the target. **Existing OBS sources need the new link once.**
+- Named rooms close between weeks, and their OBS links must keep working. So the key is worked out from a server secret (kept in `DATA_DIR`) and the room's name, not stored in the room. Anyone who has hosted that name keeps a working key.
+- What we can't stop: a player watching the stream itself, or a viewer telling them. Hosts get a one-line reminder on the setup card.
 
 ## How it fits the code
 
@@ -82,7 +95,8 @@ The target stays hidden on stream until the reveal. **(decide)**
 | `create()` | A new game's state |
 | `act(game, person, action, isHost)` | Make a move; returns an error to show, or nothing |
 | `view(game)` | What everyone may see, in the same `info` shape `watch` gives today |
-| `mine(game, personId)` | What only this person may see: the target for the clue giver, your own dial |
+| `mine(game, personId)` | What only this person may see: the target and everyone's live needles for the clue giver, your own dial |
+| `stream(game)` | What only the private overlay link may see: the spectrum and target while the clue is being written |
 | `due(game)` / `tick(game, now)` | When the next deadline is, and what happens then |
 
 Because `view` returns the usual shape, `onInfo` and `record` keep doing seats, whose turn it is, automatic scenes and tonight's list. Hues and Cues or Articulate could use the same hook later, but we shouldn't design for them now.
@@ -91,33 +105,38 @@ Because `view` returns the usual shape, `onInfo` and `record` keep doing seats, 
 
 - **State:** the full game is kept in `room.json` as `s.play`, so a restart mid-round carries on. Deadlines are stored as times, as in the bot.
 - **Secrets:** `pub()` copies everything in the room state, so it must drop `play`. `commit()` then sends each player's page its own `play` event, right after `state`. The page also gets it on connecting.
-- **Moves:** `POST /r/CODE/act {action:'play', move, …}`. Dragging saves without `commit()`, so it causes no broadcasts.
+- **Moves:** `POST /r/CODE/act {action:'play', move, …}`. Dragging saves without `commit()`: only the clue giver's page is told.
 - **Seats:** a player's seat id is their person id, so there's nothing to claim. The seat pickers and the "BGA seat" menu are hidden for this game.
-- **Leaving mid-game:** the bot only lets people leave in the lobby, so this needs new rules. If a guesser leaves or is removed, their guess is dropped, and the round ends if they were the last one out. If the clue giver leaves while cluing, the turn is skipped; once the clue is out, the round carries on. With one player left, the game ends.
+- **Dropping in and out:** anyone in the room can join at any time and "Sit out" at any time. Leaving the room, being removed, or having the page closed for 90 seconds counts as sitting out; coming back carries on with the same points.
+  - Join before the clue is out and you guess this round; after that, you start from the next one.
+  - Leave while guessing: a locked-in guess still counts, an open one is dropped, and the round ends if you were the last one out.
+  - The clue giver leaves before giving the clue: the next person clues. After: the round carries on.
+  - Fewer than 3 left while cluing: that round is dropped, and the game waits for a third person. A round already being guessed is finished.
+  - "X clues each": someone who joins late gets their turns at the end; someone who left doesn't hold the game up.
 - **Host tools:** "Play Wavelength" beside "Play Secret Hitler". "Record result…" becomes "End game", which records the totals. Ending before any round is scored records nothing.
 - **Break scene:** the table only counts as finished when the whole game ends, not each round, so the stream doesn't cut to Break between rounds.
 
 ## Tests
 
 - **Rules:** scoring at every edge (0, 5, 6, 10, 11, 20, 21 away), deviation bonuses, clue orders, all three goals, untouched dials, people leaving. Run the bot's own `computeScores` on the same random rounds once while porting, to prove the results match.
-- **Secrets (most important):** during cluing and guessing, neither the target nor anyone's position appears in `/state`, the overlay's events, or another player's events.
+- **Secrets (most important):** the target never appears before the reveal in `/state`, in the events of an overlay without the key, or in another guesser's events. With the key it appears only while the clue is being written. Positions go only to their owner and the clue giver.
 - **Server:** a full game over the API; restart mid-guess; a deadline that passed while the server was down.
 - **Browser:** drag by mouse and touch, keyboard, lock in, reveal, a phone-sized screen, and the overlay in both shapes.
 
 ## Build order
 
-1. Rules and their tests, checked against the bot.
-2. The `native` hook in the server, private events, saving, timers, and the secrets test.
+1. ✅ Rules and their tests, checked against the bot.
+2. The `native` hook in the server, private events, the stream key, saving, timers, and the secrets test.
 3. Dial and play panel. **Playable from here.**
 4. Overlay board and the reveal animation.
 5. Host tools, leaving and rejoining, tonight's list.
 6. Docs (`CLAUDE.md`, `README.md`) and a real game with friends.
 
-## To decide
+## Decided
 
-1. **Does the stream see the target while people guess?** Suggested: no. It's more fun for viewers, but the overlay link is public, so any player could open it and look. Doing it safely needs a private overlay link; it can come later.
-2. **Can the clue giver watch the needles move live?** Suggested: no. They're on camera, and their face would give it away.
-3. **Can people join part-way through?** Suggested: yes, from the next round, starting on 0 points. In "X clues each" the game then lasts until they've had their turns too. (In the bot you'd start a new game.)
-4. **Repeated spectra.** The bot picks 2 of 40 at random each round, so they repeat within a night. Suggested: don't repeat one until all have been shown, and add more. Letting hosts type their own can come later.
-5. **Two-player games.** With one guesser the deviation is always 0, so the clue giver always gets +5, even for a total miss, and the group bonus just doubles the guesser's points. The bot does this today. Suggested: keep it, since the rules are meant to match.
-6. **Lifetime stats.** The bot has leaderboards per Discord server. This site has no accounts, so scores last for the night only. Suggested: leave it that way.
+1. **Stream:** shows the spectrum and target while the clue giver writes the clue, hides the target while people guess, then a dramatic reveal once every mark is in.
+2. **Clue giver** watches the needles move live. Keeping a straight face is part of the game.
+3. **People can drop in and out** at any time.
+4. **Spectra don't repeat** until all have been shown, across games in the same room too. There are now 120: the bot's 40 and 80 new ones.
+5. **At least 3 players.**
+6. **Scores last for the night;** no lifetime stats.
