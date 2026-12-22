@@ -10,6 +10,8 @@ services:
       MAX_ROOMS: ${MAX_ROOMS:-50}
       MAX_ROOMS_PER_IP: ${MAX_ROOMS_PER_IP:-3}
       ROOM_SIZE: ${ROOM_SIZE:-12}
+      BGA_USERNAME: ${BGA_USERNAME:-}        # the BGA account the server signs in with to follow turns (a spare one that never plays)
+      BGA_PASSWORD: ${BGA_PASSWORD:-}
       SH_BASE: ${SH_BASE:-}                  # optional: the public https address of the secret-hitler service below
     stop_grace_period: 10s   # the server saves on SIGTERM
     volumes:
