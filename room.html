@@ -36,7 +36,18 @@ html,body{height:100%;overflow:hidden}
 @media(max-width:520px){#bar .rn{display:none}}
 /* a game played here that asks for room (module.wide: Secret Hitler): the game gets two thirds, the cameras one third */
 body.wide #side{width:66.667%}body.wide #pGame{container-type:inline-size}
-@media(max-width:820px){body.wide #side{width:auto}body.wide #stage{height:33vh;height:33dvh}}
+@media(max-width:820px){body.wide #side{width:auto}body.wide #stage{height:38vh;height:38dvh}}
+/* phones: tight grid, thin frames, and the name in a strip along the tile's bottom edge (the frame's colour) so it never covers a face */
+@media(max-width:820px){#cams{inset:4px}.cam{border-radius:7px}.cam.tm{border-width:2px}
+.cam video,.cam .face{height:auto;bottom:var(--band)}.cam{--band:17px}
+.cam .tag{left:0;right:0;bottom:0;height:var(--band);gap:0;background:var(--line);padding:0 2px;text-shadow:0 1px 2px rgba(0,0,0,.6)}.cam.tm .tag{background:var(--tc)}
+.cam.turn .tag{background:var(--amber);color:#1b1404;text-shadow:none}
+.tag>span{background:none!important;padding:0 4px;border-radius:0;font-size:11px;line-height:var(--band);gap:4px;color:inherit!important}
+.tag>span.nm{max-width:72%;flex-shrink:0}.tag>span:not(.nm){display:block;flex:0 1 auto;min-width:0;text-overflow:ellipsis}.tag .bga{font-size:10px}.tag em{font-size:8px;padding:0 3px}
+.tag>span+span{border-left:1px solid rgba(255,255,255,.25)}.cam.turn .tag>span+span{border-color:rgba(0,0,0,.25)}
+.cam .ord{left:3px;top:3px;min-width:18px;height:18px;font-size:11px;padding:0 4px;border-width:1.5px}
+.cam .playing{right:3px;top:3px;font-size:9px;padding:2px 5px}.cam .wait{top:4px;font-size:10px}
+.pane{padding:8px;gap:8px}#pGame .card{padding:12px;border-radius:12px}}
 .tabs{display:flex;gap:4px;padding:8px 10px 0;border-bottom:1px solid var(--line)}
 .tabs button{border:0;background:none;color:var(--dim);font-weight:700;padding:9px 12px;border-bottom:2px solid transparent;cursor:pointer;position:relative}
 .tabs button.on{color:var(--ink);border-bottom-color:var(--amber)}
@@ -585,23 +596,24 @@ let curTab='game';
 function tab(t){curTab=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$('#pGame').hidden=t!=='game';$('#pJoin').hidden=t!=='join';$('#pStream').hidden=t!=='stream';window.hostTab&&hostTab(t);render()}
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(b)tab(b.dataset.t)};
 // camera grid: equal tiles between 1:1 and 16:9 (pack() from StreamOverlay)
-function pack(W,H,n,G){
+function pack(W,H,n,G,B=0){ // B: a name strip under the picture (phones), left out of the picture's shape
   let best=null;
   for(let r=1;r<=n;r++){
-    const k=Math.ceil(n/r),cw=(W-G*(k-1))/k,ch=(H-G*(r-1))/r;let w=cw,h=ch;
+    const k=Math.ceil(n/r),cw=(W-G*(k-1))/k,ch=Math.max(8,(H-G*(r-1))/r-B);let w=cw,h=ch;
     if(cw/ch>MAXA)w=ch*MAXA;else if(cw/ch<MINA)h=cw/MINA;
     const sc=w*h*Math.pow(w/h/MAXA,.3);
-    if(!best||sc>best.sc){const rows=[];let c=0;for(let j=0;j<r;j++){const len=Math.floor(n/r)+(j<n%r?1:0);rows.push(Array.from({length:len},()=>c++))}best={w,h,sc,rows}}
+    h+=B;if(!best||sc>best.sc){const rows=[];let c=0;for(let j=0;j<r;j++){const len=Math.floor(n/r)+(j<n%r?1:0);rows.push(Array.from({length:len},()=>c++))}best={w,h,sc,rows}}
   }
   return best;
 }
+const BAND=()=>matchMedia('(max-width:820px)').matches?17:0;
 function grid(list,X,Y,W,H,G){
-  const n=list.length;if(!n)return;const{w,h,rows}=pack(W,H,n,G);let y=Y+(H-(rows.length*h+G*(rows.length-1)))/2;
+  const n=list.length;if(!n)return;const{w,h,rows}=pack(W,H,n,G,BAND());let y=Y+(H-(rows.length*h+G*(rows.length-1)))/2;
   rows.forEach(r=>{let x=X+(W-(r.length*w+G*(r.length-1)))/2;r.forEach(i=>{Object.assign(list[i].style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});x+=w+G});y+=h+G});
 }
 // Codenames: Red team on the left, Blue on the right, people without a team along the bottom
 function layout(){
-  const g=$('#cams'),W=g.clientWidth,H=g.clientHeight,G=8,n=els.length;if(!n||!W||!H)return;
+  const g=$('#cams'),W=g.clientWidth,H=g.clientHeight,G=BAND()?4:8,n=els.length;if(!n||!W||!H)return;
   if(!CN())return grid(els,0,0,W,H,G);
   const ids=Object.keys(cams),by=t=>els.filter(d=>{const id=ids.find(k=>cams[k]===d);return(teamOf(id)||'none')===t}),red=by('red'),blue=by('blue'),none=by('none');
   if(!red.length&&!blue.length)return grid(els,0,0,W,H,G);

@@ -63,7 +63,7 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   `window.GAME_UI[kind]` in `assets/game-<kind>.js`: `name`, `site`, `picking`, `noSeats`, `label`, `teams`, `winText`/`winColor`, `chip`,
   `banner`, `go`, `line`, `tile(S,t,seat)` → `{tags, team, num, card}` (camera tags, team, turn-order number, a card in the tile's corner),
   `order`, `teamColor`, `board(el,S,t,hole)` + `css` (the overlay draws it in the hole), `wide` (true or `(S,t)=>bool`: the room page gives the
-  game two thirds of the screen, cameras one third: `body.wide`, `#side` 66.7% wide or `#stage` 33vh on phones; `#pGame` is then a size
+  game two thirds of the screen, cameras one third: `body.wide`, `#side` 66.7% wide or `#stage` 38dvh on phones; `#pGame` is then a size
   container, so a panel can lay itself out in columns with `@container`; the "Your turn" banner over the cameras is left out on the Game tab),
   and for `inApp`: `panel(ctx)` (an element the Game tab shows in place of Open/claim; `ctx = {S, me, host, act, hostCall}`) and `stop()`.
   (Codenames still has its own code paths in room/overlay; only Secret Hitler uses `GAME_UI` so far.) Add a game: a server module + a page module.
@@ -83,6 +83,11 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   "Bot N" players fill in below 5). Screens: role card (hidden until tapped; teammates), nominate, Ja/Nein, discard, enact (+ veto at 5
   fascist policies), veto answer, peek, investigate (result private), execute (tap twice), special election, end term, game over with roles,
   "Back to the lobby" (`get-state`: after a game the server is back in the lobby but only says so on the next update).
+  **Your move in a window**: whenever the player has something to do (anything `actions()` offers with a `data-sh` button), it opens in
+  `.shmodal` (appended to `body`, centred, over every tab; z-index 95, under the setup panels) with "👁 My role" and "Hide for now" (→ a
+  glowing "🗳 Your move" button at the bottom; `PL.mh` = the state key it was hidden for, so the next decision opens again). Waiting text
+  stays in the panel. An investigation's result is the party membership card (`invCard`) in that window; everything you investigated this
+  game stays listed under your role (`PL.found`, cleared in the lobby).
   **Art**: Secret Hitler Online's pictures (boards, policy tiles and cards, election tracker, piles, role cards in an envelope, Ja!/Nein cards,
   victory banners) and its font Germania One (OFL), in `assets/sh/` (WebP, made from the upstream PNGs; served by `/assets/sh/*`), credited under the
   panel and on the overlay board (CC BY-NC-SA). `paintBoard(el, sh)` draws the two boards from the public `table.sh` (Fascist board by player count;
@@ -95,7 +100,9 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
 - `room.html`: the app for everyone at `/r/CODE`: welcome → camera/mic setup → join → waiting room → the room (camera grid, Game tab: open the table,
   claim your seat, tonight's games; "Your turn" banner; status chip). Tapping someone else's camera gives your own volume for them
   (0–200%, `bgn.vol.<room>` in localStorage, `🔉 N%` tag; up to 100% = the video's volume, louder or on iPhones (volume read-only) = a Web Audio
-  gain node with the video muted; `applyVol`, `tileMenu`); hosts get their tile menu (`hostTile(id, el, top, wireTop)`) under it. Codenames: cameras split red left / blue right, no team in a strip below,
+  gain node with the video muted; `applyVol`, `tileMenu`); hosts get their tile menu (`hostTile(id, el, top, wireTop)`) under it.
+  Phones (≤820px): 4px gaps, thin frames, and the name tag is a 17px strip along the tile's bottom edge in the frame's colour (`--band`;
+  `pack(W,H,n,G,B)` keeps the picture, not the tile, between 1:1 and 16:9), so names never cover faces; extra tags shrink with "…". Codenames: cameras split red left / blue right, no team in a strip below,
   team-coloured borders (red `#e0463c`, blue `#3f7fe0`, beige `#d8c7a3` for no team), "Spymaster" tags, a score/clue line in the Game tab. Setup/video/voice code comes from StreamOverlay's play page.
 - `assets/host.js`: host tools, inert unless this person is owner/host: scene buttons, join requests (badge, toast, camera previews), link box,
   Next game, Record result, Refresh, seat pickers, camera tile menu (seat, not playing, mute on stream, co-host, owner, remove), ⋯ extras

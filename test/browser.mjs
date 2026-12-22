@@ -233,15 +233,19 @@ if (await fetch(SH + '/ping').then(r => r.ok, () => false)) {
   const watch = setInterval(async () => { const st = await fetch(B + '/r/' + code + '/state').then(r => r.json()); if (st.table && st.table.sh) seen.push(st.table.sh); }, 150);
   // the browsers play whatever their panel offers (Alice waits at the first vote for the pictures)
   const auto = p => p.evaluate(() => setInterval(() => {
-    const bs = [...document.querySelectorAll('.shplay .shact button:not([disabled])')].filter(b => b.dataset.sh !== 'none'); if (!bs.length) return;
+    const bs = [...document.querySelectorAll('.shmodal:not([hidden]):not(.aside) .shmb button:not([disabled])')].filter(b => !['none', 'role'].includes(b.dataset.sh)); if (!bs.length) return;
     if (window.holdVote && bs.some(b => b.dataset.sh === 'ja')) return; bs[Math.floor(Math.random() * bs.length)].click();
   }, 350));
   await phone.evaluate(() => window.holdVote = true); await auto(phone); await auto(host);
   await host.click('.shplay [data-sh=start]');
   await host.click('[data-t=stream]'); await host.click('#pStream [data-scene=game]');
   // the first vote: Alice's phone has Ja/Nein, her secret role behind a tap; the overlay draws the board and tags the President and the nominee
-  await phone.waitForSelector('.shplay [data-sh=ja]', { timeout: 20000 }); ok(await phone.waitForFunction(() => /vote/i.test(document.querySelector('#turnBan').textContent), null, { timeout: 5000 }).then(() => true, () => false), 'Alice: your turn to vote');
-  ok((await phone.textContent('.shrole')).includes('secret role'), 'role hidden until tapped'); await phone.click('.shrole');
+  await phone.waitForSelector('.shmodal:not([hidden]) [data-sh=ja]', { timeout: 20000 }); ok(await phone.waitForFunction(() => /vote/i.test(document.querySelector('#turnBan').textContent), null, { timeout: 5000 }).then(() => true, () => false), 'Alice: your turn to vote');
+  { const m = await phone.evaluate(() => { const r = document.querySelector('.shmw').getBoundingClientRect(); return { cx: Math.round(r.left + r.width / 2 - innerWidth / 2), cy: Math.round(r.top + r.height / 2 - innerHeight / 2), inline: !!document.querySelector('.shplay .shmine [data-sh=mopen]') }; });
+    ok(Math.abs(m.cx) < 4 && Math.abs(m.cy) < 40 && m.inline, 'the vote opens in a window in the middle of the screen: ' + JSON.stringify(m));
+    await phone.click('.shmodal [data-sh=mhide]'); await phone.waitForSelector('.shmodal.aside .shmp'); await phone.screenshot({ path: SHOTS + '/22a-phone-sh-aside.png' });
+    await phone.click('.shmodal .shmp'); await phone.waitForSelector('.shmodal:not(.aside) [data-sh=ja]'); ok(true, 'the window can be put aside (a "Your move" button) and brought back'); }
+  ok((await phone.textContent('.shrole')).includes('secret role'), 'role hidden until tapped'); await phone.click('.shmodal .shmf [data-sh=role]');
   ok(/You are (a Liberal|a Fascist|Hitler)/.test(await phone.textContent('.shrole')), 'role shown: ' + (await phone.textContent('.shrole b')));
   await ov.waitForFunction(() => document.querySelector('#gmb.on') && document.querySelectorAll('#gmb .shboard .bd').length === 2, null, { timeout: 8000 });
   const artOk = p => p.evaluate(sel => new Promise(r => setTimeout(() => { const im = [...document.querySelectorAll(sel + ' img')]; r(im.length > 2 && im.every(i => i.complete && i.naturalWidth > 0) ? im.length : 0); }, 800)), p === ov ? '#gmb' : '.shplay');
@@ -252,20 +256,20 @@ if (await fetch(SH + '/ping').then(r => r.ok, () => false)) {
     const o = await ord(phone); ok(o.want.length === 5 && JSON.stringify(o.got) === JSON.stringify(o.want) && o.vis && /Turn order/.test(o.line), 'phone: cameras in turn order, numbered: ' + JSON.stringify(o));
     const ov2 = await ov.evaluate(() => { const want = S.seats.slice().sort((a, b) => a.order - b.order).map(x => x.order + ''); const tl = [...document.querySelectorAll('#cams .cam')].sort((a, b) => a.offsetLeft - b.offsetLeft || a.offsetTop - b.offsetTop).map(d => d.querySelector('.ord').textContent); return { want, tl }; });
     ok(JSON.stringify(ov2.tl) === JSON.stringify(ov2.want), 'overlay: cameras left to right in turn order: ' + JSON.stringify(ov2)); }
-  ok(await phone.$('.shplay .shvc img[alt="Ja!"]') && await artOk(phone), 'Ja!/Nein vote cards; every picture in the play panel loads');
+  ok(await phone.$('.shmodal .shvc img[alt="Ja!"]') && await artOk(phone), 'Ja!/Nein vote cards; every picture in the play panel loads');
   { // the game takes two thirds of the room page, the cameras one third; voters' ballots lie face down on their cameras
     await host.click('[data-t=game]'); await sleep(300);
     const w = await host.evaluate(() => ({ wide: document.body.classList.contains('wide'), side: Math.round($('#side').offsetWidth / innerWidth * 100), grid: getComputedStyle(document.querySelector('.shplay')).display }));
     ok(w.wide && w.side > 60 && w.side < 72 && w.grid === 'grid', 'host (wide screen): game two thirds, board beside the actions: ' + JSON.stringify(w));
     const ph = await phone.evaluate(() => ({ st: Math.round($('#stage').offsetHeight / innerHeight * 100) }));
-    ok(ph.st >= 30 && ph.st <= 36, 'phone: cameras take a third of the height: ' + JSON.stringify(ph));
+    ok(ph.st >= 35 && ph.st <= 41, 'phone: cameras take 38% of the height: ' + JSON.stringify(ph));
     await phone.waitForFunction(() => document.querySelectorAll('#cams .gcard:not([hidden]):not(.up)').length >= 1, null, { timeout: 8000 });
     const v = await phone.evaluate(() => ({ down: document.querySelectorAll('#cams .gcard:not([hidden]):not(.up)').length, mine: !!document.querySelector('#cams .cam.me .gcard:not([hidden])') }));
     ok(v.down >= 1 && !v.mine, 'face-down ballots on the cameras of people who voted (not on Alice, who hasn\'t): ' + JSON.stringify(v)); }
   { const o = await ov.evaluate(() => ({ hd: document.querySelector('#gmb .shhd').textContent, tags: [...document.querySelectorAll('.cam .tag')].map(t => t.textContent).join('|') }));
     ok(/^Vote: President/.test(o.hd) && /President/.test(o.tags) && /Nominee/.test(o.tags), 'overlay: board, vote line, President and nominee tags: ' + JSON.stringify(o)); }
   await sleep(500); await ov.screenshot({ path: SHOTS + '/21-overlay-sh-vote.png' }); await phone.screenshot({ path: SHOTS + '/22-phone-sh-vote.png' });
-  await phone.click('.shrole');
+  await phone.click('.shmodal .shrole');
   await ovp.waitForFunction(() => document.querySelector('#gmb.on')); await sleep(600); await ovp.screenshot({ path: SHOTS + '/21b-overlay-sh-portrait.png' });
   await host.click('[data-t=game]'); await sleep(400); await host.screenshot({ path: SHOTS + '/23-host-sh.png' });
   await phone.evaluate(() => window.holdVote = false); atVote.go();
@@ -276,7 +280,8 @@ if (await fetch(SH + '/ping').then(r => r.ok, () => false)) {
   await sleep(900); await phone.screenshot({ path: SHOTS + '/24b-phone-sh-votes.png' }); await host.screenshot({ path: SHOTS + '/24c-host-sh-votes.png' });
   await sleep(300); await ov.screenshot({ path: SHOTS + '/24-overlay-sh-votes.png' });
   afterVote.go();
-  const fin = await Promise.race([g.done, sleep(240e3).then(() => null)]); await sleep(1500); clearInterval(watch);
+  let invShot = false; const invW = setInterval(async () => { if (invShot) return; for (const [p, n] of [[phone, 'phone'], [host, 'host']]) if (await p.$('.shmodal:not(.aside) .shinv').catch(() => null)) { invShot = true; await sleep(700); await p.screenshot({ path: SHOTS + '/24d-' + n + '-sh-investigation.png' }).catch(() => {}); return; } }, 120);
+  const fin = await Promise.race([g.done, sleep(240e3).then(() => null)]); await sleep(1500); clearInterval(watch); clearInterval(invW); console.log(invShot ? 'investigation shown (screenshot 24d)' : 'no investigation by Alice or the host this game');
   ok(fin, 'the game played to the end'); const win = fin && (fin.state.startsWith('LIBERAL') ? 'liberal' : 'fascist');
   const st = await fetch(B + '/r/' + code + '/state').then(r => r.json());
   ok(seen.length > 10 && seen.every(x => x.winner || !x.roles) && seen.every(x => x.state === 'CHANCELLOR_VOTING' ? !x.votes : true), 'no roles or votes in the room\'s state before their time (' + seen.length + ' looks)');
