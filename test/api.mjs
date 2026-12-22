@@ -67,6 +67,27 @@ await ctl({id:'777777',active:['22']});await sleep(500);S=(await j(`/r/${C}/stat
 r=await j(`/r/${C}/host`,{key:OK,action:'nextGame'});await ctl({id:'888888',status:'play',game:'azul',server:'3',players:[{id:'22',name:'bob_b',order:1}],login:true,tablepage:false});
 r=await j(`/r/${C}/host`,{key:OK,action:'table',url:'https://boardgamearena.com/table?table=888888'});await sleep(1500);S=(await j(`/r/${C}/state`)).v;ok(S.table.turns==='off'&&S.table.status==='playing','login wall, no table page: turns '+S.table.turns);
 r=await j(`/r/${C}/host`,{key:OK,action:'finish',winners:['22']});S=(await j(`/r/${C}/state`)).v;ok(S.games.length===2&&S.games[1].standings[0].rank===1,'manual finish');
+// BGA shows nothing to visitors who aren't signed in: the server signs in with BGA_USERNAME / BGA_PASSWORD and follows turns as that account
+{ const acc=async o=>o?fetch(F+'/_acct',{method:'POST',body:JSON.stringify(o)}):(await fetch(F+'/_acct')).json(), adm=async()=>(await fetch(B+'/admin',{headers:{Authorization:'Basic '+Buffer.from('x:adm').toString('base64')}})).text();
+  ok(/Signed in as <b>BotAcct/.test(await adm()),'admin: the server signed in to BGA at startup');
+  const TB=String(900000+Math.floor(Math.random()*90000));
+  r=await j(`/r/${C}/host`,{key:OK,action:'nextGame'});await ctl({id:TB,status:'play',game:'azul',server:'3',players:[{id:'22',name:'bob_b',order:1}],account:true});
+  r=await j(`/r/${C}/host`,{key:OK,action:'table',url:'https://boardgamearena.com/table?table='+TB});await sleep(1200);S=(await j(`/r/${C}/state`)).v;
+  ok(S.table.status==='playing'&&S.table.turns==='live'&&S.seats.length===1,'signed-in table: status, players and live turns: '+S.table.turns+' '+S.table.note);
+  await ctl({id:TB,active:['22']});await sleep(500);S=(await j(`/r/${C}/state`)).v;ok(JSON.stringify(S.active)==='["22"]','signed-in table: whose turn it is');
+  // the session expires: the next look at the table signs in again
+  const n0=(await acc()).signins;await sleep(3200);await acc({logout:true});await j(`/r/${C}/host`,{key:OK,action:'refresh'});await sleep(1200);
+  S=(await j(`/r/${C}/state`)).v;ok((await acc()).signins===n0+1&&S.table.status==='playing'&&!S.table.error,'expired session: signed in again ('+(await acc()).signins+')');
+  // a wrong password: the error shows on /admin and the table, tries are spaced out, and it recovers once the password is right again
+  await sleep(3200);await acc({pass:'changed',logout:true});const t0=(await acc()).tries;
+  for(let i=0;i<4;i++){await j(`/r/${C}/host`,{key:OK,action:'refresh'});await sleep(300);}
+  await sleep(1500);S=(await j(`/r/${C}/state`)).v;const a1=await adm(),t1=(await acc()).tries;
+  ok(/failed:<\/span> Wrong password/.test(a1)&&t1-t0===1,'wrong password: shown on /admin, one try for 4 looks: '+(t1-t0));
+  ok(/sign-in failed: Wrong password/.test(S.table.error||''),'wrong password: the table says why: '+S.table.error);
+  ok(!a1.includes('changed')&&!a1.includes('>pw<')&&!JSON.stringify(S).includes('changed'),'the password is never shown');
+  await acc({pass:'pw'});await sleep(4500);await j(`/r/${C}/host`,{key:OK,action:'refresh'});await sleep(1200);S=(await j(`/r/${C}/state`)).v;
+  ok(/Signed in as/.test(await adm())&&!S.table.error,'right password again: signed in after the wait');
+  r=await j(`/r/${C}/host`,{key:OK,action:'finish',winners:['22']});S=(await j(`/r/${C}/state`)).v;ok(S.games.length===3,'signed-in game recorded'); }
 // Codenames: the same journey with a codenames.game room (fake at CN_LOBBY)
 const CNR='juzaf-'+Math.random().toString(36).replace(/[^a-z]/g,'').slice(0,6);
 const cnc=o=>fetch(F+'/_cn',{method:'POST',body:JSON.stringify(o)});

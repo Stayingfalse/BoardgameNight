@@ -1,6 +1,7 @@
 // Boardgame Night: one small server, no dependencies (Node 22 built-ins). Many rooms at once, each with its own state file.
 // Env: PORT (3000), HOST (0.0.0.0), DATA_DIR (/data in Docker), HOST_CODE (optional: needed to host a room), ADMIN_PASSWORD (optional: /admin),
-// MAX_ROOMS (50 open rooms), MAX_ROOMS_PER_IP (3 a day), ROOM_SIZE (12 people), BGA_COOKIE (optional, see bga.js).
+// MAX_ROOMS (50 open rooms), MAX_ROOMS_PER_IP (3 a day), ROOM_SIZE (12 people), BGA_COOKIE (optional, see bga.js),
+// BGA_USERNAME + BGA_PASSWORD (the BGA account the server signs in with to follow turns; see bga.js).
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const bga = require('./bga'), cn = require('./codenames'), games = require('./games');
 const PORT = +process.env.PORT || 3000, HOST = process.env.HOST || '0.0.0.0', DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -459,6 +460,14 @@ function adminAuth(req, res) {
   if (same(given, ADMIN)) return true;
   res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Boardgame Night admin"' }); res.end('Auth required'); return false;
 }
+// the BGA account the server signs in with (BGA_USERNAME / BGA_PASSWORD): who, and whether it worked; never the password
+function bgaAcct() {
+  const a = bga.account(), t = x => new Date(x).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+  if (!a.configured) return '<span style=color:#fb4>Not set.</span> BGA only shows games to signed-in visitors: set BGA_USERNAME and BGA_PASSWORD (a separate BGA account that never plays) and restart, or live turns stay off.';
+  if (a.as) return `<span style=color:#6c6>Signed in as <b>${esc(a.as)}</b></span> since ${t(a.at)}.`;
+  if (a.error) return `<span style=color:#f66>Signing in as <b>${esc(a.user)}</b> failed:</span> ${esc(a.error)}${a.retry ? ' · next try ' + t(a.retry) : ''}`;
+  return `Signing in as <b>${esc(a.user)}</b>…`;
+}
 function adminPage() {
   const rows = [...rooms.values()].sort((a, b) => b.s.created - a.s.created).map(R => {
     const on = R.s.people.filter(p => isOn(R, p.key)).length, age = Math.round((Date.now() - R.s.created) / 36e5 * 10) / 10;
@@ -468,6 +477,7 @@ function adminPage() {
 <style>body{font:15px system-ui,sans-serif;background:#12141a;color:#e8e6e1;padding:20px}table{border-collapse:collapse}td,th{padding:6px 12px;border-bottom:1px solid #2a2e38;text-align:left}button{cursor:pointer}</style>
 <h1>Open rooms (${rooms.size}/${MAX_ROOMS})</h1>${store.ok ? '' : '<p style=color:#f66>' + esc(store.err) + '</p>'}${store.warn ? '<p style=color:#fb4>' + esc(store.warn) + '</p>' : ''}
 <table><tr><th>Code</th><th>Name</th><th>People</th><th>Games</th><th>Age</th><th></th></tr>${rows || '<tr><td colspan=6>No rooms</td></tr>'}</table>
+<h2>BGA account</h2><p id=bga>${bgaAcct()}</p>
 <script>document.onclick=async e=>{const c=e.target.dataset.c;if(!c||!confirm('Close room '+c+'? Everyone in it is sent back to the start page.'))return;await fetch('/admin/close',{method:'POST',body:JSON.stringify({code:c})});location.reload()}</script>`;
 }
 

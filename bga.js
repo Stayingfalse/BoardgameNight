@@ -5,11 +5,18 @@
 //   page is polled instead. BGA sends anonymous visitors of a game page to its login page from some networks; then live
 //   turns are off (info.turns = 'off') and everything else still works. BGA_COOKIE (optional, the Cookie header of a
 //   separate BGA account that never plays) lets the server load game pages as that spectator.
-// One watcher per table id, shared by every room watching it. Env: BGA_BASE, BGA_INFO_BASE, BGA_COOKIE (tests point the
-// bases at a fake server).
+// - Signing in: since December 2026 BGA shows nothing to visitors who aren't signed in. With BGA_USERNAME and BGA_PASSWORD (a
+//   separate BGA account that never plays, like the Discord bot's) the server signs in the way BGA's own form does
+//   (/account → requestToken → POST /account/auth/loginUserWithPassword.html) and every watcher shares that one session; it signs
+//   in again whenever BGA sends a request to its sign-in page (an expired session). Failed sign-ins wait 1 minute, doubling up to
+//   an hour, so a wrong password never hammers BGA or locks the account. The password is never logged or sent anywhere else.
+// One watcher per table id, shared by every room watching it. Env: BGA_BASE, BGA_INFO_BASE, BGA_COOKIE, BGA_USERNAME,
+// BGA_PASSWORD (tests point the bases at a fake server).
 const BASE = (process.env.BGA_BASE || 'https://boardgamearena.com').replace(/\/+$/, '');
 const INFO_BASE = (process.env.BGA_INFO_BASE || BASE.replace('://boardgamearena.com', '://en.boardgamearena.com')).replace(/\/+$/, '');
 const COOKIE = process.env.BGA_COOKIE || '';
+const ACCT = { user: String(process.env.BGA_USERNAME || '').trim(), pass: String(process.env.BGA_PASSWORD || '') };
+const hasAcct = () => !!(ACCT.user && ACCT.pass);
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36';
 const K = +process.env.BGA_POLL_SCALE || 1; // tests speed the timers up
 const POLL = { recruiting: 15e3 * K, playing: 45e3 * K, loading: 20e3 * K, error: 60e3 * K };
@@ -74,21 +81,22 @@ function tunnel(host, port) {
     q.on('error', bad); q.setTimeout(15000, () => q.destroy(new Error('proxy timeout'))); q.end();
   });
 }
-async function request(u, headers) {
+async function request(u, headers, method = 'GET', data = null) {
   const url = new URL(u), sec = url.protocol === 'https:', port = +url.port || (sec ? 443 : 80);
   const sock = sec ? await tunnel(url.hostname, port) : null;
   return new Promise((ok, bad) => {
-    const q = (sec ? https_ : http_).request({ host: url.hostname, port, path: url.pathname + url.search, method: 'GET', headers, servername: url.hostname, ...(sock ? { socket: sock, agent: false } : {}) }, r => {
+    const q = (sec ? https_ : http_).request({ host: url.hostname, port, path: url.pathname + url.search, method, headers, servername: url.hostname, ...(sock ? { socket: sock, agent: false } : {}) }, r => {
       const enc = String(r.headers['content-encoding'] || '').toLowerCase();
       const body = enc === 'gzip' ? r.pipe(zlib.createGunzip()) : enc === 'deflate' ? r.pipe(zlib.createInflate()) : enc === 'br' ? r.pipe(zlib.createBrotliDecompress()) : r;
       const parts = []; body.on('data', c => parts.push(c)); body.on('error', bad);
       body.on('end', () => { const buf = Buffer.concat(parts).toString('utf8'); ok({ status: r.statusCode, headers: r.headers, text: async () => buf, json: async () => JSON.parse(buf) }); });
     });
-    q.on('error', bad); q.setTimeout(15000, () => q.destroy(new Error('timeout'))); q.end();
+    q.on('error', bad); q.setTimeout(15000, () => q.destroy(new Error('timeout'))); q.end(data || undefined);
   });
 }
+const sharedJar = {}; // the signed-in session, shared by every watcher
 function client() {
-  const jar = {};
+  const jar = hasAcct() ? sharedJar : {};
   const ck = () => [COOKIE, ...Object.entries(jar).map(([k, v]) => k + '=' + v)].filter(Boolean).join('; ');
   const take = r => { let sc = r.headers['set-cookie'] || []; if (!Array.isArray(sc)) sc = [sc]; for (const c of sc) { const kv = String(c).split(';')[0], i = kv.indexOf('='); if (i > 0) jar[kv.slice(0, i).trim()] = kv.slice(i + 1); } };
   async function get(u, h = {}) {
@@ -103,8 +111,44 @@ function client() {
     }
     throw new Error('too many redirects');
   }
-  return { get, jar };
+  async function post(u, data, h = {}) {
+    const c = ck(), r = await request(u, { Host: new URL(u).host, 'User-Agent': UA, 'Accept-Encoding': 'gzip, deflate', Connection: 'close', 'Accept-Language': 'en,en-US;q=0.9',
+      'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(data), ...(c ? { Cookie: c } : {}), ...h }, 'POST', data);
+    take(r); r.finalUrl = u; return r;
+  }
+  return { get, post, jar };
 }
+const isWall = u => /\/account|\/welcome|\/login/.test(new URL(u).pathname);
+
+// ---- signing in with the server's BGA account (one session for every watcher)
+const acct = { as: '', error: '', at: 0, fails: 0, next: 0, gen: 0, p: null };
+function signIn() {
+  if (!hasAcct()) return Promise.resolve(false);
+  if (acct.p) return acct.p; // a sign-in is already under way: wait for it
+  if (acct.as && Date.now() - acct.at < 60e3 * K) return Promise.resolve(true); // just signed in: whatever this is, signing in again won't help
+  if (Date.now() < acct.next) return Promise.resolve(false); // failed a moment ago: wait before trying again
+  acct.p = (async () => {
+    const h = client();
+    try {
+      const pg = await h.get(`${INFO_BASE}/account`), tok = ((await pg.text()).match(/requestToken:\s*'([0-9a-fA-F]+)'/) || [])[1];
+      if (!tok) throw new Error('BGA\'s sign-in page had no request token');
+      const r = await h.post(`${new URL(pg.finalUrl).origin}/account/auth/loginUserWithPassword.html`,
+        new URLSearchParams({ username: ACCT.user, password: ACCT.pass, remember_me: 'true', request_token: tok }).toString(),
+        { 'X-Request-Token': tok, 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' });
+      const j = await r.json().catch(() => null), d = j && j.data;
+      if (!(d && d.success)) throw new Error(String((d && d.message) || (j && j.error) || 'BGA said no (HTTP ' + r.status + ')').slice(0, 200));
+      Object.assign(acct, { as: String(d.username || ACCT.user), error: '', fails: 0, at: Date.now(), gen: acct.gen + 1 });
+      console.log(`bga: signed in as ${acct.as}`); return true;
+    } catch (e) {
+      acct.as = ''; acct.error = String(e.message || e); acct.fails++; acct.next = Date.now() + Math.min(60e3 * 2 ** (acct.fails - 1), 3600e3) * K;
+      console.log(`bga: signing in as ${ACCT.user} failed: ${acct.error} (next try in ${Math.round((acct.next - Date.now()) / 1000)} s)`); return false;
+    } finally { acct.p = null; }
+  })();
+  return acct.p;
+}
+// what the operator sees (/admin): never the password
+const account = () => ({ configured: hasAcct(), user: ACCT.user, as: acct.as, error: acct.error, at: acct.at, retry: acct.next > Date.now() ? acct.next : 0 });
+if (hasAcct()) setTimeout(signIn, 500);
 
 // ---- parsing (patterns from the bot's client)
 function parseInfo(d) {
@@ -152,18 +196,29 @@ function watch(id, cb) {
 }
 function makeWatcher(id) {
   const info = { id, status: 'loading', game: '', gameName: '', server: '', players: [], result: null, active: null, turns: 'waiting', note: '', error: '' };
-  const subs = new Set(); let http = client(), token = '', pollT = null, stopped = false, ws = null, wsTry = 0, pageT = null, sig = '', fails = 0, loginLogged = false;
+  const subs = new Set(); let http = client(), token = '', tokGen = -1, pollT = null, stopped = false, ws = null, wsTry = 0, pageT = null, sig = '', fails = 0, loginLogged = false;
   const emit = () => { const s = JSON.stringify(info); if (s === sig) return; sig = s; for (const f of subs) try { f(info); } catch (e) { console.error('bga watcher callback', e); } };
-  async function fetchInfo() {
+  // a page BGA sends to its sign-in page: sign in (or again, if the session expired) and ask once more
+  async function getIn(u, h) {
+    let r = await http.get(u, h);
+    if (isWall(r.finalUrl) && !isWall(u) && hasAcct() && await signIn()) { token = ''; r = await http.get(u, h); }
+    return r;
+  }
+  async function fetchInfo(again) {
+    if (tokGen !== acct.gen) { token = ''; tokGen = acct.gen; } // a new session needs a new request token
     if (!token) {
-      const html = await (await http.get(`${INFO_BASE}/tableview?table=${id}`)).text();
+      const html = await (await getIn(`${INFO_BASE}/tableview?table=${id}`)).text();
       token = (html.match(/requestToken:\s*'([0-9a-fA-F]+)'/) || [])[1] || '';
       if (!token) throw new Error('BGA did not answer as expected');
     }
     const r = await http.get(`${INFO_BASE}/table/table/tableinfos.html?id=${id}&nosuggest=true&table=${id}&noerrortracking=true&dojo.preventCache=${Date.now()}`,
       { 'X-Requested-With': 'XMLHttpRequest', 'X-Request-Token': token, Accept: 'application/json' });
     const j = await r.json().catch(() => null);
-    if (!j || +j.status !== 1) { token = ''; http = client(); throw new Error((j && j.error) || 'BGA table info unavailable'); }
+    if (!j || +j.status !== 1) {
+      token = ''; http = client();
+      if (!again && hasAcct() && await signIn()) return fetchInfo(true); // signed out (expired session): sign in and ask again
+      throw new Error(hasAcct() && acct.error ? 'BGA sign-in failed: ' + acct.error : (j && j.error) || 'BGA table info unavailable');
+    }
     return j.data || {};
   }
   async function poll() {
@@ -185,7 +240,7 @@ function makeWatcher(id) {
   // live turns: load the game page as a spectator, take the current state from it, then follow the websocket
   async function loadPage() {
     if (!info.server || !info.game) await poll();
-    const r = await http.get(`${INFO_BASE}/${info.server}/${info.game}?table=${id}`); const html = await r.text(); // same host and session as tableview, like the bot
+    const r = await getIn(`${INFO_BASE}/${info.server}/${info.game}?table=${id}`); const html = await r.text(); // same host and session as tableview, like the bot
     if (/\/account|\/welcome|\/login/.test(new URL(r.finalUrl).pathname)) {
       // the login wall: the table page still has the visitor's websocket credentials
       const t = await http.get(`${INFO_BASE}/table?table=${id}`), tb = !/\/account|\/welcome|\/login/.test(new URL(t.finalUrl).pathname) && parseTablePage(await t.text());
@@ -253,7 +308,11 @@ function makeWatcher(id) {
   }
   // BGA sent the game page to its login page: no live turns for now, try again in 10 minutes (it isn't always the same answer)
   function loginWall() {
-    info.turns = 'off'; info.note = 'BGA asks this server to log in before it can watch the game, so live turns are off for now (trying again every 10 minutes).'; info.active = null; emit();
+    info.turns = 'off'; info.active = null;
+    info.note = !hasAcct() ? 'BGA only shows games to signed-in visitors: the server needs a BGA account (BGA_USERNAME and BGA_PASSWORD) to follow turns. Trying again every 10 minutes.'
+      : acct.error ? `The server couldn't sign in to BGA as ${ACCT.user} (${acct.error}), so live turns are off for now. Trying again every 10 minutes.`
+      : 'BGA won\'t show this game to the server\'s account (spectators may be off), so live turns are off for now. Trying again every 10 minutes.';
+    emit();
     clearTimeout(pageT); pageT = setTimeout(() => { pageT = null; if (!stopped && info.status === 'playing' && !ws) startTurns(); }, 600e3 * K);
   }
   function pagePoll() {
@@ -273,4 +332,4 @@ function makeWatcher(id) {
 }
 const refresh = id => { const w = watchers.get(String(id)); if (w) w.refresh(); };
 
-module.exports = { parseLink, linksIn, resolveLink, box, tableUrl, spectUrl, statusOf, parseInfo, parsePage, parseTablePage, activeFromPage, watch, refresh };
+module.exports = { account, signIn, parseLink, linksIn, resolveLink, box, tableUrl, spectUrl, statusOf, parseInfo, parsePage, parseTablePage, activeFromPage, watch, refresh };

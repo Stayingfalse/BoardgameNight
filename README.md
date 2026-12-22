@@ -28,6 +28,7 @@ Put it behind HTTPS (browsers only allow cameras on HTTPS). Or without Docker: `
 |---|---|---|
 | `HOST_CODE` | (none) | If set, creating a room asks for it |
 | `ADMIN_PASSWORD` | (none) | Turns on `/admin` (list and close rooms) |
+| `BGA_USERNAME`, `BGA_PASSWORD` | (none) | A spare BGA account (one that never plays) the server signs in with: BGA only shows games to signed-in visitors, so without it whose turn it is can't be followed. `/admin` shows whether the sign-in worked |
 | `MAX_ROOMS` | 50 | Open rooms on the server |
 | `MAX_ROOMS_PER_IP` | 3 | Rooms one address can create per day |
 | `ROOM_SIZE` | 12 | People in a room |

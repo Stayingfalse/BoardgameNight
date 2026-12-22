@@ -1,10 +1,15 @@
 // A fake Board Game Arena for tests: tableview (token + cookie), tableinfos, a game page with the spectator bootstrap, and a tiny
-// Centrifugo-like websocket. Control it with POST /_ctl {id, status?, players?, result?, active?, login?}.
+// Centrifugo-like websocket. Control it with POST /_ctl {id, status?, players?, result?, active?, login?, account?}.
+// Signing in: /account (requestToken) and POST /account/auth/loginUserWithPassword.html accept BOT.user / BOT.pass and set a session
+// cookie; a table with {account:true} shows tableview, tableinfos and its game page only to that session (else: the sign-in page).
+// POST /_acct {pass?, logout?} changes the password / ends every session; GET /_acct → {signins, tries}.
 // Run: PORT=4100 node test/fake-bga.js, then start the app with BGA_BASE=BGA_INFO_BASE=http://127.0.0.1:4100 BGA_WS=ws://127.0.0.1:4100/ws
 // Also a fake codenames.game (Socket.IO v4, namespace /cno2) at CN_LOBBY=http://127.0.0.1:4100/cn: the lobby sends updateServerURL to /cn/0,
 // which answers createdMatch, sync, patch and matchData. Drive it with POST /_cn {room, players?, teams?, phase?, active?, clue?, by? (clue giver in the log), tip? {i,pid,on}, reveal?, logGuess? (log the reveal), noLog? (sync without the log), gameover?, next?, open?}.
 const http = require('http'), crypto = require('crypto');
 const PORT = +process.env.PORT || 4100;
+const BOT = { user: 'botacct', pass: 'pw', sess: 'bot1', signins: 0, tries: 0 };
+const signedIn = req => new RegExp('TournoiEnLigneid=' + BOT.sess + '(;|$)').test(req.headers.cookie || '');
 const tables = {}; // id -> {status, game, server, players:[{id,name,order}], result, active:[], login}
 const subs = new Map(); // channel -> Set(socket)
 const T = id => tables[id] = tables[id] || { status: 'open', game: 'carcassonne', server: '8', players: [], result: null, active: [], login: false };
@@ -87,11 +92,23 @@ const server = http.createServer(async (req, res) => {
   if (p === '/_cn' && req.method === 'GET') { const r = cn[u.searchParams.get('room')]; res.end(JSON.stringify(r ? { players: r.players, match: r.match, watchers: r.socks.size } : null)); return; }
   if (p === '/_ctl' && req.method === 'POST') {
     let b = ''; for await (const c of req) b += c; const o = JSON.parse(b || '{}'), t = T(String(o.id));
-    for (const k of ['status', 'players', 'result', 'login', 'game', 'server', 'tablepage']) if (o[k] !== undefined) t[k] = o[k];
+    for (const k of ['status', 'players', 'result', 'login', 'game', 'server', 'tablepage', 'account']) if (o[k] !== undefined) t[k] = o[k];
     if (o.active) { t.active = o.active; push(String(o.id), [o.active.length > 1 ? { type: 'gameStateChange', args: { type: 'multipleactiveplayer', multiactive: o.active } } : { type: 'gameStateChange', args: { type: 'activeplayer', active_player: o.active[0] } }]); }
     if (o.status === 'finished') push(String(o.id), [{ type: 'tableInfosChanged', args: {} }]);
     res.end('ok'); return;
   }
+  if (p === '/_acct' && req.method === 'POST') { let b = ''; for await (const c of req) b += c; const o = JSON.parse(b || '{}'); if (o.pass) BOT.pass = o.pass; if (o.logout) BOT.sess = 'bot' + crypto.randomBytes(3).toString('hex'); res.end('ok'); return; }
+  if (p === '/_acct') { res.end(JSON.stringify({ signins: BOT.signins, tries: BOT.tries })); return; }
+  if (p === '/account/auth/loginUserWithPassword.html' && req.method === 'POST') {
+    let b = ''; for await (const c of req) b += c; const f = new URLSearchParams(b); BOT.tries++;
+    if (req.headers['x-request-token'] !== 'feedc0de' || f.get('request_token') !== 'feedc0de') { res.writeHead(200); return res.end(JSON.stringify({ status: 0, error: 'Invalid session information' })); }
+    if (f.get('username') !== BOT.user || f.get('password') !== BOT.pass) { res.writeHead(200); return res.end(JSON.stringify({ status: 1, data: { success: false, message: 'Wrong password' } })); }
+    BOT.signins++; res.writeHead(200, { 'Set-Cookie': 'TournoiEnLigneid=' + BOT.sess + '; path=/', 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ status: 1, data: { success: true, username: 'BotAcct' } }));
+  }
+  { const id = u.searchParams.get('table') || u.searchParams.get('id'), t = id && tables[id];
+    if (t && t.account && !signedIn(req) && (p === '/tableview' || /^\/\d+\/[a-z0-9_]+$/.test(p))) { res.writeHead(302, { Location: '/account?redirect=' + encodeURIComponent(p + u.search) }); return res.end(); }
+    if (t && t.account && !signedIn(req) && p === '/table/table/tableinfos.html') { res.writeHead(200); return res.end(JSON.stringify({ status: 0, error: '!!!checkVersion' })); } }
   if (p === '/tableview') { res.writeHead(200, { 'Set-Cookie': 'PHPSESSID=fake' + crypto.randomBytes(4).toString('hex') + '; path=/' }); return res.end("<script>var x={requestToken: 'abcdef0123'}</script>"); }
   if (p === '/table/table/tableinfos.html') {
     if (req.headers['x-request-token'] !== 'abcdef0123' || !/PHPSESSID=fake/.test(req.headers.cookie || '')) { res.writeHead(200); return res.end(JSON.stringify({ status: 0, error: 'Invalid session information' })); }
@@ -108,7 +125,7 @@ const server = http.createServer(async (req, res) => {
     return res.end(`<script>globalThis.gameui.completesetup("${t.game}","Game",${id},-12345,"${'a'.repeat(40)}");globalThis.gameui.current_player_name="Spectator123";
       var cfg={"transport":"websocket","endpoint":"wss:\\/\\/ws-x1.example\\/connection\\/websocket"};var gd={${a},"gamestates":{"10":{"name":"play","type":"activeplayer"},"20":{"name":"vote","type":"multipleactiveplayer"}},"notifications":{}};</script>`);
   }
-  if (p === '/account') { res.writeHead(200); return res.end('login page'); }
+  if (p === '/account') { res.writeHead(200, { 'Set-Cookie': 'PHPSESSID=fake' + crypto.randomBytes(4).toString('hex') + '; path=/' }); return res.end("login page <script>var x={requestToken: 'feedc0de'}</script>"); }
   // the table page: like BGA's, it carries the visitor's websocket credentials (user_infos, centrifuge_cred, endpoint), unless {tablepage:false}
   if (p === '/table') {
     const t = tables[u.searchParams.get('table')]; res.writeHead(200, { 'Content-Type': 'text/html' });
