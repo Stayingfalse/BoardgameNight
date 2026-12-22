@@ -74,6 +74,25 @@ html.preview #hole::after{content:'BGA table shows here (OBS source "BGA table")
 #cnb .empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--dim);font-size:34px;font-family:'Special Elite',monospace}
 #cnb .empty b{font-family:Oswald,var(--font);font-weight:700;font-size:96px;color:#2a2418;letter-spacing:.12em;padding:6px 40px;background:linear-gradient(#f6ead0,#dcc69a);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.5);transform:rotate(-1.5deg)}
 #cnb .empty .agents{display:flex;gap:18px;height:150px}#cnb .empty .agents i{display:block;width:150px;border-radius:12px;overflow:hidden}#cnb .empty .agents svg{display:block;width:100%;height:100%}
+/* Codenames: each team's clues under its cameras, newest first (drawLog) */
+.cnlog{position:absolute;z-index:4;display:none;flex-direction:column;gap:8px;padding:12px 12px 0;background:rgba(18,20,26,.94);border-radius:10px;border-top:5px solid var(--tc);overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.4)}
+.cnlog.on{display:flex}.cnlog .lh{font-family:Oswald,var(--font);font-weight:600;font-size:17px;letter-spacing:.18em;text-transform:uppercase;color:var(--tc)}
+.cnlog .ls{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:hidden;-webkit-mask-image:linear-gradient(#000 82%,transparent);mask-image:linear-gradient(#000 82%,transparent)}
+.cnlog .le0{color:var(--dim);font-size:18px;font-family:'Special Elite',monospace}
+.cnlog .ce{display:flex;flex-direction:column;gap:6px;flex:none}
+.cnlog .cl{display:flex;align-items:baseline;gap:8px;min-width:0}
+.cnlog .cl b{font-family:'Special Elite',monospace;font-weight:400;font-size:24px;text-transform:uppercase;color:#2a2418;background:linear-gradient(#fbf3df,#ecdcb6);padding:1px 10px;border-radius:3px;box-shadow:inset 5px 0 0 var(--tc);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cnlog .cl i{font-style:normal;font-family:Oswald,var(--font);font-weight:700;font-size:24px;color:#fff}
+.cnlog .cl small{color:var(--dim);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;margin-left:auto}
+.cnlog .gs{display:flex;flex-wrap:wrap;gap:5px}
+.cnlog .g{font-family:Oswald,var(--font);font-weight:600;font-size:16px;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:5px;color:#fff;white-space:nowrap}
+.cnlog .g em{font-style:normal;margin-right:5px;opacity:.9}
+.cnlog .g.c-red{background:#c93c33}.cnlog .g.c-blue{background:#2f66c4}.cnlog .g.c-neutral{background:#d9c9a3;color:#3d3424}.cnlog .g.c-black{background:#0a0a0a;color:#ff5a4f;box-shadow:inset 0 0 0 2px #c93c33}.cnlog .g.c-x{background:#555}
+.cnlog .g.miss{opacity:.95;outline:2px dashed rgba(255,255,255,.55);outline-offset:-2px}
+.cnlog .gl{font-size:15px;color:var(--amber);font-weight:700;align-self:center;animation:gl 1.6s ease-in-out infinite}@keyframes gl{50%{opacity:.45}}
+.cnlog .ce.live .cl b{box-shadow:inset 5px 0 0 var(--tc),0 0 0 2px var(--amber)}
+.cnlog.compact{padding:8px 10px 0;gap:4px}.cnlog.compact .lh{display:none}.cnlog.compact .ls{gap:6px}.cnlog.compact .ce{flex-direction:row;align-items:center;flex-wrap:nowrap;overflow:hidden}
+.cnlog.compact .ce:nth-child(n+3){display:none}.cnlog.compact .cl small{display:none}.cnlog.compact .cl b,.cnlog.compact .cl i{font-size:20px}.cnlog.compact .gs{flex-wrap:nowrap;overflow:hidden}.cnlog.compact .g{font-size:14px}
 #cnb .win{color:#fff;padding:4px 20px;border-radius:12px;font-family:Oswald,var(--font);letter-spacing:.04em}
 /* a game module's board (assets/game-*.js), drawn in the hole like Codenames' */
 #gmb{position:absolute;z-index:4;display:none;flex-direction:column;gap:14px;padding:18px;background:var(--bg);border-radius:10px}
@@ -127,7 +146,7 @@ html.portrait #banner{top:470px;min-width:0;width:900px;padding:22px 30px}html.p
  <div class=band id=bTop></div><div class=band id=bRight></div><div class=band id=bLeft></div><div class=band id=bBot></div>
  <div id=hole></div>
  <div id=tbar></div>
- <div id=cnb></div>
+ <div id=cnb></div><div class=cnlog id=lgred></div><div class=cnlog id=lgblue></div>
  <div id=gmb></div>
  <div class="layer full" id=lStart><div class=center><div class=kick id=stKick>Boardgame Night</div><div class=big id=stTitle></div><div class=sub id=stSub></div><div class=count id=stCount></div></div></div>
  <div class="layer full" id=lHosts><div class=ho-title id=hoTitle></div><div class=ho-sub id=hoSub></div></div>
@@ -208,19 +227,24 @@ function layout(list){
   let hx=PAD,hy=PAD,hw=W-2*PAD,hh=H-2*PAD;
   const byTeam=t=>list.map((p,i)=>teamOfP(p)===t?els[i]:null).filter(Boolean);
   const cnSplit=sc==='game'&&isCn()&&list.some(p=>teamOfP(p)!=='none');
+  const logOn=cnSplit&&cnLogOn(),lg={red:$('#lgred'),blue:$('#lgblue')};
+  for(const t in lg){lg[t].classList.toggle('on',logOn);lg[t].classList.toggle('compact',logOn&&PORTRAIT);lg[t].style.setProperty('--tc',TC[t])}
   if(cnSplit){
     // Codenames: Red team down the left, Blue team down the right, people without a team in a row over the board
     const red=byTeam('red'),blue=byTeam('blue'),none=byTeam('none');
     if(PORTRAIT){
-      const aw=W-SAFE.l-SAFE.r,half=(aw-GAP)/2,nh=none.length?150:0,y0=SAFE.t+(nh?nh+GAP:0),th=560;
+      const aw=W-SAFE.l-SAFE.r,half=(aw-GAP)/2,nh=none.length?150:0,y0=SAFE.t+(nh?nh+GAP:0),lh=logOn?110:0,th=560-lh; // the clue logs: a strip under each half
       const half1=(arr,x0)=>{const g=pack(half,th,arr.length,GAP);let y=y0+(th-(g.rows.length*g.h+(g.rows.length-1)*GAP))/2;g.rows.forEach(r=>{let x=x0+(half-(r.length*g.w+(r.length-1)*GAP))/2;r.forEach(i=>{place(arr[i],x,y,g.w,g.h);x+=g.w+GAP});y+=g.h+GAP})};
       half1(red,SAFE.l);half1(blue,SAFE.l+half+GAP);
+      if(logOn){box(lg.red,SAFE.l,y0+th+GAP,half,lh-GAP);box(lg.blue,SAFE.l+half+GAP,y0+th+GAP,half,lh-GAP)}
       if(none.length){const tw=Math.min(240,(aw-(none.length-1)*GAP)/none.length),t9=tw*9/16,x0=SAFE.l+(aw-(none.length*tw+(none.length-1)*GAP))/2;none.forEach((d,i)=>place(d,x0+i*(tw+GAP),SAFE.t+(nh-t9)/2,tw,t9))}
-      hy=y0+th+GAP;hx=PAD;hw=W-2*PAD;hh=H-SAFE.b-hy;
+      hy=y0+th+lh+GAP;hx=PAD;hw=W-2*PAD;hh=H-SAFE.b-hy;
     }else{
-      const side=Math.max(red.length,blue.length,1),th=Math.min(225,(H-2*PAD-(side-1)*GAP)/side),tw=th*16/9;
-      const col=(arr,x)=>{const y0=(H-(arr.length*th+(arr.length-1)*GAP))/2;arr.forEach((d,i)=>place(d,x,y0+i*(th+GAP),tw,th))};
-      col(red,PAD);col(blue,W-PAD-tw);
+      // with the clue logs on, cameras sit at the top of their column and the log takes the rest (at least a third of it; cameras shrink for it)
+      const side=Math.max(red.length,blue.length,1),lmin=logOn?Math.round((H-2*PAD)*.35)+GAP:0,th=Math.min(225,(H-2*PAD-lmin-(side-1)*GAP)/side),tw=th*16/9;
+      const col=(arr,x)=>{const y0=logOn?PAD:(H-(arr.length*th+(arr.length-1)*GAP))/2;arr.forEach((d,i)=>place(d,x,y0+i*(th+GAP),tw,th));return y0+arr.length*(th+GAP)};
+      const ry=col(red,PAD),by=col(blue,W-PAD-tw);
+      if(logOn){box(lg.red,PAD,ry,tw,H-PAD-ry);box(lg.blue,W-PAD-tw,by,tw,H-PAD-by)}
       hx=PAD+tw+GAP;hw=W-2*hx;hy=PAD;
       if(none.length){const nw=Math.min(300,(hw-(none.length-1)*GAP)/none.length),n9=nw*9/16,x0=hx+(hw-(none.length*nw+(none.length-1)*GAP))/2;none.forEach((d,i)=>place(d,x0+i*(nw+GAP),PAD,nw,n9));hy=PAD+n9+GAP}
       hh=H-PAD-hy;
@@ -282,10 +306,20 @@ function layout(list){
 // Cards stay in the page between updates (only their look changes), so a flip in progress isn't cut off by the next update.
 // A newly revealed card: lifts and wobbles with the rest of the board dimmed, turns edge-on, takes its colour, lands. The header
 // (scores, who's guessing, "X team wins") waits until it has landed, so it doesn't give the card away.
-let boardSig='',cardsKey='',cardEls=[],flipping=0,hdNext=null;
+let boardSig='',cardsKey='',cardEls=[],flipping=0,hdNext=null,logNext=null;
+// each team's clues (cn.log, oldest first) under its cameras, newest first; the words guessed for each, coloured by what they were
+const cnLogOn=()=>{const t=S.table;return !!(t&&t.cn&&(t.status==='playing'||t.status==='finished'))};
+const logHTML=t=>CN_ART.logHTML(S.table.cn,t);
+let logSig='';
+function drawLog(){
+  if(!cnLogOn()){logSig='';return}
+  const sig=JSON.stringify([S.table.cn.log,S.table.cn.clue,S.table.cn.team,S.table.cn.role,S.table.cn.guessesLeft]);if(sig===logSig)return;logSig=sig;
+  const paint=()=>{for(const t of ['red','blue'])$('#lg'+t).innerHTML=logHTML(t)};
+  if(flipping)logNext=paint;else paint(); // a card being turned over: its colour mustn't show in the log before it lands
+}
 const KC={red:'#c93c33',blue:'#2f66c4',neutral:'#b9aa83',black:'#151515'};
 function drawBoard(show){
-  const el=$('#cnb');el.classList.toggle('on',show);if(!show){boardSig='';cardsKey='';cardEls=[];hdNext=null;el.innerHTML='';return}
+  const el=$('#cnb');el.classList.toggle('on',show);if(!show){boardSig='';logSig='';logNext=null;cardsKey='';cardEls=[];hdNext=null;el.innerHTML='';return}
   box(el,hole.x,hole.y,hole.w,hole.h);
   const t=S.table,c=t.cn,sig=JSON.stringify([c,t.status,hole.w,hole.h,S.seats.map(x=>[x.team,x.role,x.personId])]);if(sig===boardSig)return;boardSig=sig;
   const hh=Math.max(44,Math.min(70,hole.h*.075)),gh=hole.h-32-hh-14,cg=Math.max(6,Math.min(12,hole.w/120)),ch=(gh-4*cg)/5,cw=(hole.w-32-4*cg)/5;
@@ -323,6 +357,7 @@ function drawBoard(show){
     });
   }
   if(flipping)hdNext=hd;else el.firstChild.innerHTML=hd;
+  drawLog();
 }
 // The assassin: it turns over as a plain beige card, then the board goes dark, the assassin jumps out of the card, and the winners are announced.
 const ASSASSIN=`<svg viewBox="0 0 200 230" aria-hidden=true><defs><radialGradient id=ag cx=50% cy=42% r=60%><stop offset=0 stop-color=#3a0d0d /><stop offset=1 stop-color=#050506 /></radialGradient></defs>
@@ -346,7 +381,8 @@ async function flipCard(d,paint,col,guessing){
   d.getAnimations().forEach(a=>a.cancel());d._busy=false;d.classList.remove('busy','lift');
   if(d._next){d._next();d._next=null}
   if(--flipping===0){g.classList.remove('focus');for(const e of cardEls)if(e._next&&!e._busy){e._next();e._next=null}
-    if(hdNext!=null&&$('#cnb').firstChild){$('#cnb').firstChild.innerHTML=hdNext;hdNext=null}}
+    if(hdNext!=null&&$('#cnb').firstChild){$('#cnb').firstChild.innerHTML=hdNext;hdNext=null}
+    if(logNext){logNext();logNext=null}}
 }
 async function assassin(d,paint,guessing,A,wait){
   await wait(550); // a beige card: relief, for a moment

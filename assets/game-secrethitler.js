@@ -65,12 +65,12 @@
   const showVotes = sh => !!(sh.votes && sh.state !== 'CHANCELLOR_NOMINATION' && sh.state !== 'CHANCELLOR_VOTING' && sh.state !== 'LOBBY');
 
   // ---- playing in the room page
-  const PL = { el: null, ws: null, conn: null, want: false, lobby: null, game: null, inv: null, role: false, busy: false, err: '', tt: 0, retry: null, ping: null, ctx: null, iconSent: '', dup: 0 };
+  const PL = { el: null, ws: null, conn: null, want: false, lobby: null, game: null, inv: null, role: false, busy: false, err: '', tt: 0, retry: null, ping: null, ctx: null, iconSent: '', dup: 0, modal: null, mh: '', found: [] };
   const leftKey = t => 'bgn.shleft.' + t.t;
   function send(command, extra) { const c = PL.conn; if (PL.ws && PL.ws.readyState === 1) { PL.ws.send(JSON.stringify({ name: c.name, lobby: c.lobby, command, ...extra })); if (command !== 'ping' && command !== 'select-icon') { PL.busy = true; draw(); } } }
   function leave(reset) {
     PL.want = false; clearTimeout(PL.retry); clearInterval(PL.ping); const w = PL.ws; PL.ws = null; try { w && w.close(); } catch {}
-    if (reset) Object.assign(PL, { conn: null, lobby: null, game: null, inv: null, role: false, busy: false, err: '' });
+    if (reset) { Object.assign(PL, { conn: null, lobby: null, game: null, inv: null, role: false, busy: false, err: '', mh: '', found: [] }); if (PL.modal) PL.modal.hidden = true; }
   }
   async function join() {
     const r = await PL.ctx.act('shJoin'); if (!r) return;
@@ -82,9 +82,9 @@
     s.onopen = () => { PL.dup = 0; clearInterval(PL.ping); PL.ping = setInterval(() => send('ping'), 15e3); };
     s.onmessage = e => {
       if (PL.ws !== s) return; let m; try { m = JSON.parse(e.data); } catch { return; }
-      if (m.type === 'lobby') { PL.lobby = m; PL.game = null; PL.inv = null; PL.busy = false; pickIcon(m); }
+      if (m.type === 'lobby') { PL.lobby = m; PL.game = null; PL.inv = null; PL.found = []; PL.busy = false; pickIcon(m); }
       else if (m.type === 'game') { if (!PL.game || PL.game.state !== m.state || PL.game.president !== m.president) PL.busy = false; if (m.state === 'CHANCELLOR_NOMINATION') PL.inv = null; PL.game = m; PL.lobby = null; }
-      else if (m.type === 'investigation') PL.inv = m;
+      else if (m.type === 'investigation') { PL.inv = m; if (!PL.found.some(f => f.target === m.target)) PL.found.push({ target: m.target, party: m.investigation }); }
       else return;
       draw();
     };
@@ -126,11 +126,16 @@
       case 'PRESIDENTIAL_POWER_INVESTIGATE': return pres ? '<b class=hd>Investigate a player\'s party:</b>' + pickList(S, alive.filter(n => n !== me && !P[n].investigated), 'inv') : wait;
       case 'PRESIDENTIAL_POWER_EXECUTION': return pres ? '<b class=hd>Execute a player</b> (tap twice):' + pickList(S, alive.filter(n => n !== me), 'kill', 'If you execute Hitler, the Liberals win.') : wait;
       case 'PRESIDENTIAL_POWER_ELECTION': return pres ? '<b class=hd>Pick the next President:</b>' + pickList(S, alive.filter(n => n !== me), 'pick') : wait;
-      case 'POST_LEGISLATIVE': return pres ? (PL.inv ? `<p>🔎 <b>${esc(who(S, PL.inv.target))}</b> is a member of the <b>${PL.inv.investigation === 'FASCIST' ? 'Fascist' : 'Liberal'}</b> party. Only you know this.</p>` : '')
+      case 'POST_LEGISLATIVE': return pres ? (PL.inv ? invCard(S, PL.inv) : '')
         + `<button class="btn pri big" data-sh=end ${PL.busy ? 'disabled' : ''}>End your term</button>` : wait;
       default: return wait;
     }
   }
+  // an investigation's result: the party membership card, turned over
+  const invCard = (S, v) => { const f = v.investigation === 'FASCIST';
+    return `<div class="shinv ${f ? 'fascist' : 'liberal'}"><img src="${A('party-membership-' + (f ? 'fascist' : 'liberal'))}" alt="${f ? 'Fascist' : 'Liberal'} party membership">
+      <div><div class="small muted">🔎 Investigation result · only you know this</div><b class=hd>${esc(who(S, v.target))}</b><div>is a member of the <b>${f ? 'Fascist' : 'Liberal'}</b> party.</div>
+      <div class="small muted">What you tell the others is up to you.</div></div></div>`; };
   const VICTORY_RX = /VICTORY/;
   // doing() takes the public board; a player's packet has the same fields under the game server's names
   const doingP = (S, m) => doing(S, { state: m.state, last: m.lastState, president: m.president, chancellor: m.chancellor, voted: Object.keys(m.userVotes || {}), count: m.playerOrder.length,
@@ -165,9 +170,23 @@
       const m = PL.game;
       if (!VICTORY_RX.test(m.state)) h += roleBox(S, m); // at the end everyone's role is out
       if (VICTORY_RX.test(m.state)) { const w = m.state.startsWith('LIBERAL') ? 'liberal' : 'fascist'; h += `<div class=shwon><img src="${A('victory-' + w + '-header')}" alt="${TEAM[w].name} win"><div class=rl>${m.playerOrder.map(n => { const r = m.players[n].id; return `<i class=${r === 'HITLER' ? 'hitler' : r === 'LIBERAL' ? 'liberal' : 'fascist'}>${esc(who(S, n))} · ${r === 'HITLER' ? 'Hitler' : r === 'LIBERAL' ? 'Liberal' : 'Fascist'}</i>`; }).join('')}</div><img src="${A('victory-' + w + '-footer')}" alt=""></div>`; h += `<button class="btn pri" data-sh=lobby>Back to the lobby</button><div class="small muted" style="margin-top:6px">${c.host ? 'Start another game from there.' : 'A host can start another game from there.'}</div>`; }
-      else h += `<div class=shact>${actions(S, m)}</div>`;
+      else {
+        // your move goes in a window in the middle of the screen (it can be put aside to look at the board); waiting stays here
+        const a = actions(S, m), mineNow = /data-sh=/.test(a), key = [m.state, m.president, m.chancellor, PL.inv ? PL.inv.target : ''].join('|');
+        if (PL.found.length) h += '<div class=shfound>' + PL.found.map(f => `🔎 You investigated <b>${esc(who(S, f.target))}</b>: <b class=${f.party === 'FASCIST' ? 'r' : 'b'}>${f.party === 'FASCIST' ? 'Fascist' : 'Liberal'}</b>`).join('<br>') + '</div>';
+        if (mineNow) { h += `<div class=shmine><b class=hd>It's your move</b><button class="btn pri" data-sh=mopen>${PL.mh === key ? 'Show' : 'Open'}</button></div>`; modal((PL.role ? roleBox(S, m) : '') + a, PL.mh === key); }
+        else { h += `<div class=shact>${a}</div>`; modal(''); }
+      }
     }
+    if (!PL.game || VICTORY_RX.test(PL.game.state) || !PL.want) modal('');
     el.innerHTML = h;
+  }
+  // the window for your move: in the middle of the screen over everything, or a "Your move" button at the bottom while put aside
+  function modal(html, aside) {
+    const md = PL.modal; if (!md) return;
+    if (!html) { md.hidden = true; md._h = ''; return; }
+    md.hidden = false; md.classList.toggle('aside', !!aside);
+    if (md._h !== html) { md._h = html; md.querySelector('.shmb').innerHTML = html; }
   }
   function playPanel(ctx) {
     PL.ctx = ctx; const t = ctx.S.table;
@@ -176,8 +195,12 @@
     if (!PL.el) {
       PL.el = document.createElement('div'); PL.el.className = 'card shplay';
       PL.el.innerHTML = '<div class=shboard hidden></div><div class=shordw></div><div class=shbody></div><div class=shcred>' + CREDIT + '</div>'; PL.board = PL.el.children[0]; PL.ord = PL.el.children[1]; PL.body = PL.el.children[2];
-      PL.el.onclick = e => {
+      PL.modal = document.createElement('div'); PL.modal.className = 'shmodal'; PL.modal.hidden = true;
+      PL.modal.innerHTML = '<div class=shmw><div class=shmb></div><div class=shmf><button class="link small" data-sh=role>👁 My role</button><button class="link small" data-sh=mhide>Hide for now · see the board</button></div></div><button class="btn pri shmp" data-sh=mopen>🗳 Your move</button>';
+      document.body.append(PL.modal);
+      PL.el.onclick = PL.modal.onclick = e => {
         const b = e.target.closest('[data-sh]'); if (!b || b.disabled) return; const k = b.dataset.sh, x = b.dataset.t;
+        if (k === 'mhide' || k === 'mopen') { const m = PL.game; PL.mh = k === 'mhide' && m ? [m.state, m.president, m.chancellor, PL.inv ? PL.inv.target : ''].join('|') : ''; draw(); return; }
         if (k === 'join') join(); else if (k === 'new') PL.ctx.hostCall && PL.ctx.hostCall('shNew', {}, b);
         else if (k === 'leave') { try { localStorage.setItem(leftKey(PL.ctx.S.table), 1); } catch {} leave(false); draw(); }
         else if (k === 'role') { PL.role = !PL.role; draw(); }
@@ -202,9 +225,24 @@
   // with room to spare (the room page gives the game two thirds of a wide screen): the board on the left, your part on the right
   const WIDE_CSS = `@container (min-width:700px){.shplay:not(:has(>.shboard[hidden])){display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);grid-template-areas:"b o" "b x" "c c";gap:0 22px;align-items:start}
 .shplay>.shboard{grid-area:b}.shplay>.shordw{grid-area:o}.shplay>.shbody{grid-area:x}.shplay>.shcred{grid-area:c}.shplay .shc{max-width:150px}}`;
-  const PLAY_CSS = `.shplay p{margin:6px 0}.shord{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:0 0 12px;font-size:13px}.shord>span{font-weight:700;color:var(--dim);margin-right:4px}
+  const PLAY_CSS = `.shmodal{position:fixed;inset:0;z-index:95;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(8,10,14,.62);backdrop-filter:blur(2px);animation:shmin .2s}
+@keyframes shmin{from{opacity:0}}.shmodal[hidden]{display:none}
+.shmw{width:min(560px,100%);max-height:calc(100% - 8px);overflow:auto;background:var(--bg2);border:1px solid var(--line);border-top:4px solid var(--amber);border-radius:16px;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.6);animation:shmup .3s cubic-bezier(.3,1.3,.6,1);text-align:center}
+@keyframes shmup{from{transform:translateY(24px) scale(.97)}}
+.shmw .shpk,.shmw .shcs,.shmw .shvt{justify-content:center}.shmw .shpk .btn{min-width:42%;padding:12px 14px;font-size:16px}.shmw .hd{display:block;margin-bottom:4px}
+.shmf{display:flex;justify-content:center;gap:22px;margin-top:12px}.shmf .link{color:var(--dim)}.shmw .shrole{text-align:left}.shmp{display:none}
+.shmodal.aside{inset:auto 0 calc(14px + env(safe-area-inset-bottom)) 0;background:none;backdrop-filter:none;padding:0;pointer-events:none}.shmodal.aside .shmw{display:none}
+.shmodal.aside .shmp{display:block;pointer-events:auto;box-shadow:0 8px 28px rgba(0,0,0,.55);animation:shglow 1.4s infinite}@keyframes shglow{50%{box-shadow:0 8px 28px rgba(0,0,0,.55),0 0 0 6px rgba(242,184,75,.35)}}
+.shmine{display:flex;align-items:center;justify-content:space-between;gap:10px;background:rgba(242,184,75,.12);border:1px solid var(--amber);border-radius:12px;padding:10px 12px}
+.shfound{font-size:13px;margin:-4px 0 10px;line-height:1.6}.shfound .r{color:#ff7a70}.shfound .b{color:#7fb0ff}
+.shinv{display:flex;align-items:center;gap:16px;text-align:left;border-radius:14px;padding:14px;margin:0 0 14px;color:#fff}
+.shinv.liberal{background:linear-gradient(135deg,#2c5f8a,#1f4766)}.shinv.fascist{background:linear-gradient(135deg,#b23a2e,#7d221b)}
+.shinv img{width:min(150px,36%);height:auto;flex:none;border-radius:6px;filter:drop-shadow(0 6px 14px rgba(0,0,0,.5));animation:shrole .6s cubic-bezier(.3,1.4,.6,1)}
+.shinv .hd{display:block;font-size:1.8em;margin:4px 0 0}.shinv .muted{color:rgba(255,255,255,.75)}
+@media(max-width:520px){.shmodal{padding:10px}.shmw{padding:14px}.shinv{flex-direction:column;text-align:center}.shinv img{width:120px}}
+.shplay p{margin:6px 0}.shord{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:0 0 12px;font-size:13px}.shord>span{font-weight:700;color:var(--dim);margin-right:4px}
 .shord i{font-style:normal;display:inline-flex;align-items:center;gap:5px;background:var(--bg3);padding:2px 9px 2px 3px;border-radius:99px}.shord i em{font-style:normal;font-weight:800;font-size:11px;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--line)}
-.shord i.p{background:var(--amber);color:#1b1404;font-weight:700}.shord i.p em{background:rgba(0,0,0,.2)}.shord i.d{text-decoration:line-through;opacity:.5}.shord b{color:var(--dim);font-weight:400}.shcred{margin-top:12px;font-size:11px;color:var(--dim);opacity:.8}.shcred a{color:inherit}.shplay .err{color:#ff8a80}.shplay .hd{font-family:'Germania One',var(--font,system-ui);font-weight:400;font-size:1.3em;letter-spacing:.02em}
+.shord i.p{background:var(--amber);color:#1b1404;font-weight:700}.shord i.p em{background:rgba(0,0,0,.2)}.shord i.d{text-decoration:line-through;opacity:.5}.shord b{color:var(--dim);font-weight:400}.shcred{margin-top:12px;font-size:11px;color:var(--dim);opacity:.8}.shcred a{color:inherit}.shplay .err{color:#ff8a80}.shplay .hd,.shmodal .hd{font-family:'Germania One',var(--font,system-ui);font-weight:400;font-size:1.3em;letter-spacing:.02em}
 .shplay .shboard{margin:-4px -4px 12px}.shplay .shboard .piles{font-size:13px}
 .shrole{display:flex;align-items:center;gap:14px;border-radius:12px;padding:10px 14px 10px 10px;margin-bottom:12px;background:var(--bg3);cursor:pointer;user-select:none}
 .shrole img{width:84px;height:auto;flex:none;border-radius:6px;filter:drop-shadow(0 4px 10px rgba(0,0,0,.45));transition:transform .25s}.shrole:hover img{transform:rotate(-3deg) scale(1.04)}

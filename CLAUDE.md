@@ -31,7 +31,7 @@ node test/browser.mjs    # Playwright: start page, host, phone join, let in, tab
 ```
 `fake-bga.js` imitates tableview/tableinfos, the game page bootstrap and a Centrifugo-like websocket; drive it with `POST /_ctl {id, status, players, active, result, login}`.
 It also imitates Codenames (lobby at `/cn`, a shard at `/cn/0`, Socket.IO over `/…/socket.io/`): `POST /_cn {room, players, teams {pid:'red/spymasters'|null}, phase:'game',
-active:'team/role', clue, tip {i,pid,on}, reveal:i, gameover {team,reason}, next}`, `GET /_cn?room=` → `{players, match, watchers}`. Fake rooms outlive a test run, so the tests use a new room name each time.
+active:'team/role', clue, by (clue giver's name in the log), tip {i,pid,on}, reveal:i, logGuess (log the reveal as a guessCard), noLog (syncs without the log), gameover {team,reason}, next}`, `GET /_cn?room=` → `{players, match, watchers}`. Fake rooms outlive a test run, so the tests use a new room name each time.
 `sh-players.mjs`: scripted Secret Hitler players (`play({base, lobby, names, start, gate})`, also a CLI); they take free pictures and only
 make legal moves, once per situation (the server disconnects a player for a refused move). The Secret Hitler tests are skipped when nothing answers on `SH`/`SH_BASE`.
 Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Maven Central sometimes answers 429: try again.
@@ -51,7 +51,11 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   are kept in `DATA_DIR/codenames.json` (30 days) so a restart rejoins as the same spectator. Duet rooms (`wrongNamespace`) and unknown rooms end as `gone`.
   `info.cn` = `{team, role, clue {word,number,team}, guessesLeft, remaining {red,blue}, starting, winner, reason, board [{w,c,r,t?}], last}` (`c` null until revealed or game over;
   `t` = ids of operatives who marked an unrevealed card (`tipCard`; `tips`' real shape is undocumented, `tipIds` reads a list of ids/`p#id`/`{playerID}` or `{"p#id":true}`);
-  `last` = index of the card flipped most recently, found by comparing updates, null when joining a game already under way).
+  `last` = index of the card flipped most recently, found by comparing updates, null when joining a game already under way;
+  `log` = the clue history `[{team, word, number, by, g:[{i, w, c}]}]`, oldest first: `readLog` reads the game log (`sync`'s `log`, `patch`'s
+  `logEntries`: `giveClue`, `guessCard` (args[0] = card index; real shape undocumented, `cardOf` takes a number or `{index|cardIndex|i|id}`), `startMatch`
+  clears it); a revealed card no guess entry names goes under the latest clue; a resync without a log keeps the history; a resync with one merges,
+  keeping the order seen. `keep(prev, next)` (server, same match) keeps clues an update no longer carries. Empty while recruiting).
 - `games.js`: game modules (Codenames, Secret Hitler), each a file exporting `kind`, `prefix` (table id `prefix:room`), `data` (the field of
   `table` it fills), `name`, `site`, `box`, `teams`, `enabled`, `home`, `parseLink`, `roomUrl`, `watch(id, cb)`, `refresh`; optional `secret`
   (the room id stays out of the public state: `pubTable` sends `id: prefix`, `url: ''`; games' `tableId` = `prefix:t:match`), `inApp`
@@ -59,7 +63,7 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   `window.GAME_UI[kind]` in `assets/game-<kind>.js`: `name`, `site`, `picking`, `noSeats`, `label`, `teams`, `winText`/`winColor`, `chip`,
   `banner`, `go`, `line`, `tile(S,t,seat)` → `{tags, team, num, card}` (camera tags, team, turn-order number, a card in the tile's corner),
   `order`, `teamColor`, `board(el,S,t,hole)` + `css` (the overlay draws it in the hole), `wide` (true or `(S,t)=>bool`: the room page gives the
-  game two thirds of the screen, cameras one third: `body.wide`, `#side` 66.7% wide or `#stage` 33vh on phones; `#pGame` is then a size
+  game two thirds of the screen, cameras one third: `body.wide`, `#side` 66.7% wide or `#stage` 38dvh on phones; `#pGame` is then a size
   container, so a panel can lay itself out in columns with `@container`; the "Your turn" banner over the cameras is left out on the Game tab),
   and for `inApp`: `panel(ctx)` (an element the Game tab shows in place of Open/claim; `ctx = {S, me, host, act, hostCall}`) and `stop()`.
   (Codenames still has its own code paths in room/overlay; only Secret Hitler uses `GAME_UI` so far.) Add a game: a server module + a page module.
@@ -79,6 +83,11 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   "Bot N" players fill in below 5). Screens: role card (hidden until tapped; teammates), nominate, Ja/Nein, discard, enact (+ veto at 5
   fascist policies), veto answer, peek, investigate (result private), execute (tap twice), special election, end term, game over with roles,
   "Back to the lobby" (`get-state`: after a game the server is back in the lobby but only says so on the next update).
+  **Your move in a window**: whenever the player has something to do (anything `actions()` offers with a `data-sh` button), it opens in
+  `.shmodal` (appended to `body`, centred, over every tab; z-index 95, under the setup panels) with "👁 My role" and "Hide for now" (→ a
+  glowing "🗳 Your move" button at the bottom; `PL.mh` = the state key it was hidden for, so the next decision opens again). Waiting text
+  stays in the panel. An investigation's result is the party membership card (`invCard`) in that window; everything you investigated this
+  game stays listed under your role (`PL.found`, cleared in the lobby).
   **Art**: Secret Hitler Online's pictures (boards, policy tiles and cards, election tracker, piles, role cards in an envelope, Ja!/Nein cards,
   victory banners) and its font Germania One (OFL), in `assets/sh/` (WebP, made from the upstream PNGs; served by `/assets/sh/*`), credited under the
   panel and on the overlay board (CC BY-NC-SA). `paintBoard(el, sh)` draws the two boards from the public `table.sh` (Fascist board by player count;
@@ -91,7 +100,9 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
 - `room.html`: the app for everyone at `/r/CODE`: welcome → camera/mic setup → join → waiting room → the room (camera grid, Game tab: open the table,
   claim your seat, tonight's games; "Your turn" banner; status chip). Tapping someone else's camera gives your own volume for them
   (0–200%, `bgn.vol.<room>` in localStorage, `🔉 N%` tag; up to 100% = the video's volume, louder or on iPhones (volume read-only) = a Web Audio
-  gain node with the video muted; `applyVol`, `tileMenu`); hosts get their tile menu (`hostTile(id, el, top, wireTop)`) under it. Codenames: cameras split red left / blue right, no team in a strip below,
+  gain node with the video muted; `applyVol`, `tileMenu`); hosts get their tile menu (`hostTile(id, el, top, wireTop)`) under it.
+  Phones (≤820px): 4px gaps, thin frames, and the name tag is a 17px strip along the tile's bottom edge in the frame's colour (`--band`;
+  `pack(W,H,n,G,B)` keeps the picture, not the tile, between 1:1 and 16:9), so names never cover faces; extra tags shrink with "…". Codenames: cameras split red left / blue right, no team in a strip below,
   team-coloured borders (red `#e0463c`, blue `#3f7fe0`, beige `#d8c7a3` for no team), "Spymaster" tags, a score/clue line in the Game tab. Setup/video/voice code comes from StreamOverlay's play page.
 - `assets/host.js`: host tools, inert unless this person is owner/host: scene buttons, join requests (badge, toast, camera previews), link box,
   Next game, Record result, Refresh, seat pickers, camera tile menu (seat, not playing, mute on stream, co-host, owner, remove), ⋯ extras
@@ -105,7 +116,9 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   cut off: a newly revealed card lifts and wobbles with the board dimmed, turns edge-on and lands in its colour (`flipCard`, ~1.6 s); while any card is
   flipping, the header (scores, turn, winner) and every other card's change wait (`hdNext`, `_next`), so nothing gives the card away. The assassin
   (`assassin()`) turns over as a beige card, then the board goes dark, a hooded figure (our own SVG) jumps out of it with "ASSASSIN!", and the winning
-  team is announced (~6 s in all, shorter than the 20 s automatic Break); no OBS source, no turn bar. Music plays on the scenes ticked (never Game) with a "now playing" tag; host banners show for a few seconds.
+  team is announced (~6 s in all, shorter than the 20 s automatic Break); no OBS source, no turn bar. Clue history (`.cnlog`, `#lgred`/`#lgblue`,
+  `drawLog`): under each team's cameras (landscape: the cameras shrink so the log gets at least 35% of the column; portrait: a 110px compact strip
+  under each half, two newest clues), newest first, each guess a chip in the card's colour (✓ own, ✗ other team, ☠ assassin); waits for a flip (`logNext`). Music plays on the scenes ticked (never Game) with a "now playing" tag; host banners show for a few seconds.
   Flags: `?seated`, `?mute`, `?nobar`, `?nomusic`, `?transparent` (no preview pattern
   outside OBS). OBS automation: see below.
 - `assets/vdo.js`: StreamOverlay's video layer (`nmjVideo`, `vdoQ`, `vdoMedia`, `playInto`, `onGesture`, `nmjVoice`, `faceHTML`) with labels `bgnplayer`/`bgnobs`
@@ -117,6 +130,7 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   instead of breaking), and once revealed `face(c,i)`: an SVG figure on the team colour with a halftone, agents for red/blue (fedora, beret,
   headset, bowler… picked by the card's place), passers-by for bystanders, the hooded assassin on black; the word moves to a typed label.
   `icon(team)` for the score pills, `mini(cn, over)`: a small read-only board for the room page's Game tab (public cards only).
+  `logHTML(cn, team)`: one team's clue history (overlay and room page); `logs(cn)`: both side by side, under the mini board in the Game tab.
   Fonts in `assets/cn/` (served by `/assets/cn/*`): Oswald (SIL OFL) for words and scores, Special Elite (Apache 2.0) for the clue and labels; licences beside them.
 - `assets/codenames.svg`: box art for Codenames tables (made from `CN_ART`'s figures). `assets/og.png`: the link-preview picture (1200×630, our own design, made once with Playwright).
 - `assets/app.css`: shared look (ground `#12141a`, amber `#f2b84b`).

@@ -122,8 +122,10 @@ function onInfo(R, info) {
   const s = R.s, t = s.table, was = t.status, mod = modOf(t);
   if (mod) {
     // "Play again" in the same room is a new match: a new game for tonight's list, seats and claims carry over
+    const prev = t[mod.data], same = !info.match || t.match === info.match; // the same match: a module may keep what the new info lacks (Codenames' clue log after a restart)
     if (info.match && t.match !== info.match) { if (t.match && info.status !== 'finished') { t.ended = false; clearTimeout(R.brkT); } t.match = info.match; }
     Object.assign(t, { status: info.status === 'loading' && t.status !== 'loading' ? t.status : info.status, turns: info.turns, note: info.note || '', error: info.error || '', [mod.data]: info[mod.data] || null });
+    if (mod.keep && same) t[mod.data] = mod.keep(prev, t[mod.data]);
   } else Object.assign(t, { status: info.status, game: info.game || t.game, gameName: info.gameName || t.gameName || pretty(info.game), box: bga.box(info.game || t.game) || t.box,
     url: info.server ? bga.spectUrl(info) : t.url, turns: info.turns, note: info.note || '', error: info.error || '', cancelled: !!info.cancelled });
   if (info.players.length) {
