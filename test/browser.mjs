@@ -36,7 +36,11 @@ await sleep(400); await host.screenshot({ path: SHOTS + '/2-join-request.png' })
 await host.click('[data-in]'); await phone.waitForFunction(() => phase === 'game'); ok(true, 'player let in');
 // table
 await ctl({ id: '555555', status: 'open', game: 'carcassonne', server: '8', players: [{ id: '11', name: 'AliceBGA', order: 1 }, { id: '22', name: 'Cez', order: 2 }, { id: '33', name: 'Guest42', order: 3 }] });
-await host.click('[data-t=game]'); await host.fill('#hLink', 'https://boardgamearena.com/table?table=555555'); await host.click('#hSend');
+await host.click('[data-t=game]'); await host.waitForSelector('.gpick'); await sleep(300); await host.screenshot({ path: SHOTS + '/2b-pick-game.png' });
+ok(await host.evaluate(() => !document.querySelector('#hLink') && document.querySelector('[data-pick=wavelength]').disabled && [...document.querySelectorAll('.gpick img')].every(i => i.naturalWidth)), 'game picker: tiles with their logos, no link box yet');
+ok(!(await phone.$('.gpick')), 'players get no picker');
+await host.click('[data-pick=codenames]'); await host.waitForSelector('#hLink[placeholder*=codenames]'); await host.click('[data-pick=menu]');
+await host.click('[data-pick=bga]'); await host.screenshot({ path: SHOTS + '/2c-pick-bga.png' }); await host.fill('#hLink', 'https://boardgamearena.com/table?table=555555'); await host.click('#hSend');
 await phone.waitForSelector('[data-claim="11"]'); await phone.click('[data-claim="11"]');
 await host.waitForSelector('.seat.mine, [data-claim="22"]');
 const hostClaim = host.locator('[data-claim="22"]'); ok((await hostClaim.getAttribute('class')).includes('pri'), 'host seat pre-selected by name');
@@ -113,7 +117,7 @@ for (const n of ['Dan', 'Erin', 'Finn']) { const r = await post(`/r/${code}/join
 await cnc({ room: CR, players: [{ id: 0, name: 'Cez' }, { id: 1, name: 'Alice' }, { id: 2, name: 'Dan' }, { id: 3, name: 'Erin' }, { id: 4, name: 'Finn' }, { id: 5, name: 'Gus' }] });
 await host.click('[data-t=game]');
 await post(`/r/${code}/host`, { key: hk, action: 'nextGame' });
-await host.fill('#hLink', 'https://codenames.game/r/' + CR); await host.click('#hSend');
+await host.click('[data-pick=codenames]'); await host.fill('#hLink', 'https://codenames.game/r/' + CR); await host.click('#hSend');
 await phone.waitForSelector('[data-claim="1"]'); ok((await phone.textContent('#pGame')).includes('Open Codenames'), 'phone sees Open Codenames');
 await phone.click('[data-claim="1"]');
 await host.locator('[data-claim="0"]').click(); await host.waitForSelector('.seat.mine');
@@ -215,7 +219,7 @@ if (await fetch(SH + '/ping').then(r => r.ok, () => false)) {
   const defer = () => { let r; const p = new Promise(x => r = x); return { p, go: r }; };
   const atVote = defer(), afterVote = defer(); let heldVote = false, heldAfter = false, seen = [];
   await post(`/r/${code}/host`, { key: hk, action: 'nextGame' }); await post(`/r/${code}/host`, { key: hk, action: 'stream', brk: false });
-  await host.click('[data-t=game]'); await host.click('#hSh');
+  await host.click('[data-t=game]'); await host.click('[data-pick=secrethitler]');
   await phone.waitForSelector('.shplay [data-sh=join]'); await host.waitForSelector('.shplay [data-sh=join]');
   // the lobby code stays out of everything public; each person gets their own name in the game
   const j = {}; for (const n of ['Dan', 'Erin', 'Finn']) j[n] = await post(`/r/${code}/act`, { key: extra[n + 'K'], action: 'shJoin' });

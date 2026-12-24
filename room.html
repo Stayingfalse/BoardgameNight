@@ -565,7 +565,7 @@ function drawGame(){
   if(box._sig===sig)return;box._sig=sig;
   const hostTop=window.hostGameTop?hostGameTop():'',li=box.querySelector('#hLink'),typed=li&&li.value,focused=li&&document.activeElement===li; // keep a half-pasted link
   setTimeout(()=>{const n=box.querySelector('#hLink');if(n&&typed){n.value=typed;if(focused)n.focus()}});
-  if(!t){box.innerHTML=hostTop+`<div class="card muted" style="text-align:center">${amHost()?'Create a table on Board Game Arena, invite everyone there, then paste its link above.':'Waiting for a host to post the game table…'}</div>`+tonightHTML();wireGame();return}
+  if(!t){box.innerHTML=(hostTop||'<div class="card muted" style="text-align:center">Waiting for a host to pick the game…</div>')+tonightHTML();wireGame();return}
   const gu=GUI(),cnT=CN(),st=gu&&t.status==='recruiting'?[gu.picking,'amber']:STATUS[cnT&&t.status==='recruiting'?'picking':t.status]||STATUS.loading,mySeat=seatOf(m.id),opened=t.openedBy.includes(m.id),c=cnT&&t.cn;
   const where=gu?gu.site:cnT?'Codenames':'BGA',cnLine=gu?gu.line(S,t):!c?'':t.status==='playing'?`<div class=cnline><b class=r>Red ${c.remaining.red}</b><b class=b>Blue ${c.remaining.blue}</b><span>${esc(roleWord(c.team,c.role))} ${c.role==='spymasters'?'giving a clue':'guessing'}</span>${c.clue?`<span class=pill>Clue: ${esc(c.clue.word)} ${esc(c.clue.number)}</span>`:''}</div>`
     :t.status==='finished'&&c.winner?`<div class=cnline><b class=${c.winner==='red'?'r':'b'}>${TN[c.winner]} team won</b>${c.reason==='assassin'?'<span class=muted>(assassin)</span>':''}<span class=muted>"Play again" on Codenames starts the next game here.</span></div>`:'';

@@ -22,6 +22,11 @@
 .kv{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}.row2{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .copyrow{display:flex;gap:6px}.copyrow input{flex:1;min-width:0;font-size:12px}
 .chk{display:flex;gap:8px;align-items:flex-start;font-size:14px;cursor:pointer}.chk input{margin-top:3px}
+.gphead{display:flex;align-items:center;gap:12px;margin-bottom:12px}.gphead>img{width:44px;height:44px;border-radius:10px;flex:none}.gphead>div{flex:1;min-width:0;overflow-wrap:anywhere}.gphead>:last-child:not(h3){margin-left:auto;flex:none}
+.gpick{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.gpick button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 8px 12px;border:1px solid var(--line);border-radius:14px;background:var(--bg3);cursor:pointer;text-align:center;min-width:0}
+.gpick button:hover:not(:disabled),.gpick button:focus-visible{border-color:var(--amber);outline:0;filter:brightness(1.1)}.gpick button:disabled{opacity:.5;cursor:default}
+.gpick img{width:72px;height:72px;border-radius:16px;margin-bottom:6px}.gpick b{line-height:1.2}.gpick span{font-size:12px;color:var(--dim)}
 label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
   document.head.append(css);
 
@@ -46,27 +51,48 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
 
   // ---- Game tab: the link box, seat pickers, tonight's list
   const loginOn = () => !!S.obsLogin && Date.now() - S.obsLogin < 20 * 60e3; // the server's limit too
+  // The games a host can pick. link: played on another site, so it asks for a link; start: the host action that opens it right here.
+  // A game module's tile shows once the server offers it (S.gm); soon: shown greyed out until then. BGA is always there.
+  const PICK = [
+    { kind: 'bga', name: 'Board Game Arena', icon: '/assets/logo-bga.webp', hint: 'Paste a table link', link: { ph: 'boardgamearena.com/table?table=…', site: 'https://boardgamearena.com/gamelist', open: 'Open Board Game Arena',
+      how: 'Create the table on BGA, then paste the address of its page here (or the link from its share button).' } },
+    { kind: 'codenames', name: 'Codenames', icon: '/assets/logo-codenames.png', hint: 'Paste a room link', link: { ph: 'codenames.game/r/…', site: 'https://codenames.game/', open: 'Open Codenames',
+      how: 'Create a room on codenames.game, then paste its link here. A spectator called <b>🤖 Boardgame Night</b> joins to follow the game: leave it off the teams.' } },
+    { kind: 'secrethitler', name: 'Secret Hitler', icon: '/assets/secrethitler.svg', hint: 'Played here · 5–10', start: 'shNew' },
+    { kind: 'wavelength', name: 'Wavelength', icon: '/assets/wavelength.svg', hint: 'Coming soon', soon: true },
+  ];
+  const offered = g => g.kind === 'bga' || (S.gm || []).some(m => m.kind === g.kind), kindOf = t => t ? t.kind || 'bga' : '';
+  let pick = '', pickT = ''; // '' = the current game (or the tiles when there's none), 'menu' = the tiles, or the kind whose link we're asking for
+  const setPick = k => { pick = k; $('#pGame')._sig = ''; drawGame(); const i = $('#hLink'); if (i) i.focus(); };
   window.hostGameTop = () => {
     if (!H()) return '';
-    const t = S.table, cnT = t && t.kind === 'codenames', gu = t && window.GAME_UI && GAME_UI[t.kind], src = gu ? gu.site : cnT ? 'Codenames' : 'BGA';
-    const sh = (S.gm || []).find(g => g.kind === 'secrethitler'); // offered when the server has Secret Hitler set up (played in this page)
-    return `<div class=card><div class=sec><h3>Game table</h3></div>
-      <div class=copyrow><input class=field id=hLink placeholder="Paste a BGA table or Codenames room link" autocomplete=off spellcheck=false><button class="btn pri" id=hSend>${t ? 'Change' : 'Send to players'}</button></div>
-      <div class="small muted" style="margin-top:6px">${t ? `${gu ? gu.label(t) : cnT ? 'Codenames room ' + esc(t.id.slice(3)) : 'Table ' + esc(t.id)} · ${t.url ? `<a href="${esc(t.url)}" target=bga rel=noopener>open</a>` : 'played here, in the Game tab'}` : 'On BGA: create the table, then copy the address of its page (it has table= and a number). For Codenames: create a room on codenames.game and copy its link (codenames.game/r/…).'}</div>
-      ${sh ? `<div class=row2 style="margin-top:10px"><button class="btn sm" id=hSh title="Everyone plays it right here, in the Game tab: 5 to 10 players">🗳 ${t && t.kind === 'secrethitler' ? 'New Secret Hitler lobby' : 'Play Secret Hitler'}</button></div>` : ''}
-      ${cnT ? `<div class="small muted" style="margin-top:4px">A spectator called <b>🤖 Boardgame Night</b> joins the room to follow the game. Leave it off the teams.</div>` : ''}
-      ${t ? `<div class=row2 style="margin-top:10px"><button class="btn sm" id=hNext title="Clears the table and seats; tonight's list stays">Next game</button>
-        ${!t.ended ? `<button class="btn sm ghost" id=hFinish title="Use this if the result didn't come through from ${src}">Record result…</button>` : ''}<button class="btn sm ghost" id=hRefresh title="Read the game from ${src} again now">Refresh</button></div>` : ''}</div>`;
+    const t = S.table, tid = t ? t.id + ':' + t.t : ''; if (tid !== pickT) { pickT = tid; pick = ''; } // a new table (or none): start over
+    const back = t => `<button class="link small" data-pick="${t}">← ${t ? 'All games' : 'Back'}</button>`, g = PICK.find(x => x.kind === pick && x.link);
+    if (g) return `<div class=card><div class=gphead><img src="${g.icon}" alt=""><h3>${g.name}</h3>${back('menu')}</div>
+      <div class="small muted" style="margin:0 0 10px">${g.link.how} <a href="${g.link.site}" target=_blank rel=noopener>${g.link.open} ↗</a></div>
+      <div class=copyrow><input class=field id=hLink aria-label="${g.name} link" placeholder="${g.link.ph}" autocomplete=off spellcheck=false><button class="btn pri" id=hSend>Send to players</button></div></div>`;
+    if (!t || pick === 'menu') return `<div class=card><div class=gphead><h3>What are you playing?</h3>${t ? back('') : ''}</div>
+      <div class=gpick>${PICK.filter(x => offered(x) || x.soon).map(x => `<button data-pick=${x.kind}${offered(x) ? '' : ' disabled'}><img src="${x.icon}" alt=""><b>${x.name}</b><span>${x.hint}</span></button>`).join('')}</div></div>`;
+    const cnT = t.kind === 'codenames', gu = window.GAME_UI && GAME_UI[t.kind], src = gu ? gu.site : cnT ? 'Codenames' : 'BGA', cur = PICK.find(x => x.kind === kindOf(t));
+    return `<div class=card><div class=gphead>${cur ? `<img src="${cur.icon}" alt="">` : ''}<div><h3>${cur ? cur.name : esc(t.gameName)}</h3><div class="small muted">${gu && gu.inApp ? 'Played here, in the Game tab' : cnT ? 'Room ' + esc(t.id.slice(3)) : 'Table ' + esc(t.id)}${t.url ? ` · <a href="${esc(t.url)}" target=bga rel=noopener>open</a>` : ''}</div></div>
+        <button class="btn sm" data-pick=menu title="Pick another game, or send another link">Change</button></div>
+      ${cnT ? `<div class="small muted" style="margin-bottom:10px">A spectator called <b>🤖 Boardgame Night</b> joins the room to follow the game. Leave it off the teams.</div>` : ''}
+      <div class=row2><button class="btn sm" id=hNext title="Clears the table and seats; tonight's list stays">Next game</button>
+        ${!t.ended ? `<button class="btn sm ghost" id=hFinish title="Use this if the result didn't come through from ${src}">Record result…</button>` : ''}<button class="btn sm ghost" id=hRefresh title="Read the game from ${src} again now">Refresh</button></div></div>`;
   };
   window.hostWireGame = box => {
     if (!H()) return;
     const inp = box.querySelector('#hLink');
     if (inp) {
-      const go = async () => { const v = inp.value.trim(); if (!v) { inp.focus(); return; } const r = await hostCall('table', { url: v }, box.querySelector('#hSend')); if (r) { inp.value = ''; toast('Table sent', 'Everyone can open it now'); } };
+      const go = async () => { const v = inp.value.trim(); if (!v) { inp.focus(); return; } const r = await hostCall('table', { url: v }, box.querySelector('#hSend')); if (r) { inp.value = ''; setPick(''); toast('Table sent', 'Everyone can open it now'); } };
       box.querySelector('#hSend').onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); };
     }
     const nx = box.querySelector('#hNext'); if (nx) nx.onclick = () => { if (confirm('Clear this table and its seats for the next game? Tonight\'s list is kept.')) hostCall('nextGame', {}, nx); };
-    const sb = box.querySelector('#hSh'); if (sb) sb.onclick = () => { if (S.table && !confirm(S.table.kind === 'secrethitler' ? 'Open a new Secret Hitler lobby? Everyone joins again.' : 'Replace this table with a Secret Hitler game?')) return; hostCall('shNew', {}, sb); };
+    box.querySelectorAll('[data-pick]').forEach(b => b.onclick = async () => {
+      const g = PICK.find(x => x.kind === b.dataset.pick); if (!g || g.link) return setPick(b.dataset.pick);
+      const now = kindOf(S.table); if (now && !confirm(now === g.kind ? `Start a new ${g.name} game? Everyone joins again.` : `Replace the current game with ${g.name}?`)) return;
+      if (await hostCall(g.start, {}, b)) setPick('');
+    });
     const rf = box.querySelector('#hRefresh'); if (rf) rf.onclick = () => hostCall('refresh', {}, rf);
     const fi = box.querySelector('#hFinish'); if (fi) fi.onclick = () => {
       const gu = S.table && window.GAME_UI && GAME_UI[S.table.kind];

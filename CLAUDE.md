@@ -112,7 +112,9 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   Phones (≤820px): 4px gaps, thin frames, and the name tag is a 17px strip along the tile's bottom edge in the frame's colour (`--band`;
   `pack(W,H,n,G,B)` keeps the picture, not the tile, between 1:1 and 16:9), so names never cover faces; extra tags shrink with "…". Codenames: cameras split red left / blue right, no team in a strip below,
   team-coloured borders (red `#e0463c`, blue `#3f7fe0`, beige `#d8c7a3` for no team), "Spymaster" tags, a score/clue line in the Game tab. Setup/video/voice code comes from StreamOverlay's play page.
-- `assets/host.js`: host tools, inert unless this person is owner/host: scene buttons, join requests (badge, toast, camera previews), link box,
+- `assets/host.js`: host tools, inert unless this person is owner/host: scene buttons, join requests (badge, toast, camera previews), the game picker
+  ("What are you playing?": `PICK` in host.js, one tile per game; `link` games then ask for their link, `start` games open right here, a `soon` game is greyed out until
+  the server offers it in `S.gm`; "Change" on the current game brings the tiles back; a new game needs a `PICK` line and an icon),
   Next game, Record result, Refresh, seat pickers, camera tile menu (seat, not playing, mute on stream, co-host, owner, remove), ⋯ extras
   (summary download, reload OBS source, close room), Stream tab (scene, countdown, automatic switching, OBS links/status, background (link or upload, sliders follow live), music, texts, video, rename).
 - `overlay.html`: `/r/CODE/overlay[/portrait]`, the one OBS source per room. Scenes starting/hosts/game/break/ending; one set of camera tiles moved
@@ -140,6 +142,8 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   `icon(team)` for the score pills, `mini(cn, over)`: a small read-only board for the room page's Game tab (public cards only).
   `logHTML(cn, team)`: one team's clue history (overlay and room page); `logs(cn)`: both side by side, under the mini board in the Game tab.
   Fonts in `assets/cn/` (served by `/assets/cn/*`): Oswald (SIL OFL) for words and scores, Special Elite (Apache 2.0) for the clue and labels; licences beside them.
+- `assets/logo-bga.webp`, `assets/logo-codenames.png`: Board Game Arena's and Codenames' own app icons (from their sites; their trademarks), used only in the picker
+  to say where a game is played. `assets/secrethitler.svg`, `assets/wavelength.svg`: our own icons.
 - `assets/codenames.svg`: box art for Codenames tables (made from `CN_ART`'s figures). `assets/og.png`: the link-preview picture (1200×630, our own design, made once with Playwright).
 - `assets/app.css`: shared look (ground `#12141a`, amber `#f2b84b`).
 

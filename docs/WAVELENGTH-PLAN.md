@@ -113,7 +113,7 @@ Because `view` returns the usual shape, `onInfo` and `record` keep doing seats, 
   - The clue giver leaves before giving the clue: the next person clues. After: the round carries on.
   - Fewer than 3 left while cluing: that round is dropped, and the game waits for a third person. A round already being guessed is finished.
   - "X clues each": someone who joins late gets their turns at the end; someone who left doesn't hold the game up.
-- **Host tools:** "Play Wavelength" beside "Play Secret Hitler". "Record result…" becomes "End game", which records the totals. Ending before any round is scored records nothing.
+- **Host tools:** the game picker already has a Wavelength tile, greyed out as "Coming soon"; it turns on when the server offers the game (give it a `start` action in `PICK`, `assets/host.js`). "Record result…" becomes "End game", which records the totals. Ending before any round is scored records nothing.
 - **Break scene:** the table only counts as finished when the whole game ends, not each round, so the stream doesn't cut to Break between rounds.
 
 ## Tests
