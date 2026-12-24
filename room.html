@@ -60,6 +60,7 @@ body.wide #side{width:66.667%}body.wide #pGame{container-type:inline-size}
 .tcard .gn{font-size:18px;font-weight:700}.tcard .meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
 .step{display:flex;gap:10px;align-items:flex-start}.step>i{flex:none;width:24px;height:24px;border-radius:50%;background:var(--amber);color:#1b1404;font-style:normal;font-weight:800;display:grid;place-items:center;font-size:13px;margin-top:2px}
 .step>div{flex:1;min-width:0}
+.gpart{display:flex;flex-direction:column;gap:12px}.gpart:empty{display:none}
 .seats{display:flex;flex-direction:column;gap:6px}
 .seat{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:var(--bg2);border:1px solid var(--line)}
 .seat .sn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
@@ -183,6 +184,7 @@ body.wide #side{width:66.667%}body.wide #pGame{container-type:inline-size}
 <script src=/assets/game-ui.js></script>
 <script src=/assets/cn-art.js></script>
 <script src=/assets/game-secrethitler.js></script>
+<script src=/assets/play.js></script>
 <script>
 // Flow: welcome (name) -> camera/mic setup -> join (a key from the server) -> waiting room until a host lets you in -> the room.
 // This browser keeps one key per room (localStorage bgn.rooms = {CODE: {key, name, room}}); a host link (#k=KEY) signs in as that person.
@@ -241,7 +243,10 @@ function msg(h,p,btn){$('#mk').hidden=true;$('#mH').textContent=h;$('#mP').textC
 function listen(){
   if(es)es.close();
   es=new EventSource(API+'/events'+(mineR.key?'?back=1&k='+encodeURIComponent(mineR.key):''));
-  es.addEventListener('state',e=>{S=JSON.parse(e.data);onState()});
+  es.addEventListener('state',e=>{S=JSON.parse(e.data);GAME_KIT.sync(S);onState()});
+  // a game played in the room: our own private part changed (my), or something everyone sees moved (live: a dial being dragged)
+  es.addEventListener('my',e=>{if(!S)return;S.my=JSON.parse(e.data);const g=GUI();if(phase==='game'&&g&&g.redraw)g.redraw(S)});
+  es.addEventListener('live',e=>{const g=S&&GUI();if(phase==='game'&&g&&g.live)g.live(S,JSON.parse(e.data))});
   es.addEventListener('fx',e=>{const o=JSON.parse(e.data);if(o.kind==='banner'&&phase==='game')toast(o.title,o.sub,o.ms)});
   es.addEventListener('lobby',e=>{lobby=JSON.parse(e.data);window.hostLobby&&hostLobby(lobby)});
   es.addEventListener('me',e=>{const o=JSON.parse(e.data);
@@ -456,7 +461,7 @@ function render(){
     {const o=d.querySelector('.ord');if(!o){d.querySelector('.tag').insertAdjacentHTML('beforebegin','<div class=ord></div>')}const n=gt&&gt.num||'';d.querySelector('.ord').textContent=n;d.querySelector('.ord').hidden=!n}
     d.querySelector('.tag').innerHTML=`<span class=nm>${esc(p.name)}${p.role!=='player'?(S.scene==='hosts'?'<em class="h air">🎙 LIVE</em>':'<em class=h>HOST</em>'):''}${isMe?'<em>YOU</em>':''}${muted?'🔇':'<span class=eq><i></i><i></i><i></i></span>'}</span>${seat&&nameKey(seat.bgaName)!==nameKey(p.name)?`<span class=bga>${esc(seat.bgaName)}</span>`:''}${seat&&seat.role==='spymasters'?'<span class=bga>Spymaster</span>':''}${gt?gt.tags.map(x=>'<span class=bga>'+esc(x)+'</span>').join(''):''}${!isMe&&volOf(p.id)!==1?'<span class=bga>'+(volOf(p.id)?'🔉 '+Math.round(volOf(p.id)*100)+'%':'🔇 muted by you')+'</span>':''}${p.away?'<span class=bga>not playing</span>':''}${!p.on&&!isMe?'<span class=bga>offline</span>':''}`;
     GAME_KIT.card(d,gt&&gt.card); // e.g. a vote card in the corner
-    d.classList.toggle('air',S.scene==='hosts'&&isHostP(p));
+    d.classList.toggle('air',S.scene==='hosts'&&isHostP(p));d.classList.toggle('apart',apart(p));
     source(d,p,isMe);if(!isMe&&d._ms)applyVol(d,p.id);return d;
   });
   for(const k in cams)if(!keepIds.has(k)){cams[k].remove();delete cams[k];voice.unwatch(k)}
@@ -489,7 +494,8 @@ const roVol=(()=>{try{const a=document.createElement('audio');a.volume=.5;return
 let actx=null;
 // Hosts scene: hosts hear only hosts and players only players (the hosts are talking to the stream). Done here, on each device.
 const isHostP=p=>!!p&&(p.role==='owner'||p.role==='host');
-const heard=p=>!S||S.scene!=='hosts'||isHostP(p)===amHost();
+const apart=p=>{const g=S&&GUI(),m=S&&mine();return !!(p&&m&&p.id!==m.id&&g&&g.hears&&!g.hears(S,m.id,p.id))}; // a game that splits people up (Two Rooms and a Boom)
+const heard=p=>!S||(S.scene==='hosts'?isHostP(p)===amHost():!apart(p));
 function applyVol(d,id){
   const v=d&&d.querySelector('video');if(!v||d.classList.contains('me'))return;const p=people().find(q=>q.id===id),hush=!heard(p),L=hush?0:volOf(id),ms=d._ms,t=ms&&ms.getAudioTracks()[0];
   if(!hush&&(L>1||(roVol&&L!==1))&&t&&window.AudioContext){
@@ -561,7 +567,10 @@ function tonightHTML(){
 let inAppGu=null;
 function drawGame(){
   {const g=S.table&&GUI();if(inAppGu&&inAppGu!==g){inAppGu.stop&&inAppGu.stop();}inAppGu=g&&g.inApp?g:null}
-  const box=$('#pGame'),t=S.table,m=mine(),sig=JSON.stringify([t,S.seats,S.active,S.games,S.known[m.id],people().map(p=>[p.id,p.name]),amHost(),m.id]);
+  const box=$('#pGame'),t=S.table,m=mine();
+  if(t&&inAppGu&&inAppGu.native)return drawPlay(box,t,m);
+  if(box._play){box._play=null;box._sig=''}
+  const sig=JSON.stringify([t,S.seats,S.active,S.games,S.known[m.id],people().map(p=>[p.id,p.name]),amHost(),m.id]);
   if(box._sig===sig)return;box._sig=sig;
   const hostTop=window.hostGameTop?hostGameTop():'',li=box.querySelector('#hLink'),typed=li&&li.value,focused=li&&document.activeElement===li; // keep a half-pasted link
   setTimeout(()=>{const n=box.querySelector('#hLink');if(n&&typed){n.value=typed;if(focused)n.focus()}});
@@ -582,6 +591,13 @@ function drawGame(){
    ${tonightHTML()}`;
   wireGame();
   if(gu&&gu.inApp)box.querySelector('#gPlay').replaceWith(gu.panel({S,me:m,host:amHost(),act,hostCall:window.hostCall}));
+}
+// a game played in the room: the panel stays in the page between updates (typing, dragging and animations go on), the parts round it change on their own
+function drawPlay(box,t,m){
+  if(box._play!==t.id+t.t){box._play=t.id+t.t;box._sig='';box.innerHTML='<div class=gpart></div><div id=gPlay></div><div class=gpart></div>';box._pt=box._pb=null;box.children[1].replaceWith(inAppGu.panel({S,me:m,host:amHost(),act,hostCall:window.hostCall}))}
+  else inAppGu.panel({S,me:m,host:amHost(),act,hostCall:window.hostCall});
+  const live=t.status==='playing',top=window.hostGameTop&&hostGameTop()||(live?'':`<div class=card><div class=tcard><img src="${esc(t.box)}" alt=""><div><div class=gn>${esc(t.gameName)}</div><div class="small muted">Played right here</div></div></div></div>`),bot=tonightHTML();
+  if(box._pt!==top||box._pb!==bot||box._sig===''){const li=box.querySelector('#hLink'),v=li&&li.value,f=li&&document.activeElement===li;if(box._pt!==top){box.firstChild.innerHTML=top;const n=box.querySelector('#hLink');if(n&&v){n.value=v;if(f)n.focus()}}if(box._pb!==bot)box.lastChild.innerHTML=bot;box._pt=top;box._pb=bot;box._sig='play';wireGame()}
 }
 function wireGame(){
   const box=$('#pGame');

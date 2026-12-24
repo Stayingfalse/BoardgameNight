@@ -52,33 +52,34 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
   // ---- Game tab: the link box, seat pickers, tonight's list
   const loginOn = () => !!S.obsLogin && Date.now() - S.obsLogin < 20 * 60e3; // the server's limit too
   // The games a host can pick. link: played on another site, so it asks for a link; start: the host action that opens it right here.
-  // A game module's tile shows once the server offers it (S.gm); soon: shown greyed out until then. BGA is always there.
+  // A game module's tile shows once the server offers it (S.gm). BGA is always there.
   const PICK = [
     { kind: 'bga', name: 'Board Game Arena', icon: '/assets/logo-bga.webp', hint: 'Paste a table link', link: { ph: 'boardgamearena.com/table?table=…', site: 'https://boardgamearena.com/gamelist', open: 'Open Board Game Arena',
       how: 'Create the table on BGA, then paste the address of its page here (or the link from its share button).' } },
     { kind: 'codenames', name: 'Codenames', icon: '/assets/logo-codenames.png', hint: 'Paste a room link', link: { ph: 'codenames.game/r/…', site: 'https://codenames.game/', open: 'Open Codenames',
       how: 'Create a room on codenames.game, then paste its link here. A spectator called <b>🤖 Boardgame Night</b> joins to follow the game: leave it off the teams.' } },
     { kind: 'secrethitler', name: 'Secret Hitler', icon: '/assets/secrethitler.svg', hint: 'Played here · 5–10', start: 'shNew' },
-    { kind: 'wavelength', name: 'Wavelength', icon: '/assets/wavelength.svg', hint: 'Coming soon', soon: true },
   ];
+  // games played in the room (play/*.js on the server) come with the state: nothing to add here
+  const picks = () => [...PICK.filter(offered), ...(S.gm || []).filter(m => m.native).map(m => ({ kind: m.kind, name: m.name, icon: `/assets/${m.kind}.svg`, hint: m.hint, start: 'playNew', args: { kind: m.kind } }))];
   const offered = g => g.kind === 'bga' || (S.gm || []).some(m => m.kind === g.kind), kindOf = t => t ? t.kind || 'bga' : '';
   let pick = '', pickT = ''; // '' = the current game (or the tiles when there's none), 'menu' = the tiles, or the kind whose link we're asking for
   const setPick = k => { pick = k; $('#pGame')._sig = ''; drawGame(); const i = $('#hLink'); if (i) i.focus(); };
   window.hostGameTop = () => {
     if (!H()) return '';
     const t = S.table, tid = t ? t.id + ':' + t.t : ''; if (tid !== pickT) { pickT = tid; pick = ''; } // a new table (or none): start over
-    const back = t => `<button class="link small" data-pick="${t}">← ${t ? 'All games' : 'Back'}</button>`, g = PICK.find(x => x.kind === pick && x.link);
+    const back = t => `<button class="link small" data-pick="${t}">← ${t ? 'All games' : 'Back'}</button>`, g = picks().find(x => x.kind === pick && x.link);
     if (g) return `<div class=card><div class=gphead><img src="${g.icon}" alt=""><h3>${g.name}</h3>${back('menu')}</div>
       <div class="small muted" style="margin:0 0 10px">${g.link.how} <a href="${g.link.site}" target=_blank rel=noopener>${g.link.open} ↗</a></div>
       <div class=copyrow><input class=field id=hLink aria-label="${g.name} link" placeholder="${g.link.ph}" autocomplete=off spellcheck=false><button class="btn pri" id=hSend>Send to players</button></div></div>`;
     if (!t || pick === 'menu') return `<div class=card><div class=gphead><h3>What are you playing?</h3>${t ? back('') : ''}</div>
-      <div class=gpick>${PICK.filter(x => offered(x) || x.soon).map(x => `<button data-pick=${x.kind}${offered(x) ? '' : ' disabled'}><img src="${x.icon}" alt=""><b>${x.name}</b><span>${x.hint}</span></button>`).join('')}</div></div>`;
-    const cnT = t.kind === 'codenames', gu = window.GAME_UI && GAME_UI[t.kind], src = gu ? gu.site : cnT ? 'Codenames' : 'BGA', cur = PICK.find(x => x.kind === kindOf(t));
+      <div class=gpick>${picks().map(x => `<button data-pick=${x.kind}><img src="${x.icon}" alt=""><b>${x.name}</b><span>${x.hint}</span></button>`).join('')}</div></div>`;
+    const cnT = t.kind === 'codenames', gu = window.GAME_UI && GAME_UI[t.kind], src = gu ? gu.site : cnT ? 'Codenames' : 'BGA', cur = picks().find(x => x.kind === kindOf(t));
     return `<div class=card><div class=gphead>${cur ? `<img src="${cur.icon}" alt="">` : ''}<div><h3>${cur ? cur.name : esc(t.gameName)}</h3><div class="small muted">${gu && gu.inApp ? 'Played here, in the Game tab' : cnT ? 'Room ' + esc(t.id.slice(3)) : 'Table ' + esc(t.id)}${t.url ? ` · <a href="${esc(t.url)}" target=bga rel=noopener>open</a>` : ''}</div></div>
         <button class="btn sm" data-pick=menu title="Pick another game, or send another link">Change</button></div>
       ${cnT ? `<div class="small muted" style="margin-bottom:10px">A spectator called <b>🤖 Boardgame Night</b> joins the room to follow the game. Leave it off the teams.</div>` : ''}
-      <div class=row2><button class="btn sm" id=hNext title="Clears the table and seats; tonight's list stays">Next game</button>
-        ${!t.ended ? `<button class="btn sm ghost" id=hFinish title="Use this if the result didn't come through from ${src}">Record result…</button>` : ''}<button class="btn sm ghost" id=hRefresh title="Read the game from ${src} again now">Refresh</button></div></div>`;
+      ${gu && gu.native ? '' : `<div class=row2><button class="btn sm" id=hNext title="Clears the table and seats; tonight's list stays">Next game</button>
+        ${!t.ended ? `<button class="btn sm ghost" id=hFinish title="Use this if the result didn't come through from ${src}">Record result…</button>` : ''}<button class="btn sm ghost" id=hRefresh title="Read the game from ${src} again now">Refresh</button></div>`}</div>`;
   };
   window.hostWireGame = box => {
     if (!H()) return;
@@ -89,9 +90,9 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
     }
     const nx = box.querySelector('#hNext'); if (nx) nx.onclick = () => { if (confirm('Clear this table and its seats for the next game? Tonight\'s list is kept.')) hostCall('nextGame', {}, nx); };
     box.querySelectorAll('[data-pick]').forEach(b => b.onclick = async () => {
-      const g = PICK.find(x => x.kind === b.dataset.pick); if (!g || g.link) return setPick(b.dataset.pick);
+      const g = picks().find(x => x.kind === b.dataset.pick); if (!g || g.link) return setPick(b.dataset.pick);
       const now = kindOf(S.table); if (now && !confirm(now === g.kind ? `Start a new ${g.name} game? Everyone joins again.` : `Replace the current game with ${g.name}?`)) return;
-      if (await hostCall(g.start, {}, b)) setPick('');
+      if (await hostCall(g.start, g.args || {}, b)) setPick('');
     });
     const rf = box.querySelector('#hRefresh'); if (rf) rf.onclick = () => hostCall('refresh', {}, rf);
     const fi = box.querySelector('#hFinish'); if (fi) fi.onclick = () => {
@@ -119,7 +120,7 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
     if (!H()) return;
     const p = byId(id), m = mine(); if (!p) return;
     const seat = seatOf(p.id), isMe = p.id === m.id;
-    const seatSel = S.seats.length ? `<div class=small style="padding:6px 10px 0;color:var(--dim)">BGA seat</div><select class=field id=tSeat><option value="">None</option>${S.seats.map(x => {
+    const seatSel = S.seats.length && !(S.table && S.table.play) ? `<div class=small style="padding:6px 10px 0;color:var(--dim)">BGA seat</div><select class=field id=tSeat><option value="">None</option>${S.seats.map(x => {
       const o = x.personId && x.personId !== p.id && byId(x.personId); return `<option value="${esc(x.bgaId)}"${seat && seat.bgaId === x.bgaId ? ' selected' : ''}>${esc(x.bgaName)}${o ? ' (' + esc(o.name) + ')' : ''}</option>`; }).join('')}</select>` : '';
     menuAt(el, `<div class=mh>${esc(p.name)}${p.role === 'owner' ? ' · owner' : p.role === 'host' ? ' · host' : ''}</div>${top || ''}${top ? '<div class=sep></div>' : ''}${seatSel}
       <button data-t=away>${p.away ? '✅ Playing this game' : '💤 Not playing this game'}</button>
@@ -185,7 +186,8 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
     box.querySelectorAll('[data-no]').forEach(b => b.onclick = () => hostCall('deny', { id: b.dataset.no }, b));
     const c = box.querySelector('#jCopy'); if (c) c.onclick = e => { e.preventDefault(); copyText(location.origin + '/r/' + LINK, 'Join link for ' + SHOW); };
   }
-  window.hostTab = t => { if (t === 'join') drawJoin(); if (t === 'stream') { streamSig = ''; drawStream(); } };
+  window.hostTab = t => { if (t === 'join') drawJoin(); if (t === 'stream') { streamSig = ''; drawStream(); if (!skey && H()) hostCall('streamKey').then(r => { if (r && r.key) { skey = r.key; streamSig = ''; drawStream(); } }); } };
+  let skey = ''; // the overlay's private stream key (hosts only)
 
   // ---- banner: a big message over the stream for a few seconds (also a toast on everyone's page)
   let lastBan = { title: '', sub: '', color: 'blue', sec: 6 };
@@ -281,7 +283,7 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
     if (sig === streamSig) return;
     if (box.contains(document.activeElement) && document.activeElement.matches('input:not([type]),input[type=text],input[type=range],textarea')) return; // don't redraw under someone typing or dragging
     streamSig = sig;
-    const base = location.origin + '/r/' + LINK, v = S.vdo, obsSeen = S.obs && S.obs.t && Date.now() - S.obs.t < 120e3;
+    const base = location.origin + '/r/' + LINK, frag = skey ? '#stream=' + skey : '', v = S.vdo, obsSeen = S.obs && S.obs.t && Date.now() - S.obs.t < 120e3;
     const cp = (id, val) => `<div class=copyrow><input class=field readonly value="${esc(val)}" id=${id}><button class="btn sm" data-copy=${id}>Copy</button></div>`;
     box.innerHTML = `
      ${S.store && (S.store.err || S.store.warn) ? `<div class="card err small">${esc(S.store.err || S.store.warn)}</div>` : ''}
@@ -293,10 +295,11 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
       <label class=chk><input type=checkbox id=sBrk ${S.auto.brk ? 'checked' : ''}> Show Break 20 s after a game ends</label>
       <label class=chk style="margin-top:6px"><input type=checkbox id=sGame ${S.auto.game ? 'checked' : ''}> Back to Game when the next table starts</label></div>
      <div class=sec><h3>OBS</h3>
-      <label class=lb>Overlay (Browser source, 1920×1080, on top)</label>${cp('oL', base + '/overlay')}
-      <label class=lb>Portrait overlay (1080×1920)</label>${cp('oP', base + '/overlay/portrait')}
+      <label class=lb>Overlay (Browser source, 1920×1080, on top)</label>${cp('oL', base + '/overlay' + frag)}
+      <label class=lb>Portrait overlay (1080×1920)</label>${cp('oP', base + '/overlay/portrait' + frag)}
+      <p class="small muted" style="margin:6px 0 0">These links end in your private stream key: viewers get to see secrets the players don't (the target in Wavelength, the word in Werewords). Keep them to yourself. Links without the key still work, minus the secrets.</p>
       <label class=lb>BGA table (Browser source under the overlay)</label>${cp('oB', base + '/bga')}
-      <p class="small muted" style="margin:8px 0 0">To switch tables by itself, turn on OBS's WebSocket server (Tools → WebSocket Server Settings), name the BGA source <b>BGA table</b>, and add <span class=code>#obs=PASSWORD</span> to the overlay's URL. Without it, tick "Refresh browser when scene becomes active" on the BGA source.</p>
+      <p class="small muted" style="margin:8px 0 0">To switch tables by itself, turn on OBS's WebSocket server (Tools → WebSocket Server Settings), name the BGA source <b>BGA table</b>, and add <span class=code>&amp;obs=PASSWORD</span> to the end of the overlay's URL. Without it, tick "Refresh browser when scene becomes active" on the BGA source.</p>
       <div style="margin-top:8px">${obsSeen ? (S.obs.ok ? '<span class="pill green">OBS connected</span>' : `<span class="pill red">OBS: ${esc(S.obs.msg || 'not connected')}</span>`) : '<span class=pill>No overlay with an OBS password running</span>'}
        <button class="btn sm ghost" id=sReload>Reload BGA source</button></div>${obsSeen && S.obs.hole && S.obs.hole.w ? `<p class="small muted" style="margin:6px 0 0">Table area: ${S.obs.hole.w}×${S.obs.hole.h} at ${S.obs.hole.x},${S.obs.hole.y}</p>` : ''}
       <label class=lb style="margin-top:14px">Sign OBS in to BGA</label>

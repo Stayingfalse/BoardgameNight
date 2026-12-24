@@ -37,7 +37,7 @@ await host.click('[data-in]'); await phone.waitForFunction(() => phase === 'game
 // table
 await ctl({ id: '555555', status: 'open', game: 'carcassonne', server: '8', players: [{ id: '11', name: 'AliceBGA', order: 1 }, { id: '22', name: 'Cez', order: 2 }, { id: '33', name: 'Guest42', order: 3 }] });
 await host.click('[data-t=game]'); await host.waitForSelector('.gpick'); await sleep(300); await host.screenshot({ path: SHOTS + '/2b-pick-game.png' });
-ok(await host.evaluate(() => !document.querySelector('#hLink') && document.querySelector('[data-pick=wavelength]').disabled && [...document.querySelectorAll('.gpick img')].every(i => i.naturalWidth)), 'game picker: tiles with their logos, no link box yet');
+ok(await host.evaluate(() => !document.querySelector('#hLink') && !!document.querySelector('[data-pick=wavelength]') && [...document.querySelectorAll('.gpick img')].every(i => i.naturalWidth)), 'game picker: tiles with their logos, no link box yet');
 ok(!(await phone.$('.gpick')), 'players get no picker');
 await host.click('[data-pick=codenames]'); await host.waitForSelector('#hLink[placeholder*=codenames]'); await host.click('[data-pick=menu]');
 await host.click('[data-pick=bga]'); await host.screenshot({ path: SHOTS + '/2c-pick-bga.png' }); await host.fill('#hLink', 'https://boardgamearena.com/table?table=555555'); await host.click('#hSend');

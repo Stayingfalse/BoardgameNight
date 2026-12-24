@@ -164,6 +164,7 @@ html.portrait #banner{top:470px;min-width:0;width:900px;padding:22px 30px}html.p
 <script src=/assets/game-ui.js></script>
 <script src=/assets/cn-art.js></script>
 <script src=/assets/game-secrethitler.js></script>
+<script src=/assets/play.js></script>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const SEG=(location.pathname.match(/^\/r\/([A-Za-z0-9]{3,20})/)||[])[1]||'',CODE=SEG.toUpperCase(),API='/r/'+SEG,Q=new URLSearchParams(location.search);
@@ -179,7 +180,8 @@ const voice=nmjVoice((id,l,talk)=>{const d=tiles[id];if(!d)return;d.style.setPro
 let blocked=false;
 // Hosts scene: only the hosts are heard (players are talking among themselves off stream)
 const isHostP=p=>!!p&&(p.role==='owner'||p.role==='host');
-const soundOn=p=>!!S&&!Q.has('mute')&&(S.scene==='game'||S.scene==='break'||S.scene==='hosts'&&(!p||isHostP(p)));
+const airOn=p=>{const g=GUI();return !(p&&g&&g.onAir&&!g.onAir(S,p.id))}; // a game may keep someone off the air (a room the stream isn't in)
+const soundOn=p=>!!S&&!Q.has('mute')&&(S.scene==='game'&&airOn(p)||S.scene==='break'||S.scene==='hosts'&&(!p||isHostP(p)));
 function attach(d,ms){
   const v=d.querySelector('video'),p=S.people.find(q=>tiles[q.id]===d);d._ms=ms;
   if(ms){playInto(v,ms,!soundOn(p)||(p&&p.muted),()=>{blocked=true;$('#sound').hidden=false});if(p)voice.watch(p.id,ms)}else{v.srcObject=null;if(p)voice.unwatch(p.id)}
@@ -298,8 +300,8 @@ function layout(list){
   drawBoard(on&&isCn());
   // a game module's board (Secret Hitler): drawn by assets/game-<kind>.js
   const gb=$('#gmb'),gu=GUI(),gOn=on&&!!(gu&&gu.board);gb.classList.toggle('on',gOn);
+  {const k=gOn?S.table.kind:'';if(gb._kind!==k){gb._kind=k;gb._sig=gb._html='';gb._sh=null;gb.innerHTML=''}}
   if(gOn){box(gb,hole.x,hole.y,hole.w,hole.h);if(gu.css&&!document.getElementById('css-'+S.table.kind)){const st=document.createElement('style');st.id='css-'+S.table.kind;st.textContent=gu.css;document.head.append(st)}gu.board(gb,S,S.table,hole)}
-  else if(gb._sig){gb._sig='';gb._sh=null;gb.innerHTML=''}
 }
 // ---- Codenames board in the hole: scores, the clue or what's happening, and the 25 cards as a spectator sees them
 // (colours appear as cards are revealed; when the game ends the whole key shows, the unrevealed ones as outlines)
@@ -525,9 +527,11 @@ async function noRoom(){
   clearTimeout(waitT);waitT=setTimeout(noRoom,15000);
 }
 function listen(){
-  const es=new EventSource(API+'/events');
+  const es=new EventSource(API+'/events'+(OH.get('stream')?'?s='+encodeURIComponent(OH.get('stream')):'')); // #stream=KEY: also what only the stream may see (Wavelength's target while the clue is being thought up)
   es.onerror=()=>{if(es.readyState===EventSource.CLOSED)noRoom()}; // the server answered 404: no room (yet, or any more)
-  es.addEventListener('state',e=>{S=JSON.parse(e.data);vid.config(S);render()});
+  es.addEventListener('state',e=>{S=JSON.parse(e.data);GAME_KIT.sync(S);vid.config(S);render()});
+  es.addEventListener('my',e=>{if(S){S.my=JSON.parse(e.data);render()}});
+  es.addEventListener('live',e=>{const g=S&&GUI();if(g&&g.live&&S.scene==='game')g.live(S,JSON.parse(e.data),$('#gmb'))});
   es.addEventListener('fx',e=>{const o=JSON.parse(e.data);if(o.kind==='banner')banner(o);if(o.kind==='obs'&&o.cmd==='reload'&&obsOk)obsCall('PressInputPropertiesButton',{inputName:OBS_SRC,propertyName:'refreshnocache'}).catch(()=>{});if(o.kind==='obs'&&o.cmd==='sync'){obsLast='';obsSync()}});
   es.addEventListener('closed',()=>{es.close();noRoom()});
 }

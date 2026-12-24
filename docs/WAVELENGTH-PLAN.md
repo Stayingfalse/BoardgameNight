@@ -2,7 +2,7 @@
 
 Bring Wavelength over from the Discord bot (`Stayingfalse/potato-game-bot`, `src/games/wavelength/`). The rules and scoring stay the same. The interface is new: everyone drags a real dial, on their own screen, while on camera together.
 
-Status: **step 1 (the rules) is built** in `wavelength.js`, tested by `test/wavelength.mjs`. Nothing is hooked up to the server or the pages yet. The choices made are listed at the end.
+Status: **built and playable**, with a second version added: two teams, close to the original board game. The code is `play/wavelength.js` and `assets/game-wavelength.js`; how it plugs in is `docs/GAMES.md` (where this plan and that guide differ, the guide is right). The plan below is kept for the reasons behind the choices.
 
 ## The big difference from the other games
 
