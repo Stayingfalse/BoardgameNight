@@ -103,6 +103,7 @@ module.exports = game({
     { key: 'rounds', label: 'Rounds', def: 5, values: [1, 3, 5, 8, 10].map(n => [n, String(n)]), when: o => o.goal === 'rounds' },
     { key: 'timer', label: 'Time for each line', def: 60, values: [[0, 'No timer'], [30, '30 seconds'], [60, '60 seconds']] },
     { key: 'auto', label: 'Next round', def: false, values: [[false, 'A host starts it'], [true, 'Starts by itself']] },
+    { key: 'air', stream: true, label: 'Viewers see', help: 'The fake artist comes out after the vote either way.', def: 'word', values: [['word', 'The word'], ['all', 'The word and the fake'], ['none', 'Neither']] },
   ],
   start(g, now) { Object.assign(g, { round: 0, played: 0, pts: {}, pics: [], col: {}, seat: Math.floor(Math.random() * g.players.length), last: null }); round(g, now); },
   moves: {
@@ -153,8 +154,8 @@ module.exports = game({
       cat: g.cat, qm: g.qm, art: g.art, queue: g.queue, turn: g.turn, strokes: g.strokes, pen: g.pen, final: g.phase === 'scores' && done(g), ready: g.ready, voted: g.phase === 'vote' ? Object.keys(g.votes) : [],
       tally: g.tally, ...(shown ? { fake: g.fake, caught: g.caught } : {}), ...(g.phase === 'judge' ? { guess: g.guess, word: g.words[0], oks: g.oks, judges: judges(g) } : {}) }) };
   },
-  // the private overlay link: viewers know the word all along, but not who the fake is
-  stream: g => SECRET.includes(g.phase) ? { word: g.words[0] } : null,
+  // what viewers know (opts.air)
+  stream: g => g.opts.air !== 'none' && SECRET.includes(g.phase) ? { word: g.words[0], ...(g.opts.air === 'all' ? { fake: g.fake } : {}) } : null,
   mine(g, id) {
     if (g.phase === 'topic') return g.qm === id && inIt(g, id) ? { qm: true, idea: g.idea } : null;
     if (!SECRET.includes(g.phase) || !inIt(g, id) || (id !== g.qm && !g.art.includes(id))) return null;

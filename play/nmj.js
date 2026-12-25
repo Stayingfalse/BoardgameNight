@@ -49,7 +49,10 @@ const name = (g, s) => { const n = text(s, NAME); return !plain(n) ? { error: 'T
 
 module.exports = game({
   kind: 'nmj', name: 'No More Jockeys', hint: 'Played here · 3–12', sort: 50, min: 3, max: 12,
-  options: [{ key: 'timer', label: 'Time to think', help: 'Running out costs a challenge token. With none left, you\'re out.', def: 0, values: [[0, 'No limit'], [60, '60 seconds'], [90, '90 seconds']] }],
+  options: [
+    { key: 'timer', label: 'Time to think', help: 'Running out costs a challenge token. With none left, you\'re out.', def: 0, values: [[0, 'No limit'], [60, '60 seconds'], [90, '90 seconds']] },
+    { key: 'air', stream: true, label: 'Viewers see', help: 'Players have to remember them. Viewers can check up on them.', def: 'bans', values: [['bans', 'Every ban so far'], ['none', 'Only how many there are']] },
+  ],
   start(g, now) {
     g.order = shuffle(g.players.filter(p => !p.out).map(p => p.id)); g.down = []; g.tokens = Object.fromEntries(g.order.map(id => [id, TOKENS]));
     g.moves = []; g.accepted = []; g.asked = null; g.note = null; g.seq = 0; g.nvote = 0; begin(g, g.order[0], now);
@@ -96,7 +99,7 @@ module.exports = game({
     return d;
   },
   mine: (g, id) => g.phase === 'over' ? null : isIn(g, id) ? g.phase === 'vote' ? { vote: g.vote.votes[id] || null } : null : g.phase === 'vote' && voters(g).includes(id) ? { ...seen(g), vote: g.vote.votes[id] || null } : seen(g),
-  stream: seen,
+  stream: g => g.opts.air === 'bans' ? seen(g) : null,
   // the last one standing, or (ended by a host after somebody was knocked out) everyone still in. Then by how long people lasted
   result(g) {
     const l = alive(g), fell = g.down.some(d => d.why !== 'left'); if (!l.length || !(fell || l.length === 1 && g.moves.length)) return null;
@@ -104,5 +107,5 @@ module.exports = game({
   },
   extra: { alike, meant, VERDICT_MS, TOKENS },
 });
-// the bans, for the knocked out, for people watching and for the private overlay link
+// the bans, for the knocked out, for people watching and (opts.air) for viewers
 function seen(g) { return { list: bans(g), match: g.vote ? g.vote.match : null }; }

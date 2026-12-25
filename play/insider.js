@@ -2,7 +2,7 @@
 // Page: assets/game-insider.js, words: play/insider-words.js.
 // phase: word (the Master takes a word) | look (everyone looks at their card) | ask | late (time's up: did anyone just get it?) | talk
 //   | accuse (is it whoever guessed the word?) | cleared (no: how people voted) | suspect (who, then?) | tie | reveal | scores
-// g.insider is dealt when the word is settled. It's never in data() before the reveal, nor in stream(): viewers wonder along.
+// g.insider is dealt when the word is settled. It's never in data() before the reveal; viewers may know (opts.air).
 'use strict';
 const { game, pick, playing, inIt, player, draw, rank } = require('./_kit');
 const WORDS = require('./insider-words');
@@ -65,6 +65,7 @@ module.exports = game({
   options: [
     { key: 'min', label: 'Time to find the word', def: 5, values: [3, 4, 5].map(n => [n, n + ' minutes']) },
     { key: 'rounds', label: 'Rounds', help: 'Someone else is the Master each round.', def: 5, values: [[3, '3'], [5, '5'], [8, '8'], ['lap', 'Everyone is Master once'], [0, 'Until a host stops']] },
+    { key: 'air', stream: true, label: 'Viewers see', help: 'The Insider comes out at the reveal either way.', def: 'word', values: [['word', 'The secret word'], ['all', 'The word and the Insider'], ['none', 'Neither']] },
   ],
   start(g) { Object.assign(g, blank(), { round: 0, history: [], dropped: '' }); round(g); },
   moves: {
@@ -114,7 +115,11 @@ module.exports = game({
       found: g.found, last: g.phase === 'scores' && !g.dropped ? g.history.at(-1) || null : null, dropped: g.dropped, totals: totals(g),
       rounds: g.phase === 'over' ? g.history.map(({ word, insider, how, caught }) => ({ word, insider, how, caught })) : null };
   },
-  stream: g => ['word', 'look', 'ask', 'late'].includes(g.phase) ? { word: g.word } : null, // the word, never who the Insider is
+  // what viewers know (opts.air)
+  stream(g) {
+    const word = ['word', 'look', 'ask', 'late'].includes(g.phase), all = g.opts.air === 'all' && !!g.insider && !['reveal', 'scores'].includes(g.phase);
+    return g.opts.air === 'none' || !word && !all ? null : { ...(word ? { word: g.word } : {}), ...(all ? { insider: g.insider } : {}) };
+  },
   mine(g, id) {
     if (!inIt(g, id) || !g.cast.includes(id)) return null;
     if (id === g.master && ['word', 'look', 'ask', 'late'].includes(g.phase)) return { role: 'master', word: g.word, swaps: SWAPS - g.swaps };

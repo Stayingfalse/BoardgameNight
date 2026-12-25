@@ -186,8 +186,7 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
     box.querySelectorAll('[data-no]').forEach(b => b.onclick = () => hostCall('deny', { id: b.dataset.no }, b));
     const c = box.querySelector('#jCopy'); if (c) c.onclick = e => { e.preventDefault(); copyText(location.origin + '/r/' + LINK, 'Join link for ' + SHOW); };
   }
-  window.hostTab = t => { if (t === 'join') drawJoin(); if (t === 'stream') { streamSig = ''; drawStream(); if (!skey && H()) hostCall('streamKey').then(r => { if (r && r.key) { skey = r.key; streamSig = ''; drawStream(); } }); } };
-  let skey = ''; // the overlay's private stream key (hosts only)
+  window.hostTab = t => { if (t === 'join') drawJoin(); if (t === 'stream') { streamSig = ''; drawStream(); } };
 
   // ---- banner: a big message over the stream for a few seconds (also a toast on everyone's page)
   let lastBan = { title: '', sub: '', color: 'blue', sec: 6 };
@@ -283,7 +282,7 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
     if (sig === streamSig) return;
     if (box.contains(document.activeElement) && document.activeElement.matches('input:not([type]),input[type=text],input[type=range],textarea')) return; // don't redraw under someone typing or dragging
     streamSig = sig;
-    const base = location.origin + '/r/' + LINK, frag = skey ? '#stream=' + skey : '', v = S.vdo, obsSeen = S.obs && S.obs.t && Date.now() - S.obs.t < 120e3;
+    const base = location.origin + '/r/' + LINK, v = S.vdo, obsSeen = S.obs && S.obs.t && Date.now() - S.obs.t < 120e3;
     const cp = (id, val) => `<div class=copyrow><input class=field readonly value="${esc(val)}" id=${id}><button class="btn sm" data-copy=${id}>Copy</button></div>`;
     box.innerHTML = `
      ${S.store && (S.store.err || S.store.warn) ? `<div class="card err small">${esc(S.store.err || S.store.warn)}</div>` : ''}
@@ -295,11 +294,11 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
       <label class=chk><input type=checkbox id=sBrk ${S.auto.brk ? 'checked' : ''}> Show Break 20 s after a game ends</label>
       <label class=chk style="margin-top:6px"><input type=checkbox id=sGame ${S.auto.game ? 'checked' : ''}> Back to Game when the next table starts</label></div>
      <div class=sec><h3>OBS</h3>
-      <label class=lb>Overlay (Browser source, 1920×1080, on top)</label>${cp('oL', base + '/overlay' + frag)}
-      <label class=lb>Portrait overlay (1080×1920)</label>${cp('oP', base + '/overlay/portrait' + frag)}
-      <p class="small muted" style="margin:6px 0 0">These links end in your private stream key: viewers get to see secrets the players don't (the target in Wavelength, the word in Werewords). Keep them to yourself. Links without the key still work, minus the secrets.</p>
+      <label class=lb>Overlay (Browser source, 1920×1080, on top)</label>${cp('oL', base + '/overlay')}
+      <label class=lb>Portrait overlay (1080×1920)</label>${cp('oP', base + '/overlay/portrait')}
+      <p class="small muted" style="margin:6px 0 0">What viewers get to see in each game is one of its settings, on the Game tab before you start.</p>
       <label class=lb>BGA table (Browser source under the overlay)</label>${cp('oB', base + '/bga')}
-      <p class="small muted" style="margin:8px 0 0">To switch tables by itself, turn on OBS's WebSocket server (Tools → WebSocket Server Settings), name the BGA source <b>BGA table</b>, and add <span class=code>&amp;obs=PASSWORD</span> to the end of the overlay's URL. Without it, tick "Refresh browser when scene becomes active" on the BGA source.</p>
+      <p class="small muted" style="margin:8px 0 0">To switch tables by itself, turn on OBS's WebSocket server (Tools → WebSocket Server Settings), name the BGA source <b>BGA table</b>, and add <span class=code>#obs=PASSWORD</span> to the end of the overlay's URL. Without it, tick "Refresh browser when scene becomes active" on the BGA source.</p>
       <div style="margin-top:8px">${obsSeen ? (S.obs.ok ? '<span class="pill green">OBS connected</span>' : `<span class="pill red">OBS: ${esc(S.obs.msg || 'not connected')}</span>`) : '<span class=pill>No overlay with an OBS password running</span>'}
        <button class="btn sm ghost" id=sReload>Reload BGA source</button></div>${obsSeen && S.obs.hole && S.obs.hole.w ? `<p class="small muted" style="margin:6px 0 0">Table area: ${S.obs.hole.w}×${S.obs.hole.h} at ${S.obs.hole.x},${S.obs.hole.y}</p>` : ''}
       <label class=lb style="margin-top:14px">Sign OBS in to BGA</label>

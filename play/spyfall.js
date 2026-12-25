@@ -59,7 +59,7 @@ module.exports = game({
     { key: 'rounds', label: 'Rounds', def: 3, values: [[3, '3'], [5, '5'], [0, 'Until a host stops']] },
     { key: 'clock', label: 'Clock', def: 8, values: [[5, '5 minutes'], [6, '6 minutes'], [8, '8 minutes']] },
     { key: 'spies', label: 'Spies', def: 1, help: 'Two spies don\'t know each other, and win or lose together.', values: [[1, 'One'], [2, 'Two, from 8 players']] },
-    { key: 'viewers', label: 'Viewers know the spy', def: false, help: 'With the private overlay link, viewers always see the place.', values: [[false, 'No'], [true, 'Yes']] },
+    { key: 'air', stream: true, label: 'Viewers see', help: 'Both come out when the round ends.', def: 'place', values: [['place', 'The place'], ['all', 'The place and the spy'], ['none', 'Neither']] },
   ],
   start(g, now) { Object.assign(g, blank(), { round: 0, deal: 0, history: [], dealer: null, spyCount: 1 }); round(g, now); },
   moves: {
@@ -111,7 +111,7 @@ module.exports = game({
   active: g => g.phase === 'ask' ? [g.asker] : g.phase === 'final' ? [g.final.order[g.final.i]] : g.phase === 'vote' ? voters(g).filter(id => !Object.hasOwn(g.acc.cast, id)) : [],
   data: g => ({ round: g.round, deal: g.deal, dealer: g.dealer, dealt: g.dealt, spies: g.spyCount, asker: g.asker, from: g.from, last: g.last, undo: g.prev ? g.prev.asker : null, used: Object.keys(g.used), left: g.left, final: g.final, places: NAMES, totals: totals(g),
     acc: g.acc && { by: g.acc.by, who: g.acc.who, voted: Object.keys(g.acc.cast), votes: g.acc.votes }, found: g.found }), // how people vote stays hidden until everyone has
-  stream: g => g.found ? null : { place: g.place, spies: g.opts.viewers ? g.spies : null },
+  stream: g => g.found || g.opts.air === 'none' ? null : { place: g.place, ...(g.opts.air === 'all' ? { spies: g.spies } : {}) },
   mine: (g, id) => g.found || !g.dealt.includes(id) ? null : { spy: spy(g, id), place: spy(g, id) ? null : g.place, job: g.jobs[id] || null, vote: g.acc && Object.hasOwn(g.acc.cast, id) ? g.acc.cast[id] : null },
   result: g => g.history && g.history.length ? rank(g, totals(g)) : null,
   extra: { PLACES, totals, tallyMs },

@@ -10,7 +10,7 @@ html,body{margin:0;background:transparent;overflow:hidden;font-family:var(--font
 html.portrait #cv{width:1080px;height:1920px}
 html.preview body{background:#000}
 /* opaque bands around the hole, so nothing from the BGA page shows outside it */
-.band{position:absolute;background:var(--bg);transition:all .5s}
+.band{position:absolute;background:var(--gnd,var(--bg));transition:all .5s}
 #hole{position:absolute;transition:all .5s;border-radius:10px;box-shadow:0 0 0 3px var(--line)}
 html.preview #hole{background:repeating-linear-gradient(45deg,#1c1f27 0 20px,#181a21 20px 40px)}
 html.preview #hole::after{content:'BGA table shows here (OBS source "BGA table")';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#4a5060;font-size:28px;font-weight:700}
@@ -95,7 +95,15 @@ html.preview #hole::after{content:'BGA table shows here (OBS source "BGA table")
 .cnlog.compact .ce:nth-child(n+3){display:none}.cnlog.compact .cl small{display:none}.cnlog.compact .cl b,.cnlog.compact .cl i{font-size:20px}.cnlog.compact .gs{flex-wrap:nowrap;overflow:hidden}.cnlog.compact .g{font-size:14px}
 #cnb .win{color:#fff;padding:4px 20px;border-radius:12px;font-family:Oswald,var(--font);letter-spacing:.04em}
 /* a game module's board (assets/game-*.js), drawn in the hole like Codenames' */
-#gmb{position:absolute;z-index:4;display:none;flex-direction:column;gap:14px;padding:18px;background:var(--bg);border-radius:10px}
+#gmb{position:absolute;z-index:4;display:none;flex-direction:column;gap:14px;padding:18px;background:var(--gnd,var(--bg));border-radius:10px}
+/* a game with a look of its own (GAME_KIT.dress): its scene (#gscn) lies behind the cameras and the board, over the whole stream */
+#gscn{position:absolute;inset:0;z-index:3;opacity:0;transition:opacity .5s;overflow:hidden}#gscn.on{opacity:1}#gscn svg{display:block;width:100%;height:100%}
+#gmb.look{background:none;border-radius:0}
+#cams.look .cam{border:5px solid var(--frame,var(--bg2));border-radius:8px;background:var(--bg2);box-shadow:none}#cams.look .cam .face{background:var(--bg2)}
+#cams.look .cam.tm{border-color:var(--tc)}#cams.look .cam.turn{border-color:var(--amber);box-shadow:0 0 0 5px var(--amber)}#cams.look .cam.tm.turn{border-color:var(--tc);box-shadow:0 0 0 6px var(--amber)}
+#cams.look .pl{display:none}#cams.look .tag{left:0;bottom:0;right:0;gap:0;align-items:stretch}#cams.look .tag span{border-radius:0;background:var(--frame,var(--bg2));color:var(--ink);font-size:max(17px,13cqh);padding:max(3px,2cqh) max(9px,4cqh)}
+#cams.look .tag .n{border-top-right-radius:6px}#cams.look .tag .n:not(:last-child){border-radius:0}#cams.look .tag .b{font-size:max(15px,11cqh);opacity:1;background:var(--bg3);display:flex;align-items:center}#cams.look .tag .b:last-child{border-top-right-radius:6px}
+#cams.look .cam.turn .tag .n{background:var(--amber);color:var(--on)}#cams.look .cam .ord{background:var(--frame,var(--bg2));color:var(--ink);border:0;left:0;top:0;border-radius:0 0 8px 0}
 #gmb.on{display:flex}
 /* game scene: turn bar at the bottom-left of the hole */
 #tbar{position:absolute;z-index:6;display:flex;gap:14px;align-items:center;background:rgba(18,20,26,.92);border:1px solid var(--line);border-left:5px solid var(--amber);padding:10px 20px;border-radius:12px;font-size:26px;font-weight:700;transition:opacity .4s;opacity:0}
@@ -147,6 +155,7 @@ html.portrait #banner{top:470px;min-width:0;width:900px;padding:22px 30px}html.p
  <div id=hole></div>
  <div id=tbar></div>
  <div id=cnb></div><div class=cnlog id=lgred></div><div class=cnlog id=lgblue></div>
+ <div id=gscn></div>
  <div id=gmb></div>
  <div class="layer full" id=lStart><div class=center><div class=kick id=stKick>Boardgame Night</div><div class=big id=stTitle></div><div class=sub id=stSub></div><div class=count id=stCount></div></div></div>
  <div class="layer full" id=lHosts><div class=ho-title id=hoTitle></div><div class=ho-sub id=hoSub></div></div>
@@ -218,7 +227,7 @@ function render(){
 }
 const place=(d,x,y,w,h)=>{Object.assign(d.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});d.classList.remove('gone')};
 const box=(el,x,y,w,h)=>Object.assign(el.style,{left:x+'px',top:y+'px',width:Math.max(0,w)+'px',height:Math.max(0,h)+'px'});
-let hole={x:0,y:0,w:0,h:0};
+let hole={x:0,y:0,w:0,h:0},cvLook=null;
 // Codenames: team colours (beige until a player picks a team)
 const isCn=()=>!!(S&&S.table&&S.table.kind==='codenames'),GUI=()=>S&&S.table&&window.GAME_UI&&GAME_UI[S.table.kind]||null,TC={red:'#e0463c',blue:'#3f7fe0',none:'#d8c7a3'},TN={red:'Red',blue:'Blue'};
 const teamOfP=p=>{const x=S.seats.find(y=>y.personId===p.id);return x&&x.team||'none'};
@@ -251,11 +260,19 @@ function layout(list){
       if(none.length){const nw=Math.min(300,(hw-(none.length-1)*GAP)/none.length),n9=nw*9/16,x0=hx+(hw-(none.length*nw+(none.length-1)*GAP))/2;none.forEach((d,i)=>place(d,x0+i*(nw+GAP),PAD,nw,n9));hy=PAD+n9+GAP}
       hh=H-PAD-hy;
     }
+  }else if(sc==='game'&&!PORTRAIT&&GUI()&&GUI().look){
+    // a game drawn here: no gaps to leave for anything else. Up to 6 in a row across the top; more (or two teams of 3+) down both sides
+    const tm=p=>{const s=S.seats.find(x=>x.personId===p.id),t=GUI().tile(S,S.table,s);return t&&t.team||''},ts=[...new Set(list.map(tm))].filter(Boolean),two=ts.length===2&&list.every(tm);
+    if(n>6||two&&n>5){
+      const half=Math.ceil(n/2),L=two?els.filter((d,i)=>tm(list[i])===ts[0]):els.slice(0,half),R=two?els.filter((d,i)=>tm(list[i])===ts[1]):els.slice(half),side=Math.max(L.length,R.length),th=Math.min(200,(H-2*PAD-(side-1)*GAP)/side),tw=th*16/9;
+      for(const [arr,x] of [[L,PAD],[R,W-PAD-tw]]){const g=Math.min(40,(H-2*PAD-arr.length*th)/Math.max(1,arr.length-1)),y0=(H-(arr.length*th+(arr.length-1)*g))/2;arr.forEach((d,i)=>place(d,x,y0+i*(th+g),tw,th))}
+      hx=PAD+tw+GAP;hw=W-2*hx;
+    }else if(n){const tw=Math.min(380,(W-2*PAD-(n-1)*GAP)/n),th=tw*9/16,g=Math.min(28,(W-2*PAD-n*tw)/Math.max(1,n-1)),x0=(W-(n*tw+(n-1)*g))/2;els.forEach((d,i)=>place(d,x0+i*(tw+g),PAD,tw,th));hy=PAD+th+GAP;hh=H-PAD-hy}
   }else if(sc==='game'){
     if(PORTRAIT){
       const cols=n<=2?n:Math.ceil(n/2),rows=n>2?2:1,aw=W-SAFE.l-SAFE.r,tw=n?Math.min(480,(aw-(cols-1)*GAP)/cols):0,th=tw*9/16;
       els.forEach((d,i)=>{const r=Math.floor(i/cols),c=i%cols,inRow=r===rows-1?n-cols*(rows-1):cols,x0=SAFE.l+(aw-(inRow*tw+(inRow-1)*GAP))/2;place(d,x0+c*(tw+GAP),SAFE.t+r*(th+GAP),tw,th)});
-      hy=SAFE.t+(n?rows*(th+GAP):0);hx=PAD;hw=W-2*PAD;hh=H-SAFE.b-90-hy;
+      hy=SAFE.t+(n?rows*(th+GAP):0);hx=PAD;hw=W-2*PAD;hh=H-SAFE.b-(GUI()&&GUI().look?0:90)-hy;
     }else{
       const top=Math.min(n,5),tw=top?Math.min(420,(W-2*PAD-(top-1)*GAP)/top):0,th=tw*9/16,x0=n>5?W-PAD-(top*tw+(top-1)*GAP):(W-(top*tw+(top-1)*GAP))/2;
       els.slice(0,5).forEach((d,i)=>place(d,x0+i*(tw+GAP),PAD,tw,th));
@@ -285,7 +302,7 @@ function layout(list){
   }else els.forEach(d=>{d.classList.add('gone');d.style.top=(PORTRAIT?-400:-300)+'px'}); // starting/ending: cameras slide away (sound off)
   // the hole and the opaque bands round it
   const on=sc==='game';hole=on?{x:Math.round(hx),y:Math.round(hy),w:Math.round(hw),h:Math.round(hh)}:{x:0,y:0,w:0,h:0};
-  const hl=$('#hole');hl.hidden=!on;box(hl,hole.x,hole.y,hole.w,hole.h);
+  const hl=$('#hole');hl.hidden=!on||!!(GUI()&&GUI().look);box(hl,hole.x,hole.y,hole.w,hole.h);
   box($('#bTop'),0,0,W,on?hole.y:H);box($('#bBot'),0,hole.y+hole.h,W,on?H-hole.y-hole.h:0);box($('#bLeft'),0,hole.y,on?hole.x:0,hole.h);box($('#bRight'),hole.x+hole.w,hole.y,on?W-hole.x-hole.w:0,hole.h);
   const bgGame=on&&!!(S.bg&&S.bg.game);
   document.querySelectorAll('.band').forEach(b=>b.style.opacity=on&&!bgGame?1:0);
@@ -299,7 +316,10 @@ function layout(list){
   if(PORTRAIT)Object.assign(tb.style,{left:SAFE.l+'px',top:(H-SAFE.b-74)+'px',bottom:'auto'});else Object.assign(tb.style,{left:hole.x+18+'px',top:(hole.y+hole.h-82)+'px'});
   drawBoard(on&&isCn());
   // a game module's board (Secret Hitler): drawn by assets/game-<kind>.js
-  const gb=$('#gmb'),gu=GUI(),gOn=on&&!!(gu&&gu.board);gb.classList.toggle('on',gOn);
+  const gb=$('#gmb'),gu=GUI(),gOn=on&&!!(gu&&gu.board),lk=gOn&&gu.look||null,sn=$('#gscn');
+  if(cvLook!==lk){cvLook=lk;[$('#cv'),gb,$('#cams')].forEach((x,i)=>GAME_KIT.dress(x,i?lk:lk&&{gnd:lk.gnd}));$('#cams').style.setProperty('--frame',lk&&lk.frame||'');gb.classList.toggle('look',!!lk);$('#cams').classList.toggle('look',!!lk);if(lk&&lk.scene)sn.innerHTML=lk.scene(PORTRAIT)}
+  sn.classList.toggle('on',!!(lk&&lk.scene));sn.style.clipPath=lk&&bgGame?`inset(${hole.y}px ${W-hole.x-hole.w}px ${H-hole.y-hole.h}px ${hole.x}px round 12px)`:'none';
+  gb.classList.toggle('on',gOn);
   {const k=gOn?S.table.kind:'';if(gb._kind!==k){gb._kind=k;gb._sig=gb._html='';gb._sh=null;gb.innerHTML=''}}
   if(gOn){box(gb,hole.x,hole.y,hole.w,hole.h);if(gu.css&&!document.getElementById('css-'+S.table.kind)){const st=document.createElement('style');st.id='css-'+S.table.kind;st.textContent=gu.css;document.head.append(st)}gu.board(gb,S,S.table,hole)}
 }
@@ -527,7 +547,7 @@ async function noRoom(){
   clearTimeout(waitT);waitT=setTimeout(noRoom,15000);
 }
 function listen(){
-  const es=new EventSource(API+'/events'+(OH.get('stream')?'?s='+encodeURIComponent(OH.get('stream')):'')); // #stream=KEY: also what only the stream may see (Wavelength's target while the clue is being thought up)
+  const es=new EventSource(API+'/events?overlay=1'); // S.my: what the game shows viewers and not the players (chosen when the game is set up)
   es.onerror=()=>{if(es.readyState===EventSource.CLOSED)noRoom()}; // the server answered 404: no room (yet, or any more)
   es.addEventListener('state',e=>{S=JSON.parse(e.data);GAME_KIT.sync(S);vid.config(S);render()});
   es.addEventListener('my',e=>{if(S){S.my=JSON.parse(e.data);render()}});

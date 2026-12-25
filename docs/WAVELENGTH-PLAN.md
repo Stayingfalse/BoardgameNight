@@ -69,13 +69,7 @@ The overlay draws the dial in the middle, as it does for Codenames and Secret Hi
 | People are guessing | The spectrum, clue, countdown and who has locked in. The cover closes over the target, and no needles show |
 | All marks are in (or time is up) | The reveal, then the scores |
 
-**This needs a private overlay link.** The overlay address and `/state` are public, so a player could open them and read the target.
-So the public state never holds it, and the overlay gets it only with a stream key:
-
-- Hosts copy the overlay link from the Stream tab with the key in its fragment (`#stream=KEY`, beside `#obs=`). The overlay passes it on when it connects.
-- Without the key the overlay still works, but shows "Alice is thinking of a clue" instead of the target. **Existing OBS sources need the new link once.**
-- Named rooms close between weeks, and their OBS links must keep working. So the key is worked out from a server secret (kept in `DATA_DIR`) and the room's name, not stored in the room. Anyone who has hosted that name keeps a working key.
-- What we can't stop: a player watching the stream itself, or a viewer telling them. Hosts get a one-line reminder on the setup card.
+The overlay has one plain address. "Viewers see" on the setup screen turns the target on or off for the stream; players are trusted not to open the overlay.
 
 ## How it fits the code
 
@@ -96,7 +90,7 @@ So the public state never holds it, and the overlay gets it only with a stream k
 | `act(game, person, action, isHost)` | Make a move; returns an error to show, or nothing |
 | `view(game)` | What everyone may see, in the same `info` shape `watch` gives today |
 | `mine(game, personId)` | What only this person may see: the target and everyone's live needles for the clue giver, your own dial |
-| `stream(game)` | What only the private overlay link may see: the spectrum and target while the clue is being written |
+| `stream(game)` | What only the overlay gets: the spectrum and target while the clue is being written |
 | `due(game)` / `tick(game, now)` | When the next deadline is, and what happens then |
 
 Because `view` returns the usual shape, `onInfo` and `record` keep doing seats, whose turn it is, automatic scenes and tonight's list. Hues and Cues or Articulate could use the same hook later, but we shouldn't design for them now.
@@ -126,7 +120,7 @@ Because `view` returns the usual shape, `onInfo` and `record` keep doing seats, 
 ## Build order
 
 1. ✅ Rules and their tests, checked against the bot.
-2. The `native` hook in the server, private events, the stream key, saving, timers, and the secrets test.
+2. The `native` hook in the server, private events, saving, timers, and the secrets test.
 3. Dial and play panel. **Playable from here.**
 4. Overlay board and the reveal animation.
 5. Host tools, leaving and rejoining, tonight's list.

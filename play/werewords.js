@@ -51,7 +51,10 @@ function next(g, now) {
 
 module.exports = game({
   kind: 'werewords', name: 'Werewords', hint: 'Played here · 3–10', sort: 20, min: MIN, max: 10,
-  options: [{ key: 'mins', label: 'Time to find the word', def: 4, values: [[3, '3 min'], [4, '4 min'], [5, '5 min']] }],
+  options: [
+    { key: 'mins', label: 'Time to find the word', def: 4, values: [[3, '3 min'], [4, '4 min'], [5, '5 min']] },
+    { key: 'air', stream: true, label: 'Viewers see', help: 'The roles come out at the end either way.', def: 'word', values: [['word', 'The secret word'], ['all', 'The word and the roles'], ['none', 'Neither']] },
+  ],
   start(g, now) { deal(g, now); },
   moves: {
     pick(g, me, b, now) { if (g.phase !== 'word' || me.id !== g.mayor) return 'Only the Mayor picks the word'; const w = Number.isInteger(b.i) ? g.choices[b.i] : null; if (!w) return 'Pick one of the three words'; choose(g, w, now); },
@@ -99,7 +102,11 @@ module.exports = game({
     return { role, word: knows(g, id) ? g.word : null, pals: role === 'werewolf' ? wolves(g).filter(x => x !== id) : [], ...(g.phase === 'word' && id === g.mayor ? { choices: g.choices } : {}),
       ...(g.phase === 'vote' ? { vote: g.votes[id] || null } : {}), ...(g.phase === 'hunt' && role === 'werewolf' ? { hunt: g.hunt, prey: dealt(g).filter(x => g.roles[x] !== 'werewolf') } : {}) };
   },
-  stream: g => (g.phase === 'look' || g.phase === 'ask') && g.word ? { word: g.word } : null, // viewers are in on the word, never on the roles
+  // what viewers know (opts.air)
+  stream(g) {
+    const word = ['look', 'ask'].includes(g.phase), all = g.opts.air === 'all' && (word || ['hunt', 'vote', 'tally'].includes(g.phase));
+    return g.opts.air === 'none' || !word && !all ? null : { ...(word ? { word: g.word } : {}), ...(all ? { roles: g.roles } : {}) };
+  },
   result: g => g.side ? winners(g, dealt(g).filter(id => (g.roles[id] === 'werewolf') === (g.side === 'werewolf'))).filter(p => isIn(g, p.id)) : null, // someone who came too late to be dealt in isn't listed
   winner: g => g.side,
   extra: { deck, WORDS, TIME, TOKENS },

@@ -1,6 +1,6 @@
 // Helpers for testing games played in the room (docs/GAMES.md). A room with players over the API, their live events, and (shots) real pages.
 //   const r = await room(['Ann', 'Bob', 'Cat']); await r.open('wavelength'); await r.join(); await r.move(0, 'start');
-//   r.my(1) = player 1's private part, r.pub() = the public state, r.stream() = what the keyed overlay got, r.seen = every byte the outsider overlay got
+//   r.my(1) = player 1's private part, r.pub() = the public state, r.stream() = what the overlay got for viewers, r.seen = every byte a page without a key got
 //   const s = await shots(r); await s.page(1, {phone: true}); await s.overlay(); await s.snap('name'); await s.close();
 import { createRequire } from 'module'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url'; import { spawn } from 'child_process'; import os from 'os';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.join(HERE, '..');
@@ -27,9 +27,9 @@ export async function room(names) {
   const h = await post('/rooms', { name: 'Test night', hostName: names[0] }, '10.1.0.' + (++ipN)), code = h.slug, U = '/r/' + code, people = [{ id: h.id, key: h.key, name: names[0] }];
   if (!h.key) throw new Error('no room: ' + JSON.stringify(h));
   for (const n of names.slice(1)) { const j = await post(U + '/join', { name: n }, '10.2.' + ipN + '.' + people.length); const a = await post(U + '/host', { key: h.key, action: 'admit', id: j.id }); if (a.error) throw new Error(a.error); people.push({ id: j.id, key: j.key, name: n }); }
-  const key = (await post(U + '/host', { key: h.key, action: 'streamKey' })).key, R = { code, base: B, people, key, seen: '', lives: [] }, box = people.map(() => ({})), st = {}, stops = [];
+  const R = { code, base: B, people, seen: '', lives: [] }, box = people.map(() => ({})), st = {}, stops = [];
   const listen = () => { people.forEach((p, i) => stops.push(events(`${U}/events?k=${p.key}&back=1`, (ev, d) => { if (ev === 'state') box[i] = { S: d, my: d.my || null }; if (ev === 'my') box[i].my = d; if (ev === 'live') R.lives.push([i, d]); })));
-    stops.push(events(`${U}/events?s=${key}`, (ev, d) => { if (ev === 'state') st.my = d.my || null; if (ev === 'my') st.my = d; }), events(`${U}/events`, (ev, d, raw) => { R.seen += raw; })); };
+    stops.push(events(`${U}/events?overlay=1`, (ev, d) => { if (ev === 'state') st.my = d.my || null; if (ev === 'my') st.my = d; }), events(`${U}/events`, (ev, d, raw) => { R.seen += raw; })); };
   listen(); await sleep(150);
   return Object.assign(R, { U, listen, host: (action, extra) => post(U + '/host', { key: h.key, action, ...extra }), open: kind => post(U + '/host', { key: h.key, action: 'playNew', kind }),
     async move(who, move, args) { const p = typeof who === 'number' ? people[who] : people.find(x => x.id === who || x.name === who), r = await post(U + '/act', { key: p.key, action: 'play', move, ...args }); await sleep(50); return r.error || null; }, // the error, or null
@@ -44,6 +44,6 @@ export async function shots(R) {
   await R.host('scene', { scene: 'game' });
   return { errors, dir,
     async page(i, o = {}) { const w = R.people[i], p = await ctx(w.name, o.phone ? devices['iPhone 13'] : { viewport: { width: 1400, height: 860 } }); await p.goto(`${R.base}/r/${R.code}#k=${w.key}`); await p.click('#wGo'); await p.click('#sGo'); await p.waitForSelector('#pGame .gkp'); return p; },
-    async overlay(o = {}) { const p = await ctx(o.portrait ? 'overlay-portrait' : 'overlay', { viewport: o.portrait ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 } }); await p.goto(`${R.base}/r/${R.code}/overlay${o.portrait ? '/portrait' : ''}${o.nokey ? '' : '#stream=' + R.key}`); await sleep(500); return p; },
+    async overlay(o = {}) { const p = await ctx(o.portrait ? 'overlay-portrait' : 'overlay', { viewport: o.portrait ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 } }); await p.goto(`${R.base}/r/${R.code}/overlay${o.portrait ? '/portrait' : ''}`); await sleep(500); return p; },
     async snap(name) { for (const [n, p] of pages) await p.screenshot({ path: path.join(dir, `${name}-${n}.png`) }); }, async close() { await br.close(); } };
 }

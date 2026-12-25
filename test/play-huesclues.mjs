@@ -15,7 +15,7 @@ function game(ids = ['a', 'b', 'c', 'd'], opts = {}) {
 const pub = g => JSON.stringify(H.view(g));
 
 test('the board has the bot\'s colours', () => {
-  let def; vm.runInNewContext(fs.readFileSync(new URL('../assets/game-huesclues.js', import.meta.url), 'utf8'), { GAME_KIT: { esc: String, play(d) { def = d; } } });
+  let def; vm.runInNewContext(fs.readFileSync(new URL('../assets/game-huesclues.js', import.meta.url), 'utf8'), { GAME_KIT: { esc: String, scene: () => null, play(d) { def = d; } } });
   for (const [c, hex] of [[0, '#f2a6a6'], [161, '#3fef62'], [224, '#13f1c5'], [479, '#500b19'], [320, '#0f0fb6']]) assert.equal(def.color(c), hex);
   assert.equal(def.ref(161), 'F12'); assert.equal(at('F12'), 161); assert.equal(def.ref(479), 'P30');
 });

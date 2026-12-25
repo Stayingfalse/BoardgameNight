@@ -1,11 +1,11 @@
 // Insider on the page (rules: play/insider.js, kit: assets/game-ui.js, guide: docs/GAMES.md)
 (function () {
   const K = GAME_KIT, SEC = 13; // how long the reveal runs (REVEAL_MS in the rules)
-  const RED = '#e0405a', GOLD = '#f2b84b', PLUM = '#3a1836', CREAM = '#f6ead2';
+  const RED = '#d4152f', GOLD = '#fff0e0', PLUM = '#4d0b30', CREAM = '#fff0e0';
   const SAY = { yes: 'Yes', no: 'No', dunno: 'I don\'t know' };
   const L = { key: '', open: false, t: null, got: '', rkey: '', r0: 0 }; // this page only: is my card face up, is the Master picking who guessed it, the reveal's clock
   const shut = '<svg class=ineye viewBox="0 0 100 60" aria-hidden=true><path d="M8 22Q50 62 92 22M22 38L14 48M50 43V56M78 38L86 48" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/></svg>';
-  const open = '<svg class=ineye viewBox="0 0 100 60" aria-hidden=true><path d="M4 30Q50 -14 96 30Q50 74 4 30Z" fill="#fff"/><circle cx="50" cy="30" r="17" fill="#3a1836"/><circle cx="56" cy="24" r="4.5" fill="#fff"/></svg>';
+  const open = '<svg class=ineye viewBox="0 0 100 60" aria-hidden=true><path d="M4 30Q50 -14 96 30Q50 74 4 30Z" fill="#fff"/><circle cx="50" cy="30" r="17" fill="#4d0b30"/><circle cx="56" cy="24" r="4.5" fill="#fff"/></svg>';
   const redraw = c => GAME_UI.insider.redraw(c.S);
   const min = ms => { const s = Math.round(ms / 1000), m = Math.floor(s / 60); return m ? `${m}:${String(s % 60).padStart(2, '0')}` : s + ' seconds'; };
   const cap = w => K.esc(w.charAt(0).toUpperCase() + w.slice(1));
@@ -51,7 +51,7 @@
       ${late(2, head, 'hd', 'inhd')}
       <div class=incards data-k=cs>${time ? card(r.insider, 2.4, 4.4, 'c1') : card(r.accused, 2.2, 4.8, 'c1')}${wrong ? card(r.insider, 6.4, 8.2, 'c2') : ''}</div>
       ${late(end, verdict(c, r), 'vd', 'gkwin' + (r.caught ? ' good' : ' bad'))}
-      ${!still && (r.caught || wrong) ? `<div class=inflash data-k=fl style="--d:${((wrong ? 8.6 : 5.2) - L.r0).toFixed(2)}s"></div>` : ''}</div>`;
+      ${!still && (r.caught || wrong) ? `<div class=inflash data-bleed data-k=fl style="--d:${((wrong ? 8.6 : 5.2) - L.r0).toFixed(2)}s"></div>` : ''}</div>`;
   }
   const recap = (c, max) => c.d.rounds && c.d.rounds.length && max > 0 ? `<div class=inre>${c.d.rounds.slice(-max).map(r => `<div><b>${cap(r.word)}</b><span>${r.how === 'time' ? `not found (Insider: ${c.n(r.insider)})` : r.caught ? `${c.n(r.insider)} was caught` : `${c.n(r.insider)} got away with it`}</span></div>`).join('')}</div>` : '';
   const scores = c => c.d.last && Object.keys(c.d.totals).length ? K.scores(c, c.d.totals, c.d.last.got) : '';
@@ -61,11 +61,11 @@
     const d = c.d, p = d.phase, role = c.my && c.my.role, boss = role === 'master' || c.inGame && d.master === c.id, dealt = c.inGame && d.cast.includes(c.id), M = d.master ? c.n(d.master) : '';
     const ticking = d.endsAt && !['reveal', 'scores', 'cleared'].includes(p), late = c.inGame && !dealt && p !== 'scores' && p !== 'reveal';
     const G = d.guesser ? c.n(d.guesser) : '', names = (move, ids, on) => `<div class=innames data-k="nm-${move}">${ids.map(id => c.btn(c.n(id), move, move === 'vote' ? { v: id } : { id }, 'big ' + (on === id ? 'pri' : ''))).join('')}</div>`;
-    let h = `<div class=gkrow data-k=hd><span class=pill>Round ${d.round}${of(c)}</span>${M ? `<span class=gkh>${boss ? '<b class=ingold>You\'re the Master</b>' : `Master: <b>${M}</b>`}</span>` : ''}<span style="flex:1"></span>${ticking ? '⏱ ' + c.clock(d.endsAt) : ''}</div>`;
+    let h = `<div class=gkrow data-k=hd><span class=pill>Round ${d.round}${of(c)}</span>${M ? `<span class=gkh>${boss ? '<b class=ingold>You\'re the Master</b>' : `Master: <b>${M}</b>`}</span>` : ''}<span style="flex:1"></span>${ticking ? '' + c.clock(d.endsAt) : ''}</div>`;
     if (late) h += '<p class=gkh data-k=lt>You\'re in from the next round.</p>';
     const pickWho = d.cast.filter(id => id !== d.master);
     if (p === 'word') {
-      if (role === 'master') h += `<h3 data-k=t>Everyone has to guess this word</h3>${peek(c, true)}${c.btn('Use this word', 'use', null, 'pri big')}${c.my.swaps ? c.btn(`🔀 Another word (${c.my.swaps} left)`, 'swap', null, 'ghost') : '<p class="gkh gkc">No more swaps.</p>'}`;
+      if (role === 'master') h += `<h3 data-k=t>Everyone has to guess this word</h3>${peek(c, true)}${c.btn('Use this word', 'use', null, 'pri big')}${c.my.swaps ? c.btn(`Another word (${c.my.swaps} left)`, 'swap', null, 'ghost') : '<p class="gkh gkc">No more swaps.</p>'}`;
       else h += `<div class="gkbig gkc" data-k=t>${M} is picking the secret word<span class=dots></span></div><p class="gkh gkc" data-k=t2>Then everyone gets a card. One of you will be the Insider.</p>`;
     } else if (p === 'look') {
       if (boss) h += `<div class="gkbig gkc" data-k=t>Everyone is looking at their card</div>${peek(c)}`;
@@ -75,7 +75,7 @@
     } else if (p === 'ask' && boss) {
       const who = L.got === roundKey(c) + c.d.phase;
       h += who ? `<h3 data-k=w>Who said the word?</h3>${names('got', pickWho)}<button type=button class="btn ghost" data-got=0 data-k=bk>Back to the questions</button>`
-        : `<div class=inbtn data-k=ab>${c.btn('Yes', 'answer', { a: 'yes' }, 'big yes')}${c.btn('No', 'answer', { a: 'no' }, 'big no')}${c.btn('I don\'t know', 'answer', { a: 'dunno' }, 'big')}</div><button type=button class="btn pri big" data-got=1 data-k=gt>🎉 They got it!</button>${peek(c)}<p class="gkh gkc" data-k=ct>${d.ans ? `Last answer: <b>${SAY[d.ans.a]}</b> · ${d.ans.n} so far` : 'They ask out loud, you tap. Say it too, if you like.'}</p>`;
+        : `<div class=inbtn data-k=ab>${c.btn('Yes', 'answer', { a: 'yes' }, 'big yes')}${c.btn('No', 'answer', { a: 'no' }, 'big no')}${c.btn('I don\'t know', 'answer', { a: 'dunno' }, 'big')}</div><button type=button class="btn pri big" data-got=1 data-k=gt>They got it!</button>${peek(c)}<p class="gkh gkc" data-k=ct>${d.ans ? `Last answer: <b>${SAY[d.ans.a]}</b> · ${d.ans.n} so far` : 'They ask out loud, you tap. Say it too, if you like.'}</p>`;
     } else if (p === 'ask') h += `<div class=inlast data-k=la>${answer(c) || `<div class="gkbig gkc" data-k=a0>Ask ${M} yes or no questions, out loud</div>`}</div>${d.ans ? `<p class="gkh gkc" data-k=ct>${M}'s answer to question ${d.ans.n}. Keep asking, and shout the word when you know it!</p>` : ''}${peek(c)}`;
     else if (p === 'late') {
       h += boss ? `<h3 data-k=w>Time's up! Did somebody just get it?</h3>${names('got', pickWho)}${c.btn('No, nobody got it', 'nobody', null, 'big red')}` : `<div class="gkbig gkc" data-k=t>Time's up!</div><p class=gkc data-k=t2>Did anyone get it in time? ${M} decides.</p>`;
@@ -105,7 +105,7 @@
 
   // ---- the overlay
   const clk = c => c.d.endsAt ? `<div class=inclk data-k=ck>${c.clock(c.d.endsAt)}</div>` : '';
-  const secret = c => c.my ? word(c, c.my.word, 'The secret word') : '<div class=inword data-k=word><small>The secret word</small><b>? ? ?</b></div>';
+  const secret = c => c.my ? `<div class=insec data-k=isec>${word(c, c.my.word, 'The secret word')}${c.my.insider ? `<div class="inword who" data-k=who><small>The Insider</small><b>${c.n(c.my.insider)}</b></div>` : ''}</div>` : '<div class=inword data-k=word><small>The secret word</small><b>?</b></div>';
   function board(c) {
     const d = c.d, p = d.phase, M = d.master ? c.n(d.master) : '', G = d.guesser ? c.n(d.guesser) : '', big = (t, k = 't') => `<h1 data-k=${k}>${t}</h1>`, small = (t, k = 's') => `<div class=gkh data-k=${k}>${t}</div>`;
     const rd = `<div class=inrd data-k=rd>Round ${d.round}${of(c)}</div>`;
@@ -127,7 +127,7 @@
   function tile(c, id) {
     const d = c.d, r = d.found || d.last, tot = d.totals[id], tags = [], short = s => [...s].length > 9 ? [...s].slice(0, 8).join('') + '…' : s; let card = null;
     if (id === (d.master || r && r.master)) tags.push('Master'); if (id === (d.guesser || d.phase === 'reveal' && r.guesser)) tags.push('Guessed it');
-    if (tot) tags.push(tot + ' pts');
+    if (c.my && c.my.insider === id) tags.push('Insider'); if (tot) tags.push(tot + ' pts');
     const v = d.phase === 'cleared' ? d.first : d.phase === 'tie' ? d.votes : d.phase === 'reveal' ? (r.how === 'accuse' ? r.first : r.votes) : null;
     if (v && v[id]) card = v[id] === 'yes' ? face('YES', RED, '#fff') : v[id] === 'no' ? face('NO', '#e9e4da', '#26222b') : face(short(c.name(v[id])), CREAM, PLUM);
     else if ((d.phase === 'accuse' || d.phase === 'suspect') && d.voted.includes(id)) card = { back: true, label: 'Voted', color: PLUM, ink: GOLD };
@@ -136,32 +136,36 @@
   }
   const next = { look: 'Start the questions', ask: 'Stop the questions', late: 'Nobody got it', talk: 'Vote now', accuse: 'Count the votes', cleared: 'Go on', suspect: 'Count the votes', tie: 'Stop waiting' };
   K.play({
-    kind: 'insider', name: 'Insider', warn: 'With the private overlay link, the stream shows the secret word while people guess. No peeking at the stream! Who the Insider is stays secret there too.',
+    kind: 'insider', name: 'Insider', 
+    pitch: 'Find the secret word with yes or no questions. One of you already knows it, and mustn\'t be noticed.',
+    look: { gnd: '#a3195f', ink: '#fff0e0', dim: '#f5b9d0', bg2: '#7d1048', bg3: '#8a1350', line: '#cc5290', frame: '#5f0b38', accent: '#fff0e0', on: '#5f0b38', green: '#12795c', red: '#d4152f', font: ['Abril Fatface', 'abril-fatface'], cw: .54, gain: '#fff0e0', low: '#ffd23f',
+      scene: K.scene((W, H) => { // somebody is watching: one enormous eye, half hidden behind the edge of the picture
+        const x = W / 2, y = H * (H > W ? .62 : .6), w = W * (H > W ? .92 : .56), h = w * .5, f = n => n.toFixed(0); return `<path fill="#a3195f" d="M0 0H${W}V${H}H0z"/><path fill="#b02068" d="M${f(x - w)} ${y}Q${x} ${f(y - 2 * h)} ${f(x + w)} ${y}Q${x} ${f(y + 2 * h)} ${f(x - w)} ${y}Z"/><circle cx=${x} cy=${y} r=${f(h * .93)} fill="#97165a"/><g stroke="#8a1350" stroke-width=16 stroke-linecap=round>${[-3, -2, -1, 1, 2, 3].map(i => `<path d="M${f(x + i * w * .24)} ${f(y - h * (1.06 - Math.abs(i) * .13))}l${i * 16} -70"/>`).join('')}</g>`; }) },
     rules: ['One player is the Master and knows a secret word. Everyone asks them yes or no questions, out loud, until somebody says the word.', 'One of the others is the <b>Insider</b>: they know the word too, and nobody knows who they are, not even the Master. If the word isn\'t found in time, everybody loses, so the Insider has to help without being noticed.',
       'Word found? Talk about who seemed to know it, for as long as the guessing took. Then everyone else votes on whether the person who <b>guessed the word</b> is the Insider. If most say yes, they\'re accused.', 'If not, everyone votes for somebody else (the Master and the guesser are out of it). Most votes is accused; in a tie the guesser decides.',
       'Insider caught: 2 points for everyone else. Insider got away: 3 points for the Insider. Word not found: nothing for anybody.'],
-    css: `.ingold{color:var(--amber)}.ineye{width:3em;height:1.8em;flex:none}.inpk{display:flex;align-items:center;justify-content:center;gap:14px;width:100%;min-height:128px;padding:12px 16px;border-radius:14px;border:2px dashed #7a4a72;background:${PLUM};color:${CREAM};cursor:pointer;text-align:left}
-.inpk span{display:flex;flex-direction:column;gap:3px}.inpk small{font-size:14px;opacity:.85}.inpk b{font-size:20px;line-height:1.15}.inpk.up{background:${CREAM};color:${PLUM};border:2px solid ${GOLD};text-align:center}.inpk .inw{font-size:30px}.inpk .inhide{opacity:.6;font-size:12px}
+    css: `.ingold{color:var(--amber)}.ineye{width:3em;height:1.8em;flex:none}.inpk{display:flex;align-items:center;justify-content:center;gap:14px;width:100%;min-height:128px;padding:12px 16px;border-radius:8px;border:0;background:${PLUM};color:${CREAM};cursor:pointer;text-align:left}
+.inpk span{display:flex;flex-direction:column;gap:3px}.inpk small{font-size:14px;opacity:.85}.inpk b{font-size:20px;line-height:1.15}.inpk.up{background:${CREAM};color:${PLUM};text-align:center}.inpk .inw{font:31px/1.1 var(--disp)}.inpk .inhide{opacity:.6;font-size:12px}
 .inrv.still *{animation:none}.inpk.slim{min-height:58px;padding:6px 12px}.inpk.slim .inw{font-size:24px}
-.inbtn{display:grid;grid-template-columns:1fr 1fr;gap:10px}.inbtn .btn{min-height:68px;font-size:22px;padding:10px}.inbtn:not(.two) .btn:last-child{grid-column:1/-1;min-height:52px;font-size:18px}.inbtn .yes{background:#2f9d64;color:#fff}.inbtn .no{background:#d2404c;color:#fff}
+.inbtn{display:grid;grid-template-columns:1fr 1fr;gap:10px}.inbtn .btn{min-height:68px;font-size:22px;padding:10px}.inbtn:not(.two) .btn:last-child{grid-column:1/-1;min-height:52px;font-size:18px}.inbtn .yes{background:var(--green);color:#fff}.inbtn .no{background:var(--red);color:#fff}
 .innames{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}.innames .btn{min-width:0;padding:14px 8px;white-space:normal;overflow-wrap:anywhere}
 .inok{background:var(--green)!important;color:#fff}.inlast{display:flex;align-items:center;justify-content:center;min-height:76px}
-.inans{font-size:clamp(34px,9cqw,52px);font-weight:800;line-height:1;padding:.32em .8em;border-radius:.4em;background:#565d6d;color:#fff;animation:inpop .4s cubic-bezier(.3,1.7,.6,1)}.inans.yes{background:#2f9d64}.inans.no{background:#d2404c}@keyframes inpop{from{transform:scale(.4);opacity:0}}
-.inword{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 18px;border-radius:14px;background:${CREAM};color:${PLUM};text-align:center;align-self:center}.inword small{font-size:13px;font-weight:700;opacity:.8}.inword b{font-size:26px;line-height:1.1}
-.intl{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}.intl.who{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.intl>div{background:var(--bg3);border-radius:10px;padding:8px 12px;border-top:4px solid #8b93a5;min-width:0;text-align:left}.intl>.yes{border-color:${RED}}.intl.who>div{border-color:${GOLD}}
+.inans{font-size:clamp(34px,9cqw,52px);line-height:1;font-family:var(--disp);padding:.25em .7em .32em;background:var(--bg2);color:#fff;animation:inpop .4s cubic-bezier(.3,1.7,.6,1)}.inans.yes{background:var(--green)}.inans.no{background:var(--red)}@keyframes inpop{from{transform:scale(.4);opacity:0}}
+.inword{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 18px;background:${CREAM};color:${PLUM};text-align:center;align-self:center}.inword small{font-size:13px;font-weight:700;opacity:.8}.inword b{font:27px/1.1 var(--disp)}.inword.who{background:${RED};color:#fff}.insec{display:flex;flex-wrap:wrap;gap:1em;justify-content:center;align-items:stretch}
+.intl{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}.intl.who{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.intl>div{background:var(--bg2);border-radius:4px;padding:8px 12px;min-width:0;text-align:left}
 .intl b{display:flex;justify-content:space-between;gap:8px;font-size:1.15em}.intl i{font-style:normal}.intl span{font-size:.9em;color:var(--dim);overflow-wrap:anywhere}
-.inrv{position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;isolation:isolate}.inlate{animation:inlate .5s var(--d) both}.inlate.inful{width:100%;display:flex;flex-direction:column}@keyframes inlate{from{opacity:0;transform:translateY(12px)}}.inhd{font-weight:800;font-size:1.3em}
+.inrv{position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;isolation:isolate}.inlate{animation:inlate .5s var(--d) both}.inlate.inful{width:100%;display:flex;flex-direction:column}@keyframes inlate{from{opacity:0;transform:translateY(12px)}}.inhd{font:1.4em/1.15 var(--disp)}
 .gkp .inrv>[data-k=vt]{order:5}.incards{--g:12px;display:flex;gap:var(--g);justify-content:center;align-items:center}.incard{width:138px;flex:none;aspect-ratio:1;perspective:900px;animation:inlate .5s var(--d) both}.incard>i{display:block;position:relative;width:100%;height:100%;font-style:normal;transform-style:preserve-3d;animation:inturn 1s var(--t) both cubic-bezier(.5,0,.3,1.2)}
-@keyframes inturn{from{transform:rotateY(180deg)}30%{transform:rotateY(188deg) scale(1.06)}to{transform:none}}.incard b{position:absolute;inset:0;border-radius:12px;padding:10px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;backface-visibility:hidden;-webkit-backface-visibility:hidden;line-height:1.1;overflow-wrap:anywhere;font-size:17px}
+@keyframes inturn{from{transform:rotateY(180deg)}30%{transform:rotateY(188deg) scale(1.06)}to{transform:none}}.incard b{position:absolute;inset:0;border-radius:6px;padding:10px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;backface-visibility:hidden;-webkit-backface-visibility:hidden;line-height:1.1;overflow-wrap:anywhere;font-size:17px}
 /* the second card makes its own room when it comes: a gap there from the start would give the first one away */.incard.two{animation-name:ingrow}@keyframes ingrow{from{width:0;margin-left:calc(-1*var(--g));opacity:0}}
-.incard .bk{transform:rotateY(180deg);background:${PLUM};color:${CREAM};border:3px solid ${GOLD}}.incard .fr{background:#dcd8d0;color:#33303a;border:3px solid #fff}.incard.bad .fr{background:${RED};color:#fff;box-shadow:0 0 40px rgba(224,64,90,.7)}.incard small{font-size:.72em;text-transform:uppercase;letter-spacing:.06em}
-.inrv .gkwin.bad{color:#ff8296}.inflash{position:absolute;inset:-20px;z-index:-1;border-radius:20px;background:radial-gradient(circle,rgba(224,64,90,.75),transparent 70%);opacity:0;animation:inflash 1.6s var(--d) both;pointer-events:none}@keyframes inflash{from{opacity:0}20%{opacity:1}to{opacity:0}}
+.incard .bk{transform:rotateY(180deg);background:${PLUM};color:${CREAM};border:3px solid ${CREAM}}.incard .fr{background:#dcd8d0;color:#33303a;border:3px solid #fff}.incard.bad .fr{background:${RED};color:#fff}.incard small{font-size:.75em}
+.inflash{position:absolute;inset:-20px;z-index:-1;background:${RED};opacity:0;animation:inflash 1.6s var(--d) both;pointer-events:none}@keyframes inflash{from{opacity:0}12%{opacity:.8}to{opacity:0}}
 .inre{display:flex;flex-direction:column;gap:5px;font-size:14px}.inre>div{display:flex;gap:10px;align-items:baseline;text-align:left}.inre b{flex:none}.inre span{color:var(--dim);margin-left:auto;text-align:right}
-#gmb .inrd{font-size:1.3em;font-weight:700;color:${GOLD}}#gmb .inword{padding:.7em 2.2em;border-radius:1em;box-shadow:0 .4em 0 rgba(0,0,0,.25)}#gmb .inword small{font-size:1.3em}#gmb .inword b{font-size:4em}#gmb .inlast{min-height:8.5em}#gmb .inlast h1{font-size:4em}#gmb .inans{font-size:7em}
-#gmb .inclk{font-size:3em;font-weight:800}#gmb h1{line-height:1.1;font-size:3.8em}#gmb .gkb>.gkh{font-size:1.6em}#gmb .gkb>.gkppl{font-size:1.6em}#gmb .insplit .gkscore{font-size:1.5em}#gmb .intl{font-size:1.5em;gap:.6em;width:min(100%,30em)}#gmb .intl.who{display:flex;flex-wrap:wrap;justify-content:center;width:auto;max-width:34em}#gmb .intl.who span{display:none}#gmb .inhd{font-size:2.2em}
-#gmb .insus{display:flex;flex-wrap:wrap;justify-content:center;gap:1em;max-width:58em}#gmb .insus>div{width:12em;padding:1em .4em;border-radius:1em;background:${PLUM};color:${CREAM};border:.2em solid ${GOLD};display:flex;flex-direction:column;align-items:center;gap:.6em}#gmb .insv{display:flex;gap:1.5em;align-items:center}#gmb .insv .gkh{font-size:1.6em}#gmb .insus b{font-size:1.5em;overflow-wrap:anywhere;max-width:100%}
-#gmb .inrv{gap:.8em;width:100%}#gmb .incards{--g:2em}#gmb .incard{width:12.5em;aspect-ratio:5/6}#gmb .incard b{font-size:1.7em;border-radius:.6em;border-width:.15em}#gmb .inlate.inful{align-items:center}#gmb .inrv .inword{padding:.4em 1.6em}#gmb .inrv .inword b{font-size:2.6em}#gmb .inflash{inset:-4em}
-#gmb .insplit{display:flex;align-items:center;gap:2.5em;width:100%}#gmb .insplit .inrv{flex:1.3;min-width:0}#gmb .insc{flex:1;min-width:0}#gmb .insc .gkscore{min-width:0;font-size:1.4em}#gmb .insplit .gkwin{font-size:2.6em}.portrait #gmb .insplit{flex-direction:column}.portrait #gmb .insc{width:80%}.portrait #gmb .insplit{gap:1em}.portrait #gmb .insplit :is(.incards,[data-k=q],[data-k=hd]){display:none}.portrait #gmb .insplit .gkscore{font-size:1.4em}#gmb .inre{font-size:1.25em;width:min(100%,34em)}`,
+#gmb .inrd{font-size:1.6em;font-weight:700;color:var(--dim)}#gmb .inword{padding:.6em 2.2em .8em}#gmb .inword small{font-size:1.3em}#gmb .inword b{font-size:4em}#gmb .inlast{min-height:8.5em}#gmb .inlast h1{font-size:4.8em}#gmb .inans{font-size:7em}
+#gmb .inclk{font:3.6em/1 var(--disp)}#gmb .inrv h1,#gmb .gkb:not(.gkpost)>h1{font-size:4.8em}#gmb .gkb>.gkh{font-size:1.6em}#gmb .gkb>.gkppl{font-size:1.6em}#gmb .insplit .gkscore{font-size:1.5em}#gmb .intl{font-size:1.5em;gap:.6em;width:min(100%,30em)}#gmb .intl.who{display:flex;flex-wrap:wrap;justify-content:center;width:auto;max-width:34em}#gmb .intl.who span{display:none}#gmb .inhd{font-size:2.2em}
+#gmb .insus{display:flex;flex-wrap:wrap;justify-content:center;gap:1em;max-width:58em}#gmb .insus>div{width:12em;padding:1em .4em;background:${PLUM};color:${CREAM};display:flex;flex-direction:column;align-items:center;gap:.6em}#gmb .insv{display:flex;gap:1.5em;align-items:center}#gmb .insv .gkh{font-size:1.6em}#gmb .insus b{font-size:1.5em;overflow-wrap:anywhere;max-width:100%}
+#gmb .inrv{gap:.8em;width:100%}#gmb .incards{--g:2em}#gmb .incard{width:12.5em;aspect-ratio:5/6}#gmb .incard b{font-size:1.7em;border-radius:.3em;border-width:.15em}#gmb .inlate.inful{align-items:center}#gmb .inrv .inword{padding:.4em 1.6em}#gmb .inrv .inword b{font-size:2.6em}#gmb .inflash{inset:-60em}
+#gmb .insplit{display:flex;align-items:center;gap:2.5em;width:100%}#gmb .insplit .inrv{flex:1.3;min-width:0}#gmb .insc{flex:1;min-width:0}#gmb .insc .gkscore{min-width:0;font-size:1.4em}#gmb .inrv .gkwin{font-size:3.6em}#gmb.tall .inrv .gkwin{font-size:3em}#gmb.tall .insec .inword{padding:.5em 1.4em .6em}#gmb.tall .insec .inword b{font-size:2.9em}#gmb .insplit .gkwin{font-size:2.6em}#gmb.tall .insplit{flex-direction:column}#gmb.tall .insc{width:80%}#gmb.tall .insplit{gap:1em}#gmb.tall .insplit :is(.incards,[data-k=q],[data-k=hd]){display:none}#gmb.tall .insplit .gkscore{font-size:1.4em}#gmb .inre{font-size:1.25em;width:min(100%,34em)}`,
     main, board, tile,
     after(el, c) {
       if (!c.room) return;

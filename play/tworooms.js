@@ -62,7 +62,10 @@ function share(g, a, b, kind, now) { note(g, a, b, kind); note(g, b, a, kind); d
 
 module.exports = game({
   kind: 'tworooms', name: 'Two Rooms and a Boom', hint: 'Played here · 6–12', sort: 30, min: 6, max: 12,
-  options: [{ key: 'length', label: 'Rounds', help: 'Three rounds, each shorter than the last', def: 'normal', values: [['short', 'Short: 2, 1⅓, ⅔ min'], ['normal', 'Normal: 3, 2, 1 min'], ['long', 'Long: 5, 3, 2 min']] }],
+  options: [
+    { key: 'length', label: 'Rounds', help: 'Three rounds, each shorter than the last', def: 'normal', values: [['short', 'Short: 2, 1⅓, ⅔ min'], ['normal', 'Normal: 3, 2, 1 min'], ['long', 'Long: 5, 3, 2 min']] },
+    { key: 'air', stream: true, label: 'Viewers see', help: 'Which cards have been shown to whom is part of it.', def: 'all', values: [['all', 'Where the President and Bomber are'], ['none', 'No cards until the end']] },
+  ],
   start,
   moves: {
     ready(g, me, b, now) { if (g.phase !== 'deal') return 'The game is already going'; if (!isIn(g, me.id)) return 'You\'re in from the next game'; if (!g.ready.includes(me.id)) g.ready.push(me.id); if (dealt(g).every(p => g.ready.includes(p.id))) talk(g, now); },
@@ -136,7 +139,7 @@ module.exports = game({
     return { team: c.team, role: c.role, notes: g.notes[id] || [], news: g.news[id] || null, asks: Object.entries(g.offers).filter(([, o]) => o.to === id).map(([from, o]) => ({ id: from, kind: o.kind })), offer: g.offers[id] || null, no: g.no[id] || null,
       ...(g.phase === 'pick' && g.leader[r] === id ? { picks: g.picks[r] } : {}) };
   },
-  stream: g => ({ pres: holder(g, 'president'), bomb: holder(g, 'bomber'), shown: g.shown }),
+  stream: g => g.opts.air === 'none' ? null : ({ pres: holder(g, 'president'), bomb: holder(g, 'bomber'), shown: g.shown }),
   result: g => g.end ? winners(g, g.end.ids).filter(r => g.end.in.includes(r.id)) : null,
   winner: g => g.end && g.end.win,
   extra: { quota, inRoom, holder, dealt, LENGTH },

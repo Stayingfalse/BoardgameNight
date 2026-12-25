@@ -75,6 +75,7 @@ module.exports = game({
     { key: 'size', label: 'Track', def: 48, values: [[24, 'Short (24 squares)'], [48, 'Full (48 squares)']] },
     { key: 'pair', label: 'Describers', help: 'Two describers see the same word and share the talking.', def: true, values: [[true, 'Two in teams of 3 or more'], [false, 'Always one']] },
     { key: 'see', label: 'Other teams can see the word', help: 'So they can call fouls. The team that\'s guessing never sees it.', def: true, values: [[true, 'Yes'], [false, 'No']] },
+    { key: 'air', stream: true, label: 'Viewers see', help: 'Or they can guess along.', def: 'word', values: [['word', 'The word being described'], ['none', 'Only the category']] },
   ],
   start(g) {
     const l = playing(g); Object.assign(g, { pos: Object.fromEntries(T(g).map(t => [t, 0])), turns: Object.fromEntries(l.map(p => [p.id, 0])), seq: shuffle(l.map(p => p.id)), no: 0, from: 0, last: null, win: null, played: false });
@@ -131,7 +132,7 @@ module.exports = game({
     if (turnTo(g, id)) return { role: 'describer', ...w, n: g.n, undo: g.undo && g.got.at(-1) || null };
     return against(g, p) && (g.phase === 'foul' || g.phase === 'describing' && g.opts.see) ? { role: 'referee', ...w } : null; // everyone who judges a foul may see what it was about
   },
-  stream: g => g.card ? { word: g.card.word, cat: g.card.cat } : null,
+  stream: g => g.card && g.opts.air === 'word' ? { word: g.card.word, cat: g.card.cat } : null,
   result(g) { const l = g.pos && g.played ? best(g) : []; return l.length ? winners(g, g.players.filter(p => l.includes(p.team)).map(p => p.id)).map(r => ({ ...r, score: g.pos[r.team] })) : null; }, // ended early: whoever is ahead
   winner(g) { const l = best(g); return l.length === 1 ? l[0] : null; },
   extra: { track, WHEEL, WORDS },

@@ -84,13 +84,20 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   `S.gm`: adding a game edits no shared file. In server.js: `playNew`, `playMove` (rolled back if the rules throw), `playSync` (after each move: public view → `onInfo`/`record`,
   next deadline → timer), `playDrop` (left, removed, "not playing", or page closed for `PLAY_AWAY`).
   State: `s.priv` = the whole game with its secrets, `s.kept[kind]` = settings and used words for the next one. **`pub()` drops both**; each page's `state` message
-  carries `my` (`myPart`: the player's own part, or `stream` for an overlay with the key), so state and secret always arrive together. Quiet moves (dragging) send only `my` to
+  carries `my` (`myPart`: the player's own part, or `stream` for the overlay, which connects with `?overlay=1`), so state and secret always arrive together. Quiet moves (dragging) send only `my` to
   whoever's changed and a small `live` to all. `table.play` = the public data; a seat's id = the person's id, so there's nothing to claim.
   On the room page `drawPlay` keeps the panel in place between updates (`GAME_KIT.patch` changes only what differs).
 - `assets/game-ui.js` (`window.GAME_KIT`, also the kit for games played in the room, loaded before the page modules by room and overlay): what the pages do for any game module.
   `card(tile, card)`: the corner card on a camera tile (`.gcard`, top right; `{back:true,label,color,ink}` face down, `{src,alt}` face up; a new
   card pops in, face down → face up turns it over; hides the tile's PLAYING badge while it shows). `wide(module, S)`.
   Secret Hitler: a voter's ballot lies face down ("Voted") during the vote and turns over to Ja!/Nein when it's done (until the next nomination).
+  **Looks**: every game played in the room has its own (`look` in its page module: flat colours, a display font from `assets/fonts/`, a full-screen
+  `scene`). `K.dress(el, look)` turns it into CSS variables on the panel, the overlay's `#gmb`, `#cams` and `#gscn` (the scene, behind the cameras;
+  clipped to the hole when the host's own background is on in Game). Modules style with the variables (`--gnd --ink --bg2 --accent…`, `--disp`), so
+  nothing here is amber on black. `T.tall` (class `tall` on `#gmb`, `c.portrait`): the board's box is narrow, on the portrait overlay or with cameras
+  down both sides. Cameras for these games, landscape: up to 6 in a row across the top; 7 or more, or two teams with 6 or more, half down each side
+  (first team left). BGA, Codenames and Secret Hitler keep the look and layout described below.
+  `assets/fonts/` (served by `/assets/fonts/*`): one `.woff2` per game, SIL OFL or Apache 2.0, licence beside each.
 - `secrethitler.js`: Secret Hitler on our copy of Secret Hitler Online (`secret-hitler/`, its own container). `newLobby()` (`GET /new-lobby`),
   `watch(code)` follows `/spectate?lobby=` (public data only, see below) → `info.sh` = `{state, last, president, chancellor, lastPresident,
   lastChancellor, target, liberal, fascist, tracker, trackerUp, draw, discard, lastPolicy, veto, votes (after a vote), voted, dead[],
@@ -193,7 +200,7 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
 ## Routes
 Public: `/`, `/health`, `/time`, `/assets/*`, `POST /rooms {name,hostName,hostCode?,slug?,key?}` → `{code,slug,show,key,…}`, `GET /rooms/<code or name>` → `{code,slug,show,name,full}`,
 `/r/CODE` (room.html, also for unknown codes/names: the page says it isn't open and offers to create it), `/r/CODE/overlay[/portrait]` (any name), `/r/CODE/state` (public state; 404 + `placeholder` if not open),
-`/r/CODE/events[?k=KEY&back=1]` (SSE: `state`, `lobby` (hosts only), `me` {denied|removed}, `my` / `live` (games played in the room), `fx` {kind:'obs'|'banner'}, `closed`), `/r/CODE/bga` (302 to the
+`/r/CODE/events[?k=KEY&back=1 | ?overlay=1]` (SSE: `state`, `lobby` (hosts only), `me` {denied|removed}, `my` / `live` (games played in the room), `fx` {kind:'obs'|'banner'}, `closed`), `/r/CODE/bga` (302 to the
 table's spectator URL, or "No game yet"; no redirect for Codenames), `/r/CODE/av/*`, `POST /r/CODE/join {name,key}` → `in` or `waiting`, `POST /r/CODE/me|media {key,…}`,
 `POST /r/CODE/avatar` (raw JPEG/PNG/WebP ≤300 KB, key in `X-Key`), `POST /r/CODE/bgimg` (hosts: background picture, raw JPEG/PNG/WebP ≤8 MB, key in `X-Key`), `POST /r/CODE/obs {ok,msg,hole}` (the overlay reports OBS status).
 Signed with a person's key: `POST /r/CODE/act {key, action}`: `opened`, `claim {bgaId}`, `unclaim`, `playing`, `leave` (not the owner), `shJoin` (Secret Hitler: returns `{base, lobby, name}`, the
@@ -202,7 +209,7 @@ Hosts: `POST /r/CODE/host {key, action}`: `admit|deny {id}`, `table {url}` (BGA 
 `assign {bgaId, personId|null}`, `role {id, role}`, `owner {id}` (owner only), `remove {id}`, `away {id,away}`, `mute {id,muted}`, `scene {scene}` (`hosts` keeps `start.at` and stores `prevScene`),
 `countdown {min|add|clear, auto?}`, `room {name}`, `stream {title,sub,endTitle,endSub,brk,game}`, `vdo {mode,res,kbps,liteKbps,mcBase}`,
 `obs {cmd:reload|sync|login, on}` (login: OBS's BGA source shows BGA's sign-in page for up to 20 min), `bg {mode,url,zoom,x,y,dim,blur,game}` (url: http(s) or the room's own upload), `music {src,url,credit,vol,starting,brk,ending,shuffle,show,paused}`,
-`shNew` (opens a new Secret Hitler lobby as the table), `playNew {kind}` (a game played in the room), `streamKey` → `{key}`, `banner {title,sub,color:blue|amber|green|red,sec}` (fx `banner`: big on the overlay, a toast on room pages; the 🏳 button in the host bar), `summary` (returns tonight's JSON), `close` (owner only). Operator: `/admin` (rooms, and whether the server's BGA account is signed in), `POST /admin/close {code}` (Basic auth, `ADMIN_PASSWORD`).
+`shNew` (opens a new Secret Hitler lobby as the table), `playNew {kind}` (a game played in the room), `banner {title,sub,color:blue|amber|green|red,sec}` (fx `banner`: big on the overlay, a toast on room pages; the 🏳 button in the host bar), `summary` (returns tonight's JSON), `close` (owner only). Operator: `/admin` (rooms, and whether the server's BGA account is signed in), `POST /admin/close {code}` (Basic auth, `ADMIN_PASSWORD`).
 
 ## Hosts scene
 `scene:'hosts'`: the hosts (`role` owner/host) talk to the stream, e.g. before the game or at the end. The overlay shows only the hosts' cameras, big,
@@ -239,9 +246,9 @@ window (a spare BGA account); OBS keeps the cookie between restarts. Done turns 
 - Only `boardgamearena.com` (and subdomains) / `bga.li` / `codenames.game/r/…` links are accepted; the server rebuilds the table URL from the id (it never forwards what was pasted).
   Pasted text may carry words round the link (BGA's share button: "Play Celestia for free with me: https://bga.li/t/966194000"): `bga.linksIn` tries the
   whole text, then each link in it. `bga.li/t/<id>` redirects to `table?table=<id>`; if the redirect can't be fetched, the id is taken from the path.
-- Games played in the room have secrets: `/r/CODE/state` and an overlay without the key must never show them (`test/play-server.mjs`). The **stream key**
-  (`streamKey(code)`: HMAC of `DATA_DIR/secret.json` and the room's name, so a named room's OBS links keep working from week to week) goes only to hosts
-  (`/host streamKey`, Stream tab), in the overlay link's fragment (`#stream=KEY`, beside `obs=`); the overlay passes it as `/events?s=`.
+- Games played in the room have secrets: `/r/CODE/state` and other players' pages never show them (`test/play-server.mjs`). The overlay does get what
+  the game's "Viewers see" setting allows (`air`, the last option on the setup screen, marked `stream: true`), from its one plain address: no key, no
+  special link. Anybody who opens the overlay sees it too; that's the host's choice (players are trusted). Old links ending in `#stream=…` still work.
 - Escape every name (people's and BGA's): `esc()` in the pages, `textContent` elsewhere.
 - Secret Hitler Online has no accounts: anyone with a lobby code can join it under any free name. So the code only goes to people in the
   room (`shJoin`), never into the public state, the overlay or tonight's list. The spectator feed (`/spectate`) needs only the code and gives

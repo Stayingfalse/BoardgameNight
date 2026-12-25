@@ -16,6 +16,7 @@ function game(ids = ['a', 'b', 'c', 'd', 'e'], opts = {}) {
     assert.ok(!/insider|common/.test(JSON.stringify(v))); assert.equal(d.found, null); assert.equal(d.last, null); assert.equal(d.rounds, null);
     const early = ['word', 'look', 'ask', 'late'].includes(g.phase), str = JSON.stringify(v), st = JSON.stringify(I.stream(g));
     if (early) { assert.ok(!str.includes('ZEBRA')); assert.deepEqual(I.stream(g), { word: g.word }); } else assert.equal(I.stream(g), null);
+    g.opts.air = 'all'; assert.deepEqual(I.stream(g), early || g.insider && !['reveal', 'scores', 'over'].includes(g.phase) ? { ...(early ? { word: g.word } : {}), ...(g.insider ? { insider: g.insider } : {}) } : null); g.opts.air = 'none'; assert.equal(I.stream(g), null); g.opts.air = 'word';
     if (g.phase !== 'ask' && g.phase !== 'late' && g.insider && v.active.length && g.phase !== 'tie') assert.ok(g.phase === 'look' || v.active.every(i => !Object.hasOwn(g.votes, i)));
     assert.ok(!st.includes('insider'));
     for (const p of g.players) { const m = I.mine(g, p.id), s = JSON.stringify(m); if (p.id !== g.insider) { assert.ok(!s.includes('insider')); if (p.id !== g.master) assert.ok(!s.includes('ZEBRA') && !(m && 'word' in m)); } if (p.out || !g.cast.includes(p.id)) assert.equal(m, null); }

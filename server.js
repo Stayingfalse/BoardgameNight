@@ -102,7 +102,7 @@ const pub = R => ({ ...R.s, priv: undefined, kept: undefined, now: Date.now(), t
 const sse = (r, ev, data) => r.write(`event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`);
 const send = (R, ev, data) => R.clients.forEach(r => sse(r, ev, data));
 const sendTo = (R, k, ev, data) => R.clients.forEach(r => { if (r.key === k) sse(r, ev, data); });
-// The state goes to every page with its own private part (my): the player's own page, or the overlay opened with the stream key. In one message,
+// The state goes to every page with its own part (my): the player's own page, or what the game shows viewers on the overlay (a setting of each game). In one message,
 // so a page never shows a new state with an old secret. Nobody else gets anything, and /state never has it.
 const native = R => { const m = R.s.table && modOf(R.s.table); return m && m.native && R.s.priv ? m.rules : null; };
 function myPart(R, r) {
@@ -162,9 +162,6 @@ function playNew(R, kind, me) {
   moduleTable(R, mod, Date.now().toString(36)); return null;
 }
 function clearTable(R) { if (R.unwatch) { R.unwatch(); R.unwatch = null; } clearTimeout(R.playT); R.playT = null; R.s.priv = null; R.s.table = null; R.s.seats = []; R.s.active = []; }
-// the overlay's stream key: worked out from a server secret and the room's name, so a named room's OBS links keep working from week to week
-const SECRET_FILE = path.join(DATA, 'secret.json'), SECRET = (() => { const v = readJSON(SECRET_FILE, x => x && typeof x.key === 'string'); if (v) return v.key; const key = rnd(32); writeNow(SECRET_FILE, { key }); return key; })();
-const streamKey = code => crypto.createHmac('sha256', SECRET).update('stream:' + code).digest('base64url').slice(0, 24);
 const pretty = g => String(g || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 function onInfo(R, info) {
   const s = R.s, t = s.table, was = t.status, mod = modOf(t);
@@ -545,6 +542,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/health') return json(res, { ok: true, rooms: rooms.size, store: store.ok });
     if (p === '/time') return json(res, { now: Date.now() });
     if (p.startsWith('/assets/cn/')) return serveFile(res, path.join(__dirname, 'assets', 'cn'), p.slice(11)); // Codenames board fonts (OFL / Apache 2.0)
+    if (p.startsWith('/assets/fonts/')) return serveFile(res, path.join(__dirname, 'assets', 'fonts'), p.slice(14)); // the lettering of the games played in the room (OFL / Apache 2.0, licences beside them)
     if (p.startsWith('/assets/sh/')) return serveFile(res, path.join(__dirname, 'assets', 'sh'), p.slice(11)); // Secret Hitler Online's art (CC BY-NC-SA)
     if (p === '/assets/play.js') return playJs(res);
     if (p.startsWith('/assets/')) return serveFile(res, path.join(__dirname, 'assets'), p.slice(8));
@@ -612,7 +610,7 @@ const server = http.createServer(async (req, res) => {
     if (M === 'GET' && rest === '/events') {
       const k = u.searchParams.get('k') || '';
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
-      res.write('retry: 3000\n\n'); res.key = k; const sk = u.searchParams.get('s'); res.stream = !!sk && same(sk, streamKey(code)); R.clients.add(res);
+      res.write('retry: 3000\n\n'); res.key = k; res.stream = !k && u.searchParams.has('overlay'); R.clients.add(res); // the overlay: it also gets what the game shows viewers
       const who = personBy(R, k), lob = !who && k && [...R.lobby.values()].find(e => e.key === k);
       if (who || lob) {
         R.online.set(k, (R.online.get(k) || 0) + 1);
@@ -695,7 +693,6 @@ const server = http.createServer(async (req, res) => {
       if (b.action === 'table') { const e = await setTable(R, String(b.url || '').slice(0, 500)); return e ? fail(res, e) : json(res, { ok: true }); }
       if (b.action === 'shNew') { const e = await newShGame(R); return e ? fail(res, e, 409) : json(res, { ok: true }); }
       if (b.action === 'playNew') { const e = playNew(R, String(b.kind), me); return e ? fail(res, e, 409) : json(res, { ok: true }); }
-      if (b.action === 'streamKey') return json(res, { key: streamKey(code) });
       if (b.action === 'summary') return json(res, { room: s.name, code: disp(s), created: s.created, people: s.people.map(p => p.name), games: s.games });
       const e = hostAct(R, me, b);
       if (e === 'closed') return json(res, { ok: true });

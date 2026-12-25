@@ -91,6 +91,7 @@ module.exports = game({
     { key: 'points', label: 'Points to win', def: 40, values: [25, 40, 60].map(n => [n, String(n)]), when: o => o.goal === 'points' },
     { key: 'timer', label: 'Timer', def: true, values: [[true, '2 minutes a token'], [false, 'No timer']] },
     { key: 'auto', label: 'Next round', def: false, values: [[false, 'A host starts it'], [true, 'Starts by itself']] },
+    { key: 'air', stream: true, label: 'Viewers see', help: 'Hidden while people place their tokens.', def: 'target', values: [['target', 'The colour behind the clue'], ['none', 'No colour until the reveal']] },
   ],
   start(g) { Object.assign(g, { turns: {}, order: shuffle(playing(g).map(p => p.id)), seat: 0, round: 0, history: [] }); round(g); },
   moves: {
@@ -143,8 +144,7 @@ module.exports = game({
       first: shown ? Object.fromEntries(Object.entries(g.tokens).filter(([, t]) => t.cells[0] !== null).map(([id, t]) => [id, t.cells[0]])) : {}, // everyone's first tokens, once all are in
       totals: totals(g), turns: g.turns, found: g.found, last: g.history.at(-1) || null, dropped: g.dropped };
   },
-  // the private overlay link: viewers see the colours while a clue is being thought up, and not while people place their tokens
-  stream: g => g.phase === 'picking' ? { card: g.card, pick: g.pick } : g.phase === 'followup' ? { target: target(g) } : null,
+  stream: g => g.opts.air === 'none' ? null : g.phase === 'picking' ? { card: g.card, pick: g.pick } : g.phase === 'followup' ? { target: target(g) } : null,
   mine(g, id) {
     if (!inIt(g, id)) return null;
     if (g.giver === id) return g.phase === 'picking' ? { giver: true, card: g.card, pick: g.pick }

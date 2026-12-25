@@ -69,6 +69,7 @@ module.exports = game({
   options: [
     { key: 'cards', label: 'Cards', def: 13, values: [[13, '13 (full game)'], [7, '7 (short)']] },
     { key: 'timer', label: 'Time to write and to guess', def: false, values: [[false, 'No timer'], [true, '60 seconds']] },
+    { key: 'air', stream: true, label: 'Viewers see', help: 'Or they can guess along with the guesser.', def: 'all', values: [['all', 'The word and every clue'], ['none', 'Only what the guesser sees']] },
   ],
   start(g) { Object.assign(g, { total: g.opts.cards, log: [], seat: Math.floor(Math.random() * g.players.length), guesser: null, showAt: null }); deal(g); },
   moves: {
@@ -124,7 +125,7 @@ module.exports = game({
     return g.phase === 'write' ? { word: word(g), clues: g.clues[id] || null } : opened(g);
   },
   // viewers are in on the word; the clues themselves only once they're all in, so the cards can turn over
-  stream: g => g.phase === 'write' || g.phase === 'result' ? { word: word(g) } : opened(g),
+  stream: g => g.opts.air === 'none' ? null : g.phase === 'write' || g.phase === 'result' ? { word: word(g) } : opened(g),
   // everyone wins or nobody does. The score travels with it, so tonight's list shows it
   result: g => g.log && g.log.length ? winners(g, tally(g).won >= WIN[g.total] ? playing(g).map(p => p.id) : []) : null,
   winner: g => { const { won } = tally(g); return `${won >= WIN[g.total] ? 'win' : 'lose'} ${won}/${g.total}`; },

@@ -75,7 +75,7 @@ test('everyone is Question Master in turn', () => { const x = game(undefined, { 
 test('secrets: word, fake and votes, in every phase', () => {
   const x = game(), { g } = x; x.start(); g.fake = 'c'; const has = (o, w) => JSON.stringify(o).toLowerCase().includes(w.toLowerCase()), W = WORD, seen = new Set();
   const check = () => { seen.add(g.phase); const v = F.view(g), hid = !['judge', 'scores'].includes(g.phase), masked = ['look', 'draw', 'vote', 'count'].includes(g.phase);
-    if (hid) { assert.ok(!has(v, W) && !has(v, 'stripy'), g.phase); assert.ok(!has(F.mine(g, 'c'), W), 'the fake'); assert.deepEqual(F.stream(g), { word: W }); assert.equal(F.mine(g, 'a').word, W); } else assert.equal(F.stream(g), null);
+    if (hid) { assert.ok(!has(v, W) && !has(v, 'stripy'), g.phase); assert.ok(!has(F.mine(g, 'c'), W), 'the fake'); assert.deepEqual(F.stream(g), { word: W }); g.opts.air = 'all'; assert.deepEqual(F.stream(g), { word: W, fake: g.fake }); g.opts.air = 'none'; assert.equal(F.stream(g), null); g.opts.air = 'word'; assert.equal(F.mine(g, 'a').word, W); } else assert.equal(F.stream(g), null);
     if (masked) { assert.ok(!has(v, '"fake"') && !has(v, '"caught"')); for (const i of 'abde') assert.ok(!has(F.mine(g, i), 'fake')); assert.equal(F.mine(g, 'c').fake, true); } assert.equal(F.mine(g, 'zz'), null); assert.ok(!has(v, 'memo') && !has(v, 'kept')); };
   check(); x.look(); check(); x.ok(g.queue[0], 'ink', { turn: g.turn, at: 0, pts: LINE }); check(); x.draw(); check(); x.ok('a', 'vote', { id: 'b' }); check();
   assert.deepEqual(F.view(g).data.voted, ['a']); assert.equal(F.view(g).data.tally, null); assert.equal(F.mine(g, 'a').vote, 'b'); for (const i of 'bcde') assert.equal(F.mine(g, i).vote, undefined); assert.ok(!has(F.view(g), '"votes"'));

@@ -18,8 +18,8 @@ Play Board Game Arena together on camera, and stream it.
   President, Chancellor and votes on the cameras, and shows everyone's role and team colours when the game ends.
 - **Stream it:** one OBS overlay per room with Starting, Game, Break and Ending scenes. In Game, cameras sit across the top (and down the side
   for bigger groups) with BGA's spectator view in the middle.
-  For games played in the room the overlay draws the board itself. Copy the overlay link from the host's Stream tab: it carries a private key that lets
-  viewers in on what players mustn't see yet (the secret word, say). Without the key the overlay works, but keeps those hidden.
+  For games played in the room the overlay draws the board itself. "Viewers see", on each game's
+  setup screen, decides how much of the secrets (the word, who the spy is) the stream shows while you play. There's one overlay link for everything.
 
 ## Run
 

@@ -101,6 +101,7 @@ module.exports = game({
     { key: 'order', label: 'Clue givers', def: 'random', values: [['round', 'In turn'], ['snake', 'There and back'], ['random', 'Random']], when: o => o.mode === 'solo' && o.goal === 'endless' },
     { key: 'timer', label: 'Guessing timer', def: true, values: [[true, '3 minutes'], [false, 'No timer']] },
     { key: 'auto', label: 'Next round', def: false, values: [[false, 'A host starts it'], [true, 'Starts by itself']] },
+    { key: 'air', stream: true, label: 'Viewers see', help: 'Hidden again as soon as people start to guess.', def: 'target', values: [['target', 'The target during the clue'], ['none', 'No target until the reveal']] },
   ],
   start(g) { Object.assign(g, { turns: {}, seat: 0, dir: 1, round: 0, history: [], first: pick(TEAMS) }); g.turn = g.first; round(g); },
   moves: {
@@ -140,8 +141,7 @@ module.exports = game({
     return { round: g.round, giver: g.giver, spectrum: open ? g.spectrum : null, clue: open ? g.clue : '', totals: totals(g), turns: g.turns, found: g.found, last: g.history.at(-1) || null,
       ...(tm ? { turn: g.turn, first: g.first, dial: open ? g.dial : null, sides: g.sides } : { guessers: Object.keys(g.guesses), locked: Object.keys(g.guesses).filter(id => g.guesses[id].locked) }) };
   },
-  // the private overlay link: viewers see the target while the clue is being thought up, and not while people guess
-  stream: g => g.phase === 'cluing' && g.spectrum ? { spectrum: g.spectrum, target: g.target } : null,
+  stream: g => g.opts.air === 'target' && g.phase === 'cluing' && g.spectrum ? { spectrum: g.spectrum, target: g.target } : null,
   mine(g, id) {
     if (g.giver === id && inIt(g, id)) {
       if (g.phase === 'cluing') return { giver: true, options: g.options, spectrum: g.spectrum, target: g.spectrum ? g.target : null };

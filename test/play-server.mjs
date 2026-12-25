@@ -9,7 +9,7 @@ assert.equal(r.my(g).options.length, 2); assert.equal(r.my(others[0]), null); as
 await T(g, 'pick', { i: 1 }); const target = r.my(g).target; assert.ok(target >= 0); assert.equal(r.stream().target, target); for (const i of others) assert.equal(r.my(i), null);
 await T(g, 'clue', { clue: 'soup' }); assert.equal(r.stream(), null); await T(others[0], 'move', { pos: 33 }); await sleep(80);
 assert.equal(r.my(g).guesses[r.people[others[0]].id].pos, 33); assert.equal(r.my(others[0]).pos, 33); assert.equal(r.my(others[1]).pos, 50); assert.equal(r.stream(), null);
-const raw = JSON.stringify(await r.pub()); assert.ok(!/"target"|"priv"|"kept"|"guesses"|"options":\[\[/.test(raw)); assert.ok(!/"target":|"priv"|"kept"|"my":/.test(r.seen), 'the overlay without the key never hears the target'); ok('secrets: only the clue giver and the keyed overlay');
+const raw = JSON.stringify(await r.pub()); assert.ok(!/"target":|"priv"|"kept"|"guesses"|"options":\[\[/.test(raw)); assert.ok(!/"target":|"priv"|"kept"|"my":/.test(r.seen), 'a page without a key never hears the target'); ok('secrets: only the clue giver and the overlay');
 await sleep(600); r.close(); await srv.restart(); r.listen(); await sleep(300); d = await play(); assert.equal(d.phase, 'guessing'); assert.equal(r.my(g).target, target); assert.equal(r.my(others[0]).pos, 33); ok('a restart carries on');
 for (const i of others) await T(i, 'lock', { pos: 40 + i }); d = await play(); assert.equal(d.phase, 'reveal'); assert.equal(d.found.target, target); assert.equal((await r.pub()).table.status, 'playing');
 await sleep(9300); assert.equal((await play()).phase, 'scores'); ok('the reveal ends by itself');
