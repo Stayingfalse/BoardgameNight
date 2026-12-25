@@ -153,7 +153,7 @@
       native: true, name: def.name, site: 'here', picking: 'Getting ready', inApp: true, go: 'Show me', wide: true, warn: def.warn, noSeats: '', label: def.name,
       teams: Object.entries(TE).map(([k, v]) => [k, v.name]), winText: w => def.winText ? def.winText(w) : (TE[w] || {}).name || w, winColor: w => (TE[w] || {}).color || 'var(--amber)', teamColor: k => (TE[k] || {}).color || '#d8c7a3',
       chip(S, t, m, act) { const c = ctx(S, { me: m }), d = c.d; if (!inPlay(d)) return null; const mine = c.myTurn; return [(mine ? def.turn && def.turn(c) || 'YOUR TURN' : def.status && def.status(c) || def.name), mine ? 'me' : '']; },
-      banner: t => { const c = T.c; return c && c.t.t === t.t && def.turn && def.turn(c) || 'Your turn'; }, line: () => '',
+      banner: t => { const c = T.c; return c && c.t.t === t.t && inPlay(c.d) && def.turn && def.turn(c) || 'Your turn'; }, line: () => '',
       tile(S, t, seat) { const c = ctx(S), id = seat && seat.bgaId; if (!id) return { tags: [] }; if (!inPlay(c.d)) return { tags: [], team: c.team(id) }; if (!c.playing(id)) return { tags: ['Sitting out'] }; return { tags: [], team: c.team(id), ...(def.tile ? def.tile(c, id) : {}) }; },
       order: def.order ? (S, t) => p => def.order(ctx(S), p.id) : null,
       hears: def.hears ? (S, me, other) => !S.table || !inPlay(S.table.play) || def.hears(ctx(S, { me: { id: me } }), other) !== false : null,
