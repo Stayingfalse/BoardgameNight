@@ -41,9 +41,19 @@ test('not upheld: the token is gone and everyone answers again', () => { const x
   x.chal('c'); x.votes({ a: 'safe', b: 'safe', c: 'out', d: 'safe' }); x.shown(); x.chal('c'); x.votes({ a: 'safe', b: 'safe', c: 'out', d: 'safe' }); x.shown(); x.no('c', 'challenge', { claim: 'cat 1' }); x.all(); assert.equal(x.view().bans, 2); });
 test('a level vote: the challenged player\'s own vote decides', () => { for (const [v, out] of [['out', true], ['safe', false]]) { const x = at('vote'); x.votes(v === 'out' ? { a: 'safe', b: v, c: 'out', d: 'safe' } : { a: 'out', b: v, c: 'out', d: 'safe' }); assert.equal(x.g.verdict.tie, true); assert.equal(x.g.verdict.out, out); } });
 test('the last one standing wins; the rest by how long they lasted', () => {
-  const x = game(['a', 'b', 'c']), { g } = x; x.turn(); x.say(); x.chal('c'); x.votes({ a: 'out', b: 'safe', c: 'out' }); x.shown(); x.say(); x.chal('a'); x.votes({ a: 'out', c: 'out' }); x.shown(); assert.equal(g.phase, 'over');
+  const x = game(['a', 'b', 'c']), { g } = x; x.turn(); x.say(); x.chal('c'); x.votes({ a: 'out', b: 'safe', c: 'out' }); x.shown(); x.say(); x.chal('a'); x.votes({ a: 'out', b: 'out', c: 'out' }); x.shown(); assert.equal(g.phase, 'over');
   const v = N.view(g); assert.deepEqual(v.result.map(r => [r.id, r.rank]), [['a', 1], ['c', 2], ['b', 3]]); assert.equal(v.cancelled, false); assert.equal(v.data.list.length, 3); assert.equal(v.data.list[2].broke, 'cat 1'); assert.equal(N.mine(g, 'b'), null);
   x.ok('a', 'again'); assert.equal(g.moves, undefined); x.ok('a', 'start'); assert.equal(g.moves.length, 0); assert.deepEqual(g.down, []);
+});
+test('two left: the knocked out vote too, but not whoever left', () => {
+  const fin = () => { const x = game(['a', 'b', 'c', 'd']); x.turn(); x.say(); x.chal('c'); x.votes({ a: 'out', b: 'safe', c: 'out', d: 'out' }); x.shown(); x.say(); x.chal('d'); x.no('b', 'vote', { v: 'out' }); // three left: b has no vote
+    x.votes({ a: 'out', c: 'safe', d: 'out' }); x.shown(); assert.deepEqual(x.view().alive, ['a', 'd']); x.say(); x.chal('a'); return x; };
+  let x = fin(); assert.deepEqual(N.view(x.g).active, ['a', 'b', 'c', 'd']); assert.deepEqual(x.view().vote.voters, ['a', 'b', 'c', 'd']); x.ok('b', 'vote', { v: 'out' }); assert.equal(N.mine(x.g, 'b').vote, 'out'); assert.ok(N.mine(x.g, 'b').list); assert.equal(N.mine(x.g, 'a').list, undefined); assert.ok(!/"votes"/.test(JSON.stringify(N.view(x.g))));
+  x.votes({ a: 'out', c: 'out', d: 'safe' }); assert.equal(x.g.verdict.out, true); x.shown(); assert.equal(N.view(x.g).result[0].id, 'a'); // d's own vote no longer saves them
+  x = fin(); x.votes({ a: 'out', b: 'out', c: 'safe', d: 'safe' }); assert.deepEqual([x.g.verdict.tie, x.g.verdict.out], [true, false]);
+  x = fin(); x.votes({ a: 'out', c: 'out', d: 'safe' }); x.ok('b', 'out'); assert.equal(x.g.phase, 'verdict'); assert.equal(x.g.verdict.out, true); // b went to bed: nobody waits
+  x = fin(); x.ok('b', 'vote', { v: 'safe' }); x.ok('b', 'out'); x.no('b', 'vote', { v: 'safe' }); assert.deepEqual(x.g.vote.votes, {}); x.ok('b', 'join'); assert.ok(x.view().vote.voters.includes('b'));
+  x = at('turn', ['a', 'b', 'c']); x.ok('a', 'out'); x.ok('a', 'join'); x.say(); x.chal('c'); x.no('a', 'vote', { v: 'out' }); assert.deepEqual(x.view().vote.voters, ['b', 'c']);
 });
 test('the timer: a token each time, out with none left; it stops while people answer', () => {
   const x = game(['a', 'b', 'c'], { timer: 60 }), { g } = x; assert.equal(N.due(g), T0 + 60e3); assert.equal(N.tick(g, T0 + 59e3), false); assert.ok(N.tick(g, T0 + 60e3)); assert.equal(g.turn, 'b'); assert.equal(g.tokens.a, 2); assert.equal(N.due(g), T0 + 120e3);

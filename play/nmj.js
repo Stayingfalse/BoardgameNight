@@ -2,11 +2,13 @@
 // earlier ban and you're out, if the others notice. The server never judges: the players do. Page: assets/game-nmj.js.
 // Phases: turn → respond (⇄ another) → the ban is in, next turn; or respond → vote → verdict → out / back to respond.
 'use strict';
-const { game, shuffle, text } = require('./_kit');
+const { game, shuffle, text, inIt } = require('./_kit');
 const TOKENS = 3, VERDICT_MS = 9e3, NAME = 60, CAT = 90;
 
 const alive = g => g.order.filter(id => !g.down.some(d => d.id === id)), isIn = (g, id) => alive(g).includes(id);
 const others = g => alive(g).filter(id => id !== g.move.by), bans = g => g.moves.filter(m => !m.broke);
+// who votes on a challenge: everyone still in and, once only two are left, the knocked out as well (not people who left the game), or the two would just cancel out
+const voters = g => { const l = alive(g); return l.length === 2 ? g.order.filter(id => l.includes(id) || inIt(g, id) && g.down.some(d => d.id === id && d.why !== 'left')) : l; };
 const plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const cleanCat = s => text(text(s, 200).replace(/^no\s+more\b[\s.…:,-]*/i, '').replace(/[\s.]+$/, ''), CAT); // "No more" is printed for them
 // names said in this game, also the ones that got somebody out
@@ -32,7 +34,7 @@ function count(g, now) { // more votes win; level: the challenged player's own v
   g.verdict = { by: v.by, target: g.move.by, claim: v.claim, votes: v.votes, yes, no, tie, out: tie ? v.votes[g.move.by] === 'out' : yes > no };
   g.phase = 'verdict'; g.endsAt = now + VERDICT_MS;
 }
-const counted = (g, now) => { if (alive(g).every(id => g.vote.votes[id])) count(g, now); };
+const counted = (g, now) => { if (voters(g).every(id => g.vote.votes[id])) count(g, now); };
 function settle(g, now) { // the verdict has been shown: carry it out
   const v = g.verdict; if (!v.out) return isIn(g, v.target) ? respond(g) : next(g, now); // (left while the votes were being shown)
   g.tokens[v.by]++; g.moves.push({ ...g.move, broke: v.claim }); if (isIn(g, v.target)) g.down.push({ id: v.target, why: 'ban' });
@@ -66,7 +68,7 @@ module.exports = game({
     },
     more(g, me, b) { if (g.phase !== 'another' || g.move.by !== me.id) return 'Nobody asked you for another'; const x = name(g, b.name); if (x.error) return x.error; g.move.names.push(x.n); respond(g); },
     recat(g, me, b) { if (g.phase !== 'another' || g.move.by !== me.id) return 'Nobody asked you for another'; const cat = cleanCat(b.cat); if (!plain(cat)) return 'Type what there\'s no more of'; if (plain(cat) === plain(g.move.cat)) return 'That\'s the same one: pick a different ban'; g.move.cat = cat; respond(g); },
-    vote(g, me, b, now) { if (g.phase !== 'vote') return 'There\'s no vote right now'; if (!isIn(g, me.id)) return 'You\'re out of this game'; if (b.v !== 'out' && b.v !== 'safe') return 'Vote out or safe'; g.vote.votes[me.id] = b.v; counted(g, now); },
+    vote(g, me, b, now) { if (g.phase !== 'vote') return 'There\'s no vote right now'; if (!voters(g).includes(me.id)) return 'You\'re out of this game'; if (b.v !== 'out' && b.v !== 'safe') return 'Vote out or safe'; g.vote.votes[me.id] = b.v; counted(g, now); },
   },
   host: {
     skip(g, b, now) { if (g.phase !== 'turn' && g.phase !== 'another') return 'There\'s no turn to skip'; g.note = { kind: 'skip', id: g.turn }; next(g, now); },
@@ -75,7 +77,7 @@ module.exports = game({
   tick(g, now) { if (g.phase === 'verdict') settle(g, now); else if (g.phase === 'turn' || g.phase === 'another') late(g, now); else g.endsAt = null; },
   // leaving = out of this game, also when they come back (they may watch, and see the bans)
   left(g, p, now) {
-    if (!isIn(g, p.id)) return;
+    if (!isIn(g, p.id)) { if (g.phase === 'vote') { delete g.vote.votes[p.id]; counted(g, now); } return; } // knocked out before: only their vote goes
     if (g.phase === 'verdict' && alive(g).length === 2) { settle(g, now); if (g.phase === 'over' || !isIn(g, p.id)) return; } // the verdict came first: it decides who has won
     g.down.push({ id: p.id, why: 'left' });
     if (alive(g).length < 2) { g.note = { kind: 'left', id: p.id }; return next(g, now); }
@@ -84,16 +86,16 @@ module.exports = game({
     if (g.phase === 'respond') accepted(g, now); else if (g.phase === 'vote') { delete g.vote.votes[p.id]; counted(g, now); }
   },
   ending(g, now) { if (g.phase === 'verdict') settle(g, now); },
-  active: g => g.phase === 'turn' || g.phase === 'another' ? [g.turn] : g.phase === 'respond' ? others(g).filter(id => !g.accepted.includes(id)) : g.phase === 'vote' ? alive(g).filter(id => !g.vote.votes[id]) : [],
+  active: g => g.phase === 'turn' || g.phase === 'another' ? [g.turn] : g.phase === 'respond' ? others(g).filter(id => !g.accepted.includes(id)) : g.phase === 'vote' ? voters(g).filter(id => !g.vote.votes[id]) : [],
   data(g) { // players still in read this too: how many bans, never which
     const d = { order: g.order, alive: alive(g), down: g.down, tokens: g.tokens, per: TOKENS, turn: g.turn, bans: bans(g).length, seq: g.seq, note: g.note, move: g.phase === 'over' ? null : g.move };
     if (g.phase === 'respond') d.accepted = g.accepted; if (g.phase === 'another') d.asked = g.asked;
-    if (g.phase === 'vote') d.vote = { n: g.nvote, by: g.vote.by, claim: g.vote.claim, voted: Object.keys(g.vote.votes) };
+    if (g.phase === 'vote') d.vote = { n: g.nvote, by: g.vote.by, claim: g.vote.claim, voters: voters(g), voted: Object.keys(g.vote.votes) };
     if (g.phase === 'verdict') d.verdict = { n: g.nvote, ...g.verdict };
     if (g.phase === 'over') d.list = g.moves;
     return d;
   },
-  mine: (g, id) => g.phase === 'over' ? null : isIn(g, id) ? g.phase === 'vote' ? { vote: g.vote.votes[id] || null } : null : seen(g),
+  mine: (g, id) => g.phase === 'over' ? null : isIn(g, id) ? g.phase === 'vote' ? { vote: g.vote.votes[id] || null } : null : g.phase === 'vote' && voters(g).includes(id) ? { ...seen(g), vote: g.vote.votes[id] || null } : seen(g),
   stream: seen,
   // the last one standing, or (ended by a host after somebody was knocked out) everyone still in. Then by how long people lasted
   result(g) {

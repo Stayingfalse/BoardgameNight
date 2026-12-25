@@ -18,7 +18,7 @@
 
   // ---- a vote: ballots lie face down until all are in
   function ballots(c) {
-    const v = c.d.vote, r = c.d.verdict, d = r ? at(c)(.8) : '', l = c.d.order.filter(i => r && r.votes[i] || isIn(c, i));
+    const v = c.d.vote, r = c.d.verdict, d = r ? at(c)(.8) : '', l = c.d.order.filter(i => r && r.votes[i] || (v ? v.voters.includes(i) : isIn(c, i)));
     return `<div class=nmbx data-k=bx><div class="nmbs${l.length > (c.portrait ? 4 : 7) ? ' many' : ''}" data-k=bs>${l.map(i => { const x = r && r.votes[i], done = r ? !!x : v.voted.includes(i);
       return `<div class="nmb${done ? ' in' : ''}${x ? ' up ' + x : ''}" data-k="b${esc(i)}"><i${x ? ` style="${d}"` : ''}><u></u><b>${x ? `<img src="${ballot(x)}" alt="${x === 'out' ? 'Out' : 'Safe'}">` : ''}</b></i><span>${c.n(i)}</span></div>`; }).join('')}</div>${r ? `<div class=nmover data-k=st><div class="nmstamp ${r.out ? 'out' : 'safe'}" style="${at(c)(3.6)}">${r.out ? 'OUT!' : 'SAFE'}</div></div>` : ''}</div>`;
   }
@@ -55,7 +55,7 @@
     } else if (d.phase === 'vote') {
       const v = d.vote, my = c.my && c.my.vote;
       h += `${move(c)}${claim(c, v)}`;
-      if (m) h += `<div class=nmbtn data-k=vb>${c.btn('Out', 'vote', { v: 'out' }, 'big nmo' + (my === 'out' ? ' on' : ''))}${c.btn('Safe', 'vote', { v: 'safe' }, 'big nms' + (my === 'safe' ? ' on' : ''))}</div><p class="gkh gkc">${my ? 'You can still change your mind. ' : ''}If it's level, ${mine ? 'your own vote decides' : `${c.n(d.move.by)}'s own vote decides`}.</p>`;
+      if (c.inGame && v.voters.includes(c.id)) h += `${m ? '' : '<p class="gkc nmnx" data-k=jury>Only two left, so you get a vote too.</p>'}<div class=nmbtn data-k=vb>${c.btn('Out', 'vote', { v: 'out' }, 'big nmo' + (my === 'out' ? ' on' : ''))}${c.btn('Safe', 'vote', { v: 'safe' }, 'big nms' + (my === 'safe' ? ' on' : ''))}</div><p class="gkh gkc">${my ? 'You can still change your mind. ' : ''}If it's level, ${mine ? 'your own vote decides' : `${c.n(d.move.by)}'s own vote decides`}.</p>`;
       h += ballots(c);
     } else if (d.phase === 'verdict') h += `<div class="gkc gkh" data-k=vh>${names(d.move)} · “No more ${esc(d.verdict.claim)}”</div>${ballots(c)}${result(c)}`;
     if (d.phase !== 'verdict') h += table(c);
@@ -90,7 +90,7 @@
     warn: 'With the private overlay link, the stream shows every ban. No peeking at the stream!',
     rules: ['On your turn, name a well-known person and ban something they are: “Judi Dench. No more people called Judi.” From then on nobody may name anyone it fits.',
       'The others <b>Accept</b> it, ask you to <b>Name another</b> person who fits (if you can\'t, change the ban), or <b>Challenge</b> it.',
-      'Challenge when the person breaks an earlier ban. It costs one of your 3 tokens and everyone still in votes. If the vote says out, the player is out and you get the token back. If it\'s level, the challenged player\'s own vote decides, so be honest.',
+      'Challenge when the person breaks an earlier ban. It costs one of your 3 tokens and everyone still in votes. Once only two are left, the knocked out vote too. If the vote says out, the player is out and you get the token back. If it\'s level, the challenged player\'s own vote decides, so be honest.',
       'Nobody can be named twice. The bans aren\'t listed: remembering them is the game. Once you\'re out, you can see them all.', 'Last one standing wins. Leave, and you\'re out of this game.'],
     css: `.nmf{flex-direction:column}.nmf.nmone{flex-direction:row}.nmf label{display:flex;align-items:center;gap:10px;font-weight:800;color:#ff8d84;white-space:nowrap}.nmcount{font-size:14px;padding:5px 12px}.nmnx{color:var(--amber)}
 .nmco{display:inline-flex;gap:3px;vertical-align:middle}.nmco i,.nmc1{width:.8em;height:.8em;border-radius:50%;background:var(--amber);box-shadow:inset 0 0 0 .15em #b57d1c;display:inline-block}.nmco i.no{background:none;box-shadow:inset 0 0 0 .1em #5b6270}
