@@ -124,7 +124,13 @@
         h += c.host ? `<div class=gkhost><span class=gkh>Host</span>${def.hostTools ? def.hostTools(c) : ''}${K.btn('End game', 'end', null, 'sm ghost', 'data-sure="End for everyone?"')}${c.inGame ? K.btn('Sit out', 'out', null, 'sm ghost', 'data-sure="Sit out?"') : ''}</div>`
           : c.inGame ? `<div class=gkhost>${K.btn('Sit out', 'out', null, 'sm ghost', 'data-sure="Sit out?"')}</div>` : '';
       } else if (d.phase === 'setup' && c.inGame) h += `<div class=gkhost>${K.btn('Not playing this one', 'out', null, 'sm ghost')}</div>`;
-      K.patch(T.body, h); if (inPlay(d) && def.after) def.after(T.body, c);
+      K.patch(T.body, h);
+      if (T.phase !== d.phase) { // a new step starts at its top: a phone scrolled down for the last button would miss it
+        const box = T.phase && T.body.closest('.pane'), up = box ? T.body.getBoundingClientRect().top - box.getBoundingClientRect().top - 12 : 0;
+        if (up < 0 && !/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).nodeName)) box.scrollTop += up;
+        T.phase = d.phase;
+      }
+      if (inPlay(d) && def.after) def.after(T.body, c);
     }
     function panel(x) {
       style('gk-play', PCSS); style('css-' + def.kind, def.css); T.ctx = x;

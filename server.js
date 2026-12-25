@@ -150,6 +150,7 @@ function playMove(R, me, b) {
   if (!g.quiet.includes(b.move)) { playSync(R); return null; }
   // a quiet move (dragging a dial, several a second): only whoever may see it hears of it
   saveSoon(fileOf(R.s.code), () => R.s);
+  R.s.table.play = g.view(R.s.priv).data; // for whoever loads the page before the next ordinary move
   const live = g.live(R.s.priv, { id: me.id }, b); if (live) send(R, 'live', live);
   if (!R.pubT) R.clients.forEach(r => { const my = myPart(R, r), j = JSON.stringify(my); if (j !== r.my) { r.my = j; sse(r, 'my', my); } });
   return null;
