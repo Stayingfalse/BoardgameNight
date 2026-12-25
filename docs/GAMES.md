@@ -79,7 +79,7 @@ Wrap the file in `(function () { … })();`. The kit draws the setup screen, hos
 Drawing is html strings, patched into the page: only what differs changes, so typed text, focus and running CSS animations survive.
 - `data-k="name"` on siblings that come and go, so they're matched by name.
 - `data-keep` on an element you fill yourself (canvas); its content is then left alone.
-- Buttons: `c.btn('Lock in', 'lock', {pos: 3}, 'pri big')`. Classes: `pri` (the accent), `red`, `green`, `ghost`, `sm`, `big`. `data-sure="Sure?"` in `more` asks for a second tap.
+- Buttons: `c.btn('Lock in', 'lock', {pos: 3}, 'pri big')`. Classes: `pri` (the accent), `red`, `green`, `ghost`, `sm`, `big`. `data-sure="Tap again to …"` in `more` asks for a second tap: the button says that for 7 seconds, so say what the tap does.
 - Typed answers: `<form data-m=clue data-k=cf><input class=field name=clue maxlength=60 autocomplete=off required><button class="btn pri">Send</button></form>`.
 - Ready-made classes: `gkbig` (large text), `gkc` (centred), `gkh` (small grey), `gkrow`, `gkppl` (row of names), `gkwin`, `gkscore`; `GAME_KIT.scores(c, totals, gained)`.
 - **Escape everything people typed** with `c.esc` / `c.n`.

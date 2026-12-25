@@ -53,6 +53,7 @@
   function one(m, n) {
     if (m.nodeType !== 1) { if (m.nodeValue !== n.nodeValue) m.nodeValue = n.nodeValue; return; }
     if (n.hasAttribute('data-keep')) return;
+    if (m._armed) { if (m.dataset.m === n.dataset.m && m.dataset.a === n.dataset.a) return; m._armed = 0; } // waiting for its second tap: leave it be
     for (const { name } of [...m.attributes]) if (!n.hasAttribute(name) && !(name === 'open' && m.nodeName === 'DETAILS') && !(name === 'disabled' && m._busy)) m.removeAttribute(name);
     for (const { name, value } of [...n.attributes]) if (m.getAttribute(name) !== value) { m.setAttribute(name, value); if (name === 'value' && m !== document.activeElement) m.value = value; }
     if (m.nodeName === 'SELECT' && m !== document.activeElement) { kids(m, n); const o = n.querySelector('[selected]'); if (o) m.value = o.value; return; }
@@ -94,6 +95,7 @@
   // result and the overlay's title and winner screens from here, and draws only its own middle part.
   K.play = function (def) {
     const TE = def.teams || {}, T = { el: null, ctx: null, tall: false }; // tall: the overlay's board is about as high as it is wide (c.portrait)
+    const SIT = 'data-sure="Tap again to sit out. You can come back in"';
     const inPlay = d => !!d && d.phase !== 'setup' && d.phase !== 'over';
     // what every drawing function gets. c.d: the game's public data (module.data + phase, opts, endsAt, out, teams…); c.my: this person's private part
     // (on the overlay: what viewers may know, from module.stream); c.id: this person ('' on the overlay)
@@ -139,14 +141,14 @@
       const x = T.ctx; if (!T.el || !x) return; const c = T.c = ctx(x.S, x), d = c.d;
       let h = d.phase === 'setup' ? setup(c) : d.phase === 'over' ? over(c) : inPlay(d) ? def.main(c) : '<p class=muted>Loading…</p>';
       if (inPlay(d)) {
-        if (!c.inGame) h += `<div class=gkrow>${K.btn('Join this game', 'join', null, 'pri')}<span class=gkh>You're watching.</span></div>`;
-        h += c.host ? `<div class=gkhost><span class=gkh>Host</span>${def.hostTools ? def.hostTools(c) : ''}${K.btn('End game', 'end', null, 'sm ghost', 'data-sure="End for everyone?"')}${c.inGame ? K.btn('Sit out', 'out', null, 'sm ghost', 'data-sure="Sit out?"') : ''}</div>`
-          : c.inGame ? `<div class=gkhost>${K.btn('Sit out', 'out', null, 'sm ghost', 'data-sure="Sit out?"')}</div>` : '';
+        if (!c.inGame) h += `<div class=gkrow>${K.btn('Join this game', 'join', null, 'pri')}<span class=gkh>${(d.out || []).includes(c.id) ? 'You\'re sitting out. Come back in whenever you like.' : 'You\'re watching.'}</span></div>`;
+        h += c.host ? `<div class=gkhost><span class=gkh>Host</span>${def.hostTools ? def.hostTools(c) : ''}${K.btn('End game', 'end', null, 'sm ghost', 'data-sure="Tap again to end it for everyone"')}${c.inGame ? K.btn('Sit out', 'out', null, 'sm ghost', SIT) : ''}</div>`
+          : c.inGame ? `<div class=gkhost>${K.btn('Sit out', 'out', null, 'sm ghost', SIT)}</div>` : '';
       } else if (d.phase === 'setup' && c.inGame) h += `<div class=gkhost>${K.btn('Not playing this one', 'out', null, 'sm ghost')}</div>`;
       K.patch(T.body, h);
       if (T.phase !== d.phase) { // a new step starts at its top: a phone scrolled down for the last button would miss it
         const box = T.phase && T.body.closest('.pane'), up = box ? T.body.getBoundingClientRect().top - box.getBoundingClientRect().top - 12 : 0;
-        if (up < 0 && !/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).nodeName)) box.scrollTop += up;
+        if ((up < 0 || up > 0 && inPlay(d) && innerWidth <= 820) && !/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).nodeName)) box.scrollTop += up;
         T.phase = d.phase;
       }
       if (inPlay(d) && def.after) def.after(T.body, c);
@@ -157,7 +159,8 @@
         T.el = document.createElement('div'); T.el.className = `card gkp gk-${def.kind}`; T.el.innerHTML = `<div class=gkp></div>${rules}`; K.dress(T.el, def.look); T.body = T.el.firstChild;
         T.el.onclick = e => {
           const b = e.target.closest('[data-m]'); if (!b || b.disabled || b.nodeName === 'FORM' || !T.el.contains(b)) return;
-          if (b.dataset.sure && !b._armed) { const old = b.textContent; b._armed = true; b.dataset.armed = 1; b.textContent = b.dataset.sure; setTimeout(() => { b._armed = false; delete b.dataset.armed; b.textContent = old; }, 3000); return; }
+          if (b.dataset.sure && !b._armed) { const old = b.textContent, n = b._armed = Date.now(); b.dataset.armed = 1; b.textContent = b.dataset.sure; setTimeout(() => { if (b._armed !== n) return; b._armed = 0; delete b.dataset.armed; b.textContent = old; }, 7000); return; }
+          b._armed = 0; if (b.dataset.armed) { delete b.dataset.armed; T.body._html = ''; draw(); }
           let a = {}; try { a = JSON.parse(b.dataset.a || '{}'); } catch {} send(b.dataset.m, a, b);
         };
         T.el.onsubmit = async e => { const f = e.target.closest('form[data-m]'); if (!f) return; e.preventDefault(); let a = {}; try { a = JSON.parse(f.dataset.a || '{}'); } catch {}

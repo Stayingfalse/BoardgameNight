@@ -115,6 +115,7 @@ module.exports = game({
     },
     move: (g, me, b) => aim(g, me, b, false),
     lock: (g, me, b, now) => aim(g, me, b, true, now),
+    unlock(g, me) { const x = !isTeams(g) && g.phase === 'guessing' && Object.hasOwn(g.guesses, me.id) && g.guesses[me.id]; if (!x) return NO; x.locked = false; }, // changed their mind, while others are still guessing
     side(g, me, b, now) { if (g.phase !== 'side' || me.team === g.turn) return 'It\'s not your call'; if (b.side !== 'left' && b.side !== 'right') return 'Left or right?'; delete g.sides[me.id]; g.sides[me.id] = b.side; sidesIn(g, now); },
   },
   host: {
