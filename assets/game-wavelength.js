@@ -6,9 +6,9 @@
   const deg = p => ((p - 50) * 1.8).toFixed(1);
   const COL = ['#ffd23f', '#5bd1c5', '#ff8fab', '#a6e36b', '#8fb6ff', '#ffa45c', '#d79bff', '#ffe27a', '#7ce0ff', '#ff7d6b', '#b8c4d6', '#7bf0a4'];
   const short = s => s.length > 9 ? s.slice(0, 8) + '…' : s;
-  // With more than five names, each goes on its own plate round the rim, as near its needle as it fits, with a line to it: no two may overlap.
+  // Each name goes on its own plate round the rim, as near its needle as it fits, with a line to it: no two may overlap.
   // Placed from the middle of the crowd outwards, so the ones on the left move left and the ones on the right move right.
-  const CROWD = 5, X0 = -72, X1 = 512, Y0 = -78;
+  const CROWD = 5 /* more names than this: the stream shows points on the plates instead of a list */, X0 = -72, X1 = 512, Y0 = -78;
   const cuts = (a, b) => { const s = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return s(a[0], a[1], b[0]) * s(a[0], a[1], b[1]) < 0 && s(b[0], b[1], a[0]) * s(b[0], b[1], a[1]) < 0; };
   function plates(list, f) {
     const h = f * 1.5, l = [...list].sort((a, b) => a.pos - b.pos), mid = (l.length - 1) / 2, put = [];
@@ -33,18 +33,18 @@
     const nums = o.target == null || !o.teams ? '' : [[-9.5, 2], [-4.5, 3], [0, 4], [4.5, 3], [9.5, 2]].filter(([d]) => o.target + d >= 0 && o.target + d <= 100).map(([d, n]) => { const [x, y] = at(o.target + d, R - 16); return `<text class=wn x=${x} y=${y}>${n}</text>`; }).join('');
     const ticks = Array.from({ length: 21 }, (_, i) => { const [a, b] = at(i * 5, R), [c, d] = at(i * 5, R - (i % 5 ? 6 : 12)); return `<path class=tk d="M${a} ${b}L${c} ${d}"/>`; }).join('');
     const cov = o.cover === 'on' ? 'wlcov' : typeof o.cover === 'number' ? 'wlcov open' : 'wlcov off';
-    const named = (o.needles || []).filter(n => n.label), crowd = named.length > CROWD, f = o.big ? 18 : 16, put = crowd ? plates(named, f) : [];
+    const named = (o.needles || []).filter(n => n.label), crowd = named.length > 0, f = o.big ? 18 : 16, put = crowd ? plates(named, f) : [];
     const an = (n, s) => s == null ? '' : `animation:wlpop .35s ${s.toFixed(2)}s both`;
     const tags = !crowd ? '' : put.map(q => `<path class=wlld data-k="d-${q.n.id}" style="stroke:${q.n.color};${an(q.n, q.n.delay)}" d="M${q.line.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L')}"/>`).join('') + put.map(q => `<g class="wlpl ${q.n.cls || ''}" data-k="t-${q.n.id}" style="${an(q.n, q.n.delay)}"><rect x=${q.x.toFixed(1)} y=${q.y.toFixed(1)} width=${q.nw.toFixed(1)} height=${q.h} style="stroke:${q.n.color}"/><text x=${(q.x + q.nw / 2).toFixed(1)} y=${(q.y + q.h / 2).toFixed(1)} style="font-size:${f}px">${esc(q.n.label)}</text>${q.n.pts != null ? `<g class=wlpt style="${an(q.n, q.n.ptsAt)}"><rect x=${(q.x + q.nw).toFixed(1)} y=${q.y.toFixed(1)} width=${(q.w - q.nw).toFixed(1)} height=${q.h} /><text x=${(q.x + (q.nw + q.w) / 2).toFixed(1)} y=${(q.y + q.h / 2).toFixed(1)} style="font-size:${f}px">+${q.n.pts}</text></g>` : ''}</g>`).join('');
-    const top = o.live ? Y0 - 2 : Math.min(34, ...put.map(q => q.y - 3)), half = o.live ? CX - X0 : Math.max(R + 14, ...put.map(q => Math.max(CX - q.x, q.x + q.w - CX))), vb = crowd ? `${(CX - half - 2).toFixed(0)} ${top.toFixed(0)} ${(half * 2 + 4).toFixed(0)} ${(242 - top).toFixed(0)}` : `0 ${tight ? 34 : 0} 440 ${tight ? 208 : 242}`;
-    const needles = (o.needles || []).map(n => { const tip = R + 12 + (n.i || 0) % 3 * 14;
-      return `<g class="wlnd ${n.cls || ''}" data-k="n-${n.id}" style="--r:${deg(n.pos)}deg;--c:${n.color}${n.delay != null ? `;animation:wlland .5s ${n.delay.toFixed(2)}s both cubic-bezier(.3,1.5,.6,1)` : ''}"><path d="M${CX} ${CY}V${CY - (n.label ? crowd ? R + 8 : tip - 6 : R - 4)}"/>${n.label && !crowd ? `<text x=${CX} y=${CY - tip} style="transform:rotate(${-deg(n.pos)}deg);transform-origin:${CX}px ${CY - tip}px">${esc(n.label)}</text>` : ''}</g>`; }).join('');
+    const top = o.live ? (named.length > CROWD ? Y0 - 2 : -16) : Math.min(34, ...put.map(q => q.y - 3)), half = o.live ? CX - X0 : Math.max(R + 14, ...put.map(q => Math.max(CX - q.x, q.x + q.w - CX))), vb = crowd ? `${(CX - half - 2).toFixed(0)} ${top.toFixed(0)} ${(half * 2 + 4).toFixed(0)} ${(242 - top).toFixed(0)}` : `0 ${tight ? 34 : 0} 440 ${tight ? 208 : 242}`;
+    const needles = (o.needles || []).map(n => `<g class="wlnd ${n.cls || ''}" data-k="n-${n.id}" style="--r:${deg(n.pos)}deg;--c:${n.color}${n.delay != null ? `;animation:wlland .5s ${n.delay.toFixed(2)}s both cubic-bezier(.3,1.5,.6,1)` : ''}"><path d="M${CX} ${CY}V${CY - (n.label ? R + 8 : R - 4)}"/></g>`).join('');
     return `<svg class="wldial${o.mine ? ' mine' : ''}" data-k=dial viewBox="${vb}" ${o.mine ? `data-dial tabindex=0 role=slider aria-label="Your guess" aria-valuemin=0 aria-valuemax=100 aria-valuenow=${o.pos}` : 'role=img aria-label="Dial"'}><defs><clipPath id=wlhalf><rect x=0 y=0 width=440 height=${CY} /></clipPath></defs>
       <path class=rim d="M${CX - R - 8} ${CY}A${R + 8} ${R + 8} 0 0 1 ${CX + R + 8} ${CY}Z"/>${sector(0, 100, 'face')}${bands}${nums}
       <g clip-path="url(#wlhalf)"><g class="${cov}"${typeof o.cover === 'number' ? ` style="animation-delay:${o.cover.toFixed(2)}s"` : ''}><path class=cv d="M${CX - R} ${CY}A${R} ${R} 0 0 1 ${CX + R} ${CY}Z"/><path class=cs d="M${CX - 120} ${CY}A120 120 0 0 1 ${CX + 120} ${CY}M${CX - 70} ${CY}A70 70 0 0 1 ${CX + 70} ${CY}"/></g></g>${ticks}${needles}<circle class=hub cx=${CX} cy=${CY} r=16 />${tags}</svg>`;
   }
-  const ends = s => s ? `<div class=wlends data-k=ends><span>${esc(s[0])}</span><span>${esc(s[1])}</span></div>` : '';
-  const face = (o, s) => `<div class=wlface data-k=face>${dial(o)}${ends(s)}</div>`;
+  // o.told: the target as a number, o.toldAt seconds from now. o.fit: something to tap comes under the dial, so on a phone it leaves room for that
+  const ends = (s, o) => s ? `<div class=wlends data-k=ends><span>${esc(s[0])}</span>${o.told != null ? `<b class=wltg style="animation:wlpop .4s ${o.toldAt.toFixed(2)}s both">Target ${o.told}</b>` : ''}<span>${esc(s[1])}</span></div>` : '';
+  const face = (o, s) => `<div class="wlface${o.fit ? ' wlfit' : ''}" data-k=face>${dial(o)}${ends(s, o)}</div>`;
 
   // ---- this page's own dial
   const L = { key: '', pos: 50, drag: false, sent: 0, t: null, mineAt: 0, rkey: '', r0: 0 };
@@ -72,18 +72,20 @@
   function revealDial(c) {
     const { r, at } = timing(c), needles = [];
     if (r.got) needles.push({ id: 'team', pos: r.dial, color: c.teamColor(r.team), cls: 'team', delay: at(.3) });
-    else { const l = Object.entries(r.guesses).sort((a, b) => a[1] - b[1]), step = Math.min(.5, 2.6 / Math.max(1, l.length)); l.forEach(([id, pos], i) => needles.push({ id, pos, label: short(c.name(id)), color: color(c, id), i, delay: at(.3 + i * step), ...(c.room ? {} : { pts: r.scores.guessers[id].total, ptsAt: at(6.6) }) }));
+    else { const l = Object.entries(r.guesses).sort((a, b) => a[1] - b[1]), step = Math.min(.5, 2.6 / Math.max(1, l.length)); l.forEach(([id, pos], i) => needles.push({ id, pos, label: short(c.name(id)), color: color(c, id), i, delay: at(.3 + i * step), ...(c.room || l.length <= CROWD ? {} : { pts: r.scores.guessers[id].total, ptsAt: at(6.6) }) }));
       if (r.scores.avg != null) needles.push({ id: 'avg', pos: r.scores.avg, color: '#fff', cls: 'avg', delay: at(3.5) }); }
-    return face({ target: r.target, teams: !!r.got, needles, cover: at(4.8), big: c.room }, r.spectrum);
+    return face({ target: r.target, teams: !!r.got, needles, cover: at(4.8), big: c.room, told: r.target, toldAt: at(6.2) }, r.spectrum);
   }
   const later = (s, html, k) => `<div class=wllate data-k="${k}" style="animation-delay:${s.toFixed(2)}s">${html}</div>`;
   function points(c) {
-    const { r, at } = timing(c), row = (id, n, why) => `<div class="${id === c.id ? 'me' : ''}"><b>${c.n(id)}</b>${c.room ? `<span class=gkh>${why}</span>` : ''}<i class=d>+${n}</i></div>`;
+    const { r, at } = timing(c), all = c.room && c.d.phase === 'scores' ? c.d.totals : null, row = (id, n, why) => `<div class="${id === c.id ? 'me' : ''}" data-k="r${esc(id)}"><b>${c.n(id)}</b>${c.room ? `<span class=gkh>${why}</span>` : ''}${n == null ? '' : `<i class=d>+${n}</i>`}${all ? `<i class=wltt>${all[id] || 0}</i>` : ''}</div>`;
     if (r.got) { const o = r.team === 'red' ? 'blue' : 'red'; return later(at(6.6), `<div class=gkscore><div><b class=wltm style="--c:${c.teamColor(r.team)}">${esc(c.teamName(r.team))}</b><span class=gkh>${r.got[r.team] === 4 ? 'Bullseye!' : r.got[r.team] ? 'On target' : 'Missed'}</span><i class=d>+${r.got[r.team]}</i></div>
       <div><b class=wltm style="--c:${c.teamColor(o)}">${esc(c.teamName(o))}</b><span class=gkh>${r.side ? 'said ' + r.side + (r.right ? ', and were right' : '') : 'made no call'}</span><i class=d>+${r.got[o]}</i></div></div>`, 'pts'); }
     const g = Object.entries(r.scores.guessers).sort((a, b) => b[1].total - a[1].total), s = r.scores.giver;
     if (!c.room && g.length > CROWD) return later(at(6.6), `<div class=wlgv>${c.n(r.giver)} gave the clue <b>+${s.total}</b></div>`, 'pts'); // the others' points are on their plates
-    return later(at(6.6), `<div class=gkscore>${g.map(([id, x]) => row(id, x.total, `${r.guesses[id]} · ${x.own === 4 ? 'bullseye' : x.own + ' own'}${x.bonus ? ' + ' + x.bonus + ' group' : ''}`)).join('')}${row(r.giver, s.total, `clue giver${s.together ? ' · +' + s.together + ' for guesses close together' : ''}`)}</div>`, 'pts');
+    const rows = [...g.map(([id, x]) => [id, x.total, `guessed ${r.guesses[id]}${x.own === 4 ? ', bullseye' : ''}${x.bonus ? ` · ${x.own} + ${x.bonus} for the average` : ''}`]), [r.giver, s.total, `gave the clue${s.together ? ` · ${s.sum} + ${s.together} for close guesses` : ''}`]];
+    if (all) { for (const id in all) if (!rows.some(x => x[0] === id)) rows.push([id, null, 'not in this round']); rows.sort((a, b) => (all[b[0]] || 0) - (all[a[0]] || 0)); } // between rounds one list does it: this round's points and the total
+    return later(at(6.6), `<div class=gkscore>${rows.map(x => row(...x)).join('')}</div>${c.room && r.scores.avg != null ? `<p class=gkh>The dashed line is the average of all guesses: ${r.scores.avg}.</p>` : ''}`, 'pts');
   }
   const gained = c => { const r = c.d.last; if (!r) return {}; return r.got || { ...Object.fromEntries(Object.entries(r.scores.guessers).map(([id, x]) => [id, x.total])), [r.giver]: r.scores.giver.total }; };
   const revealHead = c => { const { r } = timing(c); return `<div class="gkc gkh" data-k=rh>${c.n(r.giver)}'s clue</div><div class="gkbig gkc" data-k=clue>“${esc(r.clue)}”</div>`; };
@@ -98,27 +100,33 @@
     if (tm) needles.push({ id: 'team', pos: aim ? L.pos : d.dial, color: c.teamColor(d.turn), cls: 'team' });
     else if (giver) Object.entries(c.my.guesses || {}).forEach(([id, x], i) => needles.push({ id, pos: x.pos, label: short(c.name(id)) + (x.locked ? ' ✓' : ''), color: color(c, id), i, cls: x.moved || x.locked ? '' : 'idle' }));
     else if (c.room && c.my) needles.push({ id: 'me', pos: aim ? L.pos : c.my.pos, color: '#ffd23f', cls: 'team' });
-    return face({ target: giver ? c.my.target : null, teams: tm, needles, cover: giver ? 'off' : 'on', mine: aim, pos: L.pos, live: true, big: c.room }, d.spectrum);
+    return face({ target: giver ? c.my.target : null, teams: tm, needles, cover: giver ? 'off' : 'on', mine: aim, fit: aim, pos: L.pos, live: true, big: c.room }, d.spectrum);
   }
   const giverLine = (c, x) => `<div class="gkc gkh" data-k=who>${x}</div>`;
   const lockedLine = c => `<div class="gkppl gkc" data-k=lk>${c.d.guessers.map(id => `<span class="${c.d.locked.includes(id) ? 'wlok' : ''}" data-k="l${esc(id)}">${c.d.locked.includes(id) ? '✓ ' : ''}${c.n(id)}</span>`).join('')}</div>`;
   const teamTag = (c, k) => `<b class=wltm style="--c:${c.teamColor(k)}">${esc(c.teamName(k))}</b>`;
   const sideLine = c => { const o = c.d.turn === 'red' ? 'blue' : 'red', v = Object.entries(c.d.sides); return `<div class="gkppl gkc" data-k=sv>${c.ids.filter(i => c.team(i) === o).map(i => { const x = v.find(y => y[0] === i); return `<span class="${x ? 'wlok' : ''}">${c.n(i)}${x ? x[1] === 'left' ? ' ◀' : ' ▶' : '…'}</span>`; }).join('')}</div>`; };
 
+  // 'Round 2 of 8' when the end is known: this round and the clues still owed
+  const roundOf = c => { const d = c.d, o = d.opts, left = o.mode === 'solo' && o.goal === 'clues' ? c.ids.reduce((n, id) => n + Math.max(0, o.clues - ((d.turns || {})[id] || 0)), 0) : null;
+    return `Round ${d.round}${left != null ? ' of ' + (d.round + left) : ''}`; };
   function main(c) {
     const d = c.d, tm = d.opts.mode === 'teams', giver = d.giver === c.id && c.inGame, clock = d.endsAt && d.phase !== 'reveal' ? c.clock(d.endsAt) : '';
-    const head = `<div class=gkrow data-k=hd><span class=pill>Round ${d.round}</span>${tm ? teamTag(c, d.turn) + '<span class=gkh>' + (d.phase === 'scores' ? 'is up next' : 'has the dial') + '</span>' : ''}<span style="flex:1"></span>${clock && d.phase !== 'scores' ? clock : ''}</div>`;
+    const says = d.phase === 'guessing' || d.phase === 'side' ? `<span class="gkh wlwho">${c.n(d.giver)}'s clue</span>` : '';
+    const head = `<div class=gkrow data-k=hd><span class=pill>${roundOf(c)}</span>${tm ? '' : says}${tm ? teamTag(c, d.turn) + '<span class=gkh>' + (d.phase === 'scores' ? 'is up next' : 'has the dial') + '</span>' : ''}<span style="flex:1"></span>${clock && d.phase !== 'scores' ? clock : ''}</div>`;
     let h = head;
     if (d.phase === 'cluing') {
       if (giver && c.my && !c.my.spectrum) h += `<h3>You're the clue giver. Pick a spectrum:</h3>${c.my.options.map((s, i) => c.btn(`${esc(s[0])} ↔ ${esc(s[1])}`, 'pick', { i }, 'big')).join('')}`;
-      else if (giver && c.my) h += `<p class="gkc">Only you can see the target. Give a clue that sits right there.</p>${face({ target: c.my.target, teams: tm, cover: 'off' }, c.my.spectrum)}<form data-m=clue data-k=cf><input class=field name=clue maxlength=120 placeholder="Your clue" autocomplete=off required><button class="btn pri">Give the clue</button></form>`;
+      else if (giver && c.my) h += `<p class="gkc">Only you see the target. Give a clue for it.</p>${face({ target: c.my.target, teams: tm, cover: 'off', fit: true }, c.my.spectrum)}<form class=wlact data-m=clue data-k=cf><input class=field name=clue maxlength=120 placeholder="Your clue" autocomplete=off required><button class="btn pri">Give the clue</button></form>`;
       else h += `<div class="gkbig gkc" data-k=think>${c.n(d.giver)} is thinking of a clue<span class=dots></span></div>${face({ cover: 'on' }, null)}`;
     } else if (d.phase === 'guessing') {
       const aim = canAim(c);
-      h += giverLine(c, `${c.n(d.giver)}'s clue`) + `<div class="gkbig gkc" data-k=clue>“${esc(d.clue)}”</div>${guessDial(c)}`;
-      if (aim) h += `<div class="gkrow gkc" data-k=aim><button type=button class="btn" data-step=-1 aria-label="One left">−1</button><b class=wlnum>${L.pos}</b><button type=button class="btn" data-step=1 aria-label="One right">+1</button>${c.btn(tm ? 'Lock in for the team' : 'Lock in', 'lock', { pos: L.pos }, 'pri big')}</div>${tm ? '<p class="gkh gkc">Talk it over: your whole team moves the same dial.</p>' : ''}`;
+      h += (tm ? giverLine(c, `${c.n(d.giver)}'s clue`) : '') + `<div class="gkbig gkc" data-k=clue>“${esc(d.clue)}”</div>${guessDial(c)}`;
+      if (aim) h += `<div class="gkrow gkc wlact" data-k=aim><button type=button class="btn" data-step=-1 aria-label="One left">−1</button><b class=wlnum>${L.pos}</b><button type=button class="btn" data-step=1 aria-label="One right">+1</button>${c.btn(tm ? 'Lock in for the team' : 'Lock in', 'lock', { pos: L.pos }, 'pri big')}</div>${tm ? '<p class="gkh gkc">Talk it over: your whole team moves the same dial.</p>' : ''}`;
       else if (giver) h += '<p class="gkh gkc">You can see everyone\'s dial. Keep a straight face!</p>';
       else if (tm && c.inGame) h += `<p class="gkh gkc">${c.team(c.id) === d.turn ? '' : 'When they lock in, your team says if the target is left or right of the needle.'}</p>`;
+      else if (!tm && c.my && c.my.locked) h += `<div class="gkrow gkc wlact" data-k=un><span>Locked in at <b>${c.my.pos}</b></span>${c.btn('Change it', 'unlock', null, 'sm')}</div>`;
+      else if (!tm && c.inGame) h += '<p class="gkc" data-k=late><b>You\'re in from the next round.</b></p>';
       if (!tm) h += lockedLine(c);
     } else if (d.phase === 'side') {
       h += giverLine(c, `${c.n(d.giver)}'s clue`) + `<div class="gkbig gkc" data-k=clue>“${esc(d.clue)}”</div>${guessDial(c)}`;
@@ -126,8 +134,8 @@
       h += sideLine(c);
     } else if (d.phase === 'reveal') h += revealHead(c) + revealDial(c) + points(c);
     else {
-      if (d.last) h += revealHead(c) + revealDial(c) + points(c) + `<h3 data-k=sh>Scores</h3>${K.scores(c, d.totals, gained(c))}`; else h += '<p>That round was dropped. Nobody scores.</p>';
-      h += c.host ? `<div class=gkrow data-k=nx>${c.btn('Next round', 'next', null, 'pri big', d.short ? 'disabled' : '')}${d.endsAt ? `<span class=gkh>or by itself in ${c.clock(d.endsAt)}</span>` : ''}</div>` : `<p class=gkh>${d.endsAt ? 'Next round in ' + c.clock(d.endsAt) : 'Waiting for a host to start the next round.'}</p>`;
+      if (d.last) h += revealHead(c) + revealDial(c) + points(c) + (tm ? `<h3 data-k=sh>Scores</h3>${K.scores(c, d.totals, gained(c))}` : ''); else h += '<p>That round was dropped. Nobody scores.</p>';
+      h += c.host ? `<div class="gkrow wlact" data-k=nx>${c.btn('Next round', 'next', null, 'pri big', d.short ? 'disabled' : '')}${d.endsAt ? `<span class=gkh>or by itself in ${c.clock(d.endsAt)}</span>` : ''}</div>` : `<p class=gkh>${d.endsAt ? 'Next round in ' + c.clock(d.endsAt) : 'Waiting for a host to start the next round.'}</p>`;
       if (d.short) h += `<p class=gkh>${esc(d.short)}.</p>`;
     }
     return h;
@@ -148,16 +156,19 @@
     pitch: 'One player sees where the target is on the dial and gives a clue. Everyone else turns the dial to where they think it was.',
     look: { gnd: '#f07f5e', ink: '#2a1040', dim: '#6a2340', bg2: '#ffe3cf', bg3: '#f9b594', line: '#d9603f', frame: '#ffe3cf', accent: '#3a1a5e', on: '#ffe3cf', green: '#0f6b62', red: '#a3122d', font: ['Bowlby One', 'bowlby-one'], cw: .76,
       scene: K.scene((W, H) => { const y = H * (H > W ? .8 : .99), m = Math.max(W, H) * 1.1; return `<path fill="#f07f5e" d="M0 0H${W}V${H}H0z"/>` + [1, .86, .72, .58, .44].map((k, i) => `<circle cx=${W / 2} cy=${y} r=${m * k} fill="${['#ee7655', '#f1886a', '#ee7a5a', '#f39277', '#f07f5e'][i]}"/>`).join(''); }) },
-    rules: ['One player is the clue giver. They see a hidden target on a dial between two opposites, like Cold ↔ Hot, and give one clue that sits right there.', 'Everyone else turns their dial to where they think the clue belongs, and locks it in.',
-      '<b>Everyone for themselves:</b> 4 points for an exact hit, 3 within 5, 2 within 10, 1 within 20. The average of all guesses scores the same way for every guesser. The clue giver gets what the guessers got, plus up to 5 when the guesses are close together.',
+    rules: ['One player is the clue giver. They see a hidden target on a dial from 0 to 100 between two opposites, like Cold ↔ Hot, and give one clue that sits right there.', 'Everyone else turns their dial to where they think the clue belongs, and locks it in. You can change it until everyone has.',
+      '<b>Everyone for themselves:</b> 4 points for an exact hit, 3 within 5, 2 within 10, 1 within 20. The average of all guesses scores the same way for every guesser. The clue giver gets everything the guessers scored with their own guesses (not the average), plus up to 5 when the guesses are close together.',
       '<b>Two teams:</b> the clue giver\'s team shares one dial and scores 4, 3 or 2 for landing in the target\'s wedges. The other team then says whether the target is left or right of the needle, for 1 point. First to 10 wins; the team that goes second starts with 1. A team that scores 4 and is still behind goes again.'],
     css: `.wlface{width:min(100%,620px);margin:0 auto}.wldial{display:block;width:100%;height:auto;overflow:visible}.wldial.mine{touch-action:none;cursor:grab;outline:0}.wldial.mine:focus-visible .rim{stroke:var(--amber)}
 .wldial .rim{fill:#2a1040}.wldial .face{fill:#fff3df}.wldial .b1{fill:#ffe08a}.wldial .b2{fill:#ffc31f}.wldial .b3{fill:#ff7a3d}.wldial .b4{fill:#e0245e}.wldial .wn{fill:#2a1040;font:13px var(--disp);text-anchor:middle;dominant-baseline:middle}
 .wldial .cv{fill:#4a2475}.wldial .cs{fill:none;stroke:#5c3190;stroke-width:14}.wldial .tk{stroke:#2a1040;stroke-width:1.5;opacity:.5}.wldial .hub{fill:#e0245e;stroke:#2a1040;stroke-width:5}
 .wlcov{transform-origin:220px 220px;transition:transform .9s cubic-bezier(.5,0,.3,1)}.wlcov.off{transform:rotate(180deg)}.wlcov.open{animation:wlopen 1.6s both cubic-bezier(.7,0,.2,1)}@keyframes wlopen{from{transform:none}18%{transform:rotate(-3deg)}to{transform:rotate(180deg)}}
 .wlnd{transform-origin:220px 220px;transform:rotate(var(--r));transition:transform .12s linear}.wlnd path{stroke:var(--c);stroke-width:4;stroke-linecap:round;filter:drop-shadow(0 1px 1px rgba(0,0,0,.7))}.wlnd.team path{stroke-width:7}.wlnd.avg path{stroke-dasharray:3 7}.wlnd.idle{opacity:.35}.wldial.mine .wlnd{transition:none}
-.wlnd text{fill:#fff;font:800 12px var(--font);text-anchor:middle;paint-order:stroke;stroke:#2a1040;stroke-width:4.5px}@keyframes wlland{from{opacity:0;transform:rotate(calc(var(--r) - 40deg)) scaleY(.2)}to{opacity:1;transform:rotate(var(--r))}}
+@keyframes wlland{from{opacity:0;transform:rotate(calc(var(--r) - 40deg)) scaleY(.2)}to{opacity:1;transform:rotate(var(--r))}}
 .wlld{fill:none;stroke-width:3;stroke-linecap:round}.wlpl rect{fill:#2a1040;stroke-width:2.5}.wlpl text{fill:#fff3df;font-weight:800;font-family:var(--font);text-anchor:middle;dominant-baseline:central}.wlpl.idle{opacity:.5}.wlpl .wlpt rect{fill:#ffc31f}.wlpl .wlpt text{fill:#2a1040}@keyframes wlpop{from{opacity:0}}.wlgv{font-size:1.9em;font-weight:700}.wlgv b{font:1.15em var(--disp);color:var(--gain,var(--green));margin-left:.3em}
+.wlact{position:sticky;bottom:-8px;background:var(--gnd);padding:6px 0 8px;z-index:2}.wltg{flex:none;align-self:center;color:var(--accent,#3a1a5e);font:400 .85em/1.1 var(--disp);background:#ffc31f;padding:.25em .5em}.gkscore .wltt{min-width:1.6em;text-align:right}
+#gmb .wltg{font-size:2em}#gmb.tall .wltg{font-size:1.4em}#gmb.tall .wlends{gap:.6em}#gmb.tall .wlends:has(.wltg) span{font-size:1.75em}
+@media(max-width:820px){.gk-wavelength .gkp{gap:10px}.gkp .wlfit{width:max(190px,min(100%,(62dvh - 262px) * 2.1))}body.host .gkp .wlfit{width:max(190px,min(100%,(62dvh - 312px) * 2.1))}}
 .wlends{display:flex;justify-content:space-between;gap:16px;font:clamp(16px,4cqw,24px)/1.05 var(--disp);margin-top:4px}.wlends span:last-child{text-align:right}.wlnum{font-size:34px;min-width:2.2em;text-align:center;font-variant-numeric:tabular-nums}.wlok{background:var(--green)!important;color:#fff}
 .wltm{border-bottom:.22em solid var(--c)}.wllate{animation:wllate .6s both}@keyframes wllate{from{opacity:0;transform:translateY(12px)}}
 #gmb .wlface{flex:1;min-height:0;width:100%;max-width:none;display:flex;flex-direction:column;align-items:center}#gmb .wldial{flex:1;min-height:0;width:100%;max-height:none}#gmb .wlends{flex:none;width:min(100%,46em);font-size:1em;align-items:baseline}#gmb .wlends span{font-size:2.5em;line-height:1.05}#gmb.tall .wlends span{font-size:2em}

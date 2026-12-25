@@ -36,7 +36,7 @@ html,body{height:100%;overflow:hidden}
 @media(max-width:520px){#bar .rn{display:none}}
 /* a game played here that asks for room (module.wide: Secret Hitler): the game gets two thirds, the cameras one third */
 body.wide #side{width:66.667%}body.wide #pGame{container-type:inline-size}
-@media(max-width:820px){body.wide #side{width:auto}body.wide #stage{height:38vh;height:38dvh}}
+@media(max-width:820px){body.wide #side{width:auto}body.wide #stage{height:38vh;height:38dvh}body.wide:not(.host) #tabs{display:none}} /* players have only the one tab: no need to show it */
 .tabs{display:flex;gap:4px;padding:8px 10px 0;border-bottom:1px solid var(--line)}
 .tabs button{border:0;background:none;color:var(--dim);font-weight:700;padding:9px 12px;border-bottom:2px solid transparent;cursor:pointer;position:relative}
 .tabs button.on{color:var(--ink);border-bottom-color:var(--amber)}

@@ -27,7 +27,7 @@ test('three players to start; host moves are the host\'s', () => {
   const { g, ok, no } = game(['a', 'b']); no('a', { move: 'start' }); ok('c', { move: 'join' }); no('b', { move: 'start' }, false); ok('a', { move: 'start' });
   assert.equal(g.phase, 'cluing'); assert.equal(g.round, 1); no('a', { move: 'opts', goal: 'points' }); no('q', { move: 'pick', i: 0 }); no('a', { move: 'toString' });
 });
-test('a round: only the clue giver clues, only guessers guess, locked is final', () => {
+test('a round: only the clue giver clues, only guessers guess, a locked dial stays put', () => {
   const x = game(), { g, ok, no } = x; ok('a', { move: 'start' }); assert.equal(g.giver, 'a');
   no('b', { move: 'pick', i: 0 }); no('a', { move: 'clue', clue: 'early' }); no('a', { move: 'pick', i: 2 }); ok('a', { move: 'pick', i: 1 }); no('a', { move: 'pick', i: 0 });
   no('a', { move: 'clue', clue: ' \n ' }); ok('a', { move: 'clue', clue: 'x'.repeat(200) }); assert.equal(g.clue.length, 120);
@@ -35,6 +35,12 @@ test('a round: only the clue giver clues, only guessers guess, locked is final',
   ok('b', { move: 'move', pos: 140 }); assert.equal(g.guesses.b.pos, 100); ok('b', { move: 'lock' }); no('b', { move: 'move', pos: 3 });
   ok('c', { move: 'lock', pos: 10 }); assert.equal(g.phase, 'guessing'); ok('d', { move: 'lock', pos: 20 }); assert.deepEqual(W.view(g).data.totals, {}); x.shown(); assert.equal(g.phase, 'scores');
   assert.deepEqual(g.history[0].guesses, { b: 100, c: 10, d: 20 });
+});
+test('locked in too early: change it while others are still guessing', () => {
+  const x = game(), { g, ok, no } = x; ok('a', { move: 'start' }); x.clue(); no('a', { move: 'unlock' }); no('zz', { move: 'unlock' });
+  ok('b', { move: 'lock', pos: 10 }); ok('b', { move: 'unlock' }); assert.deepEqual(W.view(g).data.locked, []); assert.ok(W.view(g).active.includes('b'));
+  ok('c', { move: 'lock', pos: 20 }); ok('d', { move: 'lock', pos: 30 }); assert.equal(g.phase, 'guessing'); // b is guessing again
+  ok('b', { move: 'lock', pos: 12 }); no('b', { move: 'unlock' }); x.shown(); assert.equal(g.history[0].guesses.b, 12);
 });
 test('time runs out: a moved dial counts, an untouched one sits out', () => {
   const x = game(), { g, ok } = x; ok('a', { move: 'start' }); x.clue(); ok('b', { move: 'move', pos: 44 }); ok('c', { move: 'lock' }); // locking 50 on purpose counts

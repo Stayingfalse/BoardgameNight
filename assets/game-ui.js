@@ -146,7 +146,7 @@
       K.patch(T.body, h);
       if (T.phase !== d.phase) { // a new step starts at its top: a phone scrolled down for the last button would miss it
         const box = T.phase && T.body.closest('.pane'), up = box ? T.body.getBoundingClientRect().top - box.getBoundingClientRect().top - 12 : 0;
-        if (up < 0 && !/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).nodeName)) box.scrollTop += up;
+        if ((up < 0 || up > 0 && inPlay(d) && innerWidth <= 820) && !/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).nodeName)) box.scrollTop += up;
         T.phase = d.phase;
       }
       if (inPlay(d) && def.after) def.after(T.body, c);
