@@ -107,7 +107,7 @@ body.wide #side{width:66.667%}body.wide #pGame{container-type:inline-size}
 .hostOnly{display:none}body.host .hostOnly{display:revert}body.host .tabs .hostOnly{display:inline-block}
 /* phones: tight grid, thin frames, and the name in a strip along the tile's bottom edge (the frame's colour) so it never covers a face */
 @media(max-width:820px){#cams{inset:4px}.cam{border-radius:7px}.cam.tm{border-width:2px}
-.cam video,.cam .face{height:auto;bottom:var(--band)}.cam{--band:17px}
+.cam video,.cam .face{height:calc(100% - var(--band));bottom:auto}.cam{--band:17px}
 .cam .tag{left:0;right:0;bottom:0;height:var(--band);gap:0;background:var(--line);padding:0 2px;text-shadow:0 1px 2px rgba(0,0,0,.6)}.cam.tm .tag{background:var(--tc)}
 .cam.turn .tag{background:var(--amber);color:#1b1404;text-shadow:none}
 .tag>span{background:none!important;padding:0 4px;border-radius:0;font-size:11px;line-height:var(--band);gap:4px;color:inherit!important}

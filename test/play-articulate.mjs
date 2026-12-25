@@ -9,7 +9,7 @@ function game(N = 4, opts = {}, started = true) {
   const g = A.create(), ids = 'abcdefghijkl'.slice(0, N).split(''), G = { g, ids,
     ok: (id, move, b = {}, host = true, now = T0) => assert.equal(A.act(g, P(id), { move, ...b }, host, now), null, move),
     no: (id, move, b = {}, host = true, now = T0) => assert.equal(typeof A.act(g, P(id), { move, ...b }, host, now), 'string', move + ' should be refused'),
-    of: t => g.players.filter(p => p.team === t && !p.out).map(p => p.id), get d() { return g.describers[0]; }, get opp() { return g.players.find(p => !p.out && p.team !== g.at).id; }, get mate() { return g.players.find(p => !p.out && p.team === g.at && !g.describers.includes(p.id)).id; },
+    of: t => g.players.filter(p => p.team === t && !p.out).map(p => p.id), get d() { return g.describers[0]; }, get opp() { return g.players.find(p => !p.out && p.team !== g.at)?.id; }, get mate() { return g.players.find(p => !p.out && p.team === g.at && !g.describers.includes(p.id)).id; },
     turn(words, now = T0) { this.ok(this.d, 'go', {}, false, now); for (let i = 0; i < words; i++) this.ok(this.d, 'got', { n: g.n }, false, now); },
     time() { assert.equal(A.tick(g, g.endsAt - 1), false); assert.equal(A.tick(g, g.endsAt), true); }, secret() { return g.card && g.card.word; }, clean };
   // the word under way is nowhere public, and only with the right people
@@ -110,7 +110,7 @@ test('whole random games, saved and loaded, people coming and going', () => {
       if (i % 50 === 0) assert.deepEqual(JSON.parse(JSON.stringify(g)), g);
       const t = g.at, d = g.describers[0], act = (id, move, b) => A.act(g, P(id), { move, ...b }, true, now), r = Math.random(); G.clean();
       if (r < .01) act(R(G.ids), 'out'); else if (r < .04) act(R(G.ids), 'join');
-      else if (g.phase === 'ready') act(d, 'go'); else if (g.phase === 'describing') { if (r < .1) act(G.opp, 'foul'); else if (r < .7) act(d, 'got', { n: g.n }); else if (r < .8) act(d, 'pass', { n: g.n }); else A.tick(g, now = g.endsAt); }
+      else if (g.phase === 'ready') act(d, 'go'); else if (g.phase === 'describing') { if (r < .1 && G.opp) act(G.opp, 'foul'); else if (r < .7) act(d, 'got', { n: g.n }); else if (r < .8) act(d, 'pass', { n: g.n }); else A.tick(g, now = g.endsAt); }
       else if (g.phase === 'control') act(d, 'won', { n: g.n, team: R([t, t, G.opp && g.players.find(p => p.id === G.opp).team]) }); else if (g.phase === 'bonus') act(R(G.of(t)), 'bonus', { team: R(Object.keys(g.pos)) }); else if (g.phase === 'wait') act(R(G.ids), 'join'); else A.tick(g, now = g.endsAt);
       for (const p of Object.values(g.pos)) assert.ok(p >= 0 && p <= 24); if (g.phase !== 'wait' && g.phase !== 'over' && !['recap'].includes(g.phase)) assert.ok(G.of(g.at).length, g.phase); if (['ready', 'describing', 'control'].includes(g.phase)) assert.ok(g.describers.length);
     }
