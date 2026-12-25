@@ -1,0 +1,20 @@
+// Games played in the room, over the real server: private parts reach only their owner, timers, restart, leaving. node test/play-server.mjs
+import assert from 'node:assert/strict'; import { server, room, sleep } from './play-lib.mjs';
+const srv = await server({ PLAY_AWAY: '1' }); let r = await room(['Ann', 'Bob', 'Cat', 'Dan']); const ok = m => console.log('ok ' + m);
+const T = async (i, m, a) => assert.equal(await r.move(i, m, a), null, m), play = async () => (await r.pub()).table.play;
+assert.ok((await r.pub()).gm.some(g => g.kind === 'wavelength' && g.native)); assert.equal((await r.host('playNew', { kind: 'nope' })).code, 409);
+await r.open('wavelength'); await r.join(); assert.equal((await play()).phase, 'setup'); assert.equal((await r.pub()).seats.length, 4);
+assert.ok(await r.move(1, 'start')); await T(0, 'start'); let d = await play(), g = r.people.findIndex(p => p.id === d.giver); const others = [0, 1, 2, 3].filter(i => i !== g);
+assert.equal(r.my(g).options.length, 2); assert.equal(r.my(others[0]), null); assert.equal(r.stream(), null);
+await T(g, 'pick', { i: 1 }); const target = r.my(g).target; assert.ok(target >= 0); assert.equal(r.stream().target, target); for (const i of others) assert.equal(r.my(i), null);
+await T(g, 'clue', { clue: 'soup' }); assert.equal(r.stream(), null); await T(others[0], 'move', { pos: 33 }); await sleep(80);
+assert.equal(r.my(g).guesses[r.people[others[0]].id].pos, 33); assert.equal(r.my(others[0]).pos, 33); assert.equal(r.my(others[1]).pos, 50); assert.equal(r.stream(), null);
+const raw = JSON.stringify(await r.pub()); assert.ok(!/"target":|"priv"|"kept"|"guesses"|"options":\[\[/.test(raw)); assert.ok(!/"target":|"priv"|"kept"|"my":/.test(r.seen), 'a page without a key never hears the target'); ok('secrets: only the clue giver and the overlay');
+await sleep(600); r.close(); await srv.restart(); r.listen(); await sleep(300); d = await play(); assert.equal(d.phase, 'guessing'); assert.equal(r.my(g).target, target); assert.equal(r.my(others[0]).pos, 33); ok('a restart carries on');
+for (const i of others) await T(i, 'lock', { pos: 40 + i }); d = await play(); assert.equal(d.phase, 'reveal'); assert.equal(d.found.target, target); assert.equal((await r.pub()).table.status, 'playing');
+await sleep(9300); assert.equal((await play()).phase, 'scores'); ok('the reveal ends by itself');
+assert.equal((await r.host('finish')).ok, true); let s = await r.pub(); assert.equal(s.games.length, 1); assert.equal(s.table.status, 'finished'); assert.ok(s.games[0].standings.some(x => x.rank === 1 && x.personId)); ok('ending records it in tonight\'s list');
+await T(0, 'again'); s = await r.pub(); assert.equal(s.table.play.phase, 'setup'); await T(0, 'start'); assert.ok(await r.move(0, 'end', { match: '1' })); await T(0, 'end'); s = await r.pub(); assert.equal(s.games.length, 1); ok('nothing scored: not listed');
+await T(0, 'again'); await r.host('remove', { id: r.people[3].id }); assert.equal((await r.pub()).seats.length, 3); await r.host('nextGame'); s = await r.pub(); assert.equal(s.table, null);
+await r.open('wavelength'); await r.move(1, 'join'); r.close(); await sleep(1800); s = await r.pub(); assert.equal(s.seats.length, 0); ok('people whose page is closed sit out');
+await srv.stop(); console.log('all passed'); process.exit(0);

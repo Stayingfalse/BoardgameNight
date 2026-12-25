@@ -2,6 +2,7 @@ FROM node:22-alpine
 WORKDIR /app
 COPY *.js *.html ./
 COPY assets ./assets
+COPY play ./play
 RUN mkdir /data && chown node:node /data
 USER node
 ENV DATA_DIR=/data PORT=3000
