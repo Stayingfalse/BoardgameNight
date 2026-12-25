@@ -9,6 +9,8 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}    # optional: turns on /admin (list and close rooms)
       MAX_ROOMS: ${MAX_ROOMS:-50}
       MAX_ROOMS_PER_IP: ${MAX_ROOMS_PER_IP:-3}
+      NAMED_IDLE: ${NAMED_IDLE:-10800}
+      PLAY_AWAY: ${PLAY_AWAY:-90}
       ROOM_SIZE: ${ROOM_SIZE:-12}
       BGA_USERNAME: ${BGA_USERNAME:-}        # the BGA account the server signs in with to follow turns (a spare one that never plays)
       BGA_PASSWORD: ${BGA_PASSWORD:-}

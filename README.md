@@ -4,7 +4,10 @@ Play Board Game Arena together on camera, and stream it.
 
 - **Host a room** at the start page: you get a code like `KQ7-M2X` and a link, or pick the link yourself (`/r/Benwell`) so your links and
   OBS sources stay the same every week. A named room closes 3 hours after everyone leaves; opening its link again offers to create it. Friends join with it and you let them in.
-- **Pick the game:** Board Game Arena, Codenames or Secret Hitler. The first two ask for a link; Secret Hitler is played right in the room.
+- **Pick the game:** Board Game Arena and Codenames ask for a link; everything else is played right in the room, on each person's own page.
+- **Party games in the room**, nothing to install or sign up for: Wavelength (everyone for themselves, or teams), Werewords, Insider, Two Rooms and a Boom
+  (the call really splits in two), Spyfall, Just One, Articulate, Hues & Clues, No More Jockeys and A Fake Artist Goes to New York. People can join
+  and leave as they like, secrets go only to the page they belong to, and each game has its own board on the stream.
 - **Post the BGA table link.** Everyone gets an "Open table on BGA" button (BGA can't be embedded, so it opens in a tab).
 - **Claim your seat.** Each player taps their BGA name, so everyone can see whose turn it is: a ring on their camera, "Your turn" on their phone.
 - **Tonight's games** and their winners are read from BGA's final standings, game after game, all night.
@@ -15,6 +18,8 @@ Play Board Game Arena together on camera, and stream it.
   President, Chancellor and votes on the cameras, and shows everyone's role and team colours when the game ends.
 - **Stream it:** one OBS overlay per room with Starting, Game, Break and Ending scenes. In Game, cameras sit across the top (and down the side
   for bigger groups) with BGA's spectator view in the middle.
+  For games played in the room the overlay draws the board itself. Copy the overlay link from the host's Stream tab: it carries a private key that lets
+  viewers in on what players mustn't see yet (the secret word, say). Without the key the overlay works, but keeps those hidden.
 
 ## Run
 
@@ -34,6 +39,7 @@ Put it behind HTTPS (browsers only allow cameras on HTTPS). Or without Docker: `
 | `MAX_ROOMS_PER_IP` | 3 | Rooms one address can create per day |
 | `ROOM_SIZE` | 12 | People in a room |
 | `NAMED_IDLE` | 10800 | Seconds a named room may stay empty before it closes |
+| `PLAY_AWAY` | 90 | Seconds a player's page may be closed before they sit out of a game played in the room |
 | `SH_BASE` | (none) | Public address of the Secret Hitler server, e.g. `https://sh.example.com`. Empty = no Secret Hitler |
 
 ### Secret Hitler server

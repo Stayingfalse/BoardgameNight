@@ -122,7 +122,7 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   (0–200%, `bgn.vol.<room>` in localStorage, `🔉 N%` tag; up to 100% = the video's volume, louder or on iPhones (volume read-only) = a Web Audio
   gain node with the video muted; `applyVol`, `tileMenu`); hosts get their tile menu (`hostTile(id, el, top, wireTop)`) under it.
   Phones (≤820px): 4px gaps, thin frames, and the name tag is a 17px strip along the tile's bottom edge in the frame's colour (`--band`;
-  `pack(W,H,n,G,B)` keeps the picture, not the tile, between 1:1 and 16:9), so names never cover faces; extra tags shrink with "…". Codenames: cameras split red left / blue right, no team in a strip below,
+  `pack(W,H,n,G,B)` keeps the picture, not the tile, between 1:1 and 16:9), so names never cover faces; a game's tag goes on a second line of the strip. Codenames: cameras split red left / blue right, no team in a strip below,
   team-coloured borders (red `#e0463c`, blue `#3f7fe0`, beige `#d8c7a3` for no team), "Spymaster" tags, a score/clue line in the Game tab. Setup/video/voice code comes from StreamOverlay's play page.
 - `assets/host.js`: host tools, inert unless this person is owner/host: scene buttons, join requests (badge, toast, camera previews), the game picker
   ("What are you playing?": `PICK` in host.js, one tile per game; `link` games then ask for their link, `start` games open right here, games played in the room

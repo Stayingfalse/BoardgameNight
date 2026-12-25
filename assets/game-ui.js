@@ -109,7 +109,7 @@
     function verdict(c) {
       const r = c.d.result; if (!r) return '<div class=gkwin>Game over</div><p class="gkh gkc">Ended before anything was scored.</p>';
       const w = r.filter(x => x.rank === 1);
-      return `<div class=gkwin>🏆 ${c.d.winner ? esc(def.winText ? def.winText(c.d.winner) : c.teamName(c.d.winner) + ' win') : w.length ? c.names(w.map(x => x.id)) + (w.length > 1 ? ' win' : ' wins') : 'Nobody wins'}</div>`;
+      return `<div class=gkwin>${w.length ? '🏆 ' : ''}${c.d.winner ? esc(def.winText ? def.winText(c.d.winner) : c.teamName(c.d.winner) + ' win') : w.length ? c.names(w.map(x => x.id)) + (w.length > 1 ? ' win' : ' wins') : 'Nobody wins'}</div>`;
     }
     function over(c) {
       const r = c.d.result, pts = r && !c.d.teams && r.some(x => x.score !== '');

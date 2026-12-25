@@ -230,7 +230,7 @@ const htmlCache = {};
 function roomPage(req, res, R, slug, file = 'room.html') {
   const go = b => {
     const o = origin(req), home = file === 'index.html', a = x => esc(x).replace(/\n/g, ' ');
-    const v = home ? { title: 'Boardgame Night', desc: 'Host a game night room: everyone on camera, Board Game Arena, Codenames or Secret Hitler, and an OBS overlay to stream it.' } : preview(R, slug);
+    const v = home ? { title: 'Boardgame Night', desc: 'Host a game night room: everyone on camera, Board Game Arena, Codenames and party games played right in the room, and an OBS overlay to stream it.' } : preview(R, slug);
     const url = o + (home ? '/' : '/r/' + encodeURIComponent(R ? linkOf(R.s) : slug));
     const tags = `<meta property="og:type" content="website"><meta property="og:site_name" content="Boardgame Night"><meta property="og:title" content="${a(v.title)}">`
       + `<meta property="og:description" content="${a(v.desc)}"><meta name="description" content="${a(v.desc)}"><meta property="og:url" content="${a(url)}">`
