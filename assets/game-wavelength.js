@@ -6,18 +6,42 @@
   const deg = p => ((p - 50) * 1.8).toFixed(1);
   const COL = ['#ffd23f', '#5bd1c5', '#ff8fab', '#a6e36b', '#8fb6ff', '#ffa45c', '#d79bff', '#ffe27a', '#7ce0ff', '#ff7d6b', '#b8c4d6', '#7bf0a4'];
   const short = s => s.length > 9 ? s.slice(0, 8) + '…' : s;
-  // o: {target, teams, needles: [{id, pos, label, color, i, delay}], cover: 'on'|'off'|seconds until it opens, mine (draggable)}
+  // With more than five names, each goes on its own plate round the rim, as near its needle as it fits, with a line to it: no two may overlap.
+  // Placed from the middle of the crowd outwards, so the ones on the left move left and the ones on the right move right.
+  const CROWD = 5, X0 = -72, X1 = 512, Y0 = -78;
+  const cuts = (a, b) => { const s = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return s(a[0], a[1], b[0]) * s(a[0], a[1], b[1]) < 0 && s(b[0], b[1], a[0]) * s(b[0], b[1], a[1]) < 0; };
+  function plates(list, f) {
+    const h = f * 1.5, l = [...list].sort((a, b) => a.pos - b.pos), mid = (l.length - 1) / 2, put = [];
+    l.map((n, i) => [Math.abs(i - mid), n]).sort((a, b) => a[0] - b[0]).forEach(([, n]) => {
+      const nw = (n.label.length * .62 + .9) * f, w = nw + (n.pts != null ? f * 1.9 : 0), rim = at(n.pos, R + 8).map(Number); let best = null;
+      for (let x = X0; x <= X1 - w; x += 6) for (let y = Y0; y <= CY - h + 8; y += 6) {
+        const end = [Math.max(x, Math.min(rim[0], x + w)), Math.max(y, Math.min(rim[1], y + h))], line = [rim, end]; let cost = Math.hypot(end[0] - rim[0], end[1] - rim[1]) + Math.abs(x + w / 2 - rim[0]) * .1;
+        if (best && cost >= best.cost) continue;
+        if (Math.hypot(Math.max(x, Math.min(CX, x + w)) - CX, Math.max(y, Math.min(CY, y + h)) - CY) < R + 13) cost += 4000;
+        for (const k of [.3, .6]) if (Math.hypot(rim[0] + (end[0] - rim[0]) * k - CX, rim[1] + (end[1] - rim[1]) * k - CY) < R + 4) cost += 150; // the line would cross the dial
+        for (const q of put) { if (x < q.x + q.w + 4 && q.x < x + w + 4 && y < q.y + h + 4 && q.y < y + h + 4) cost += 2000; if (cuts(line, q.line)) cost += 60; }
+        if (!best || cost < best.cost) best = { cost, n, x, y, w, h, nw, line };
+      }
+      put.push(best);
+    });
+    return put;
+  }
+  // o: {target, teams, needles: [{id, pos, label, color, i, delay, pts, ptsAt}], cover: 'on'|'off'|seconds until it opens, mine (draggable), live (needles still moving), big (letters for a small screen)}
   function dial(o) {
     const tight = !(o.needles || []).some(n => n.label); // no names round the rim: no room kept for them
     const bands = o.target == null ? '' : (o.teams ? [[12, 'b2'], [7, 'b3'], [2, 'b4']] : [[20, 'b1'], [10, 'b2'], [5, 'b3'], [.6, 'b4']]).map(([w, c]) => sector(o.target - w, o.target + w, c)).join('');
     const nums = o.target == null || !o.teams ? '' : [[-9.5, 2], [-4.5, 3], [0, 4], [4.5, 3], [9.5, 2]].filter(([d]) => o.target + d >= 0 && o.target + d <= 100).map(([d, n]) => { const [x, y] = at(o.target + d, R - 16); return `<text class=wn x=${x} y=${y}>${n}</text>`; }).join('');
     const ticks = Array.from({ length: 21 }, (_, i) => { const [a, b] = at(i * 5, R), [c, d] = at(i * 5, R - (i % 5 ? 6 : 12)); return `<path class=tk d="M${a} ${b}L${c} ${d}"/>`; }).join('');
     const cov = o.cover === 'on' ? 'wlcov' : typeof o.cover === 'number' ? 'wlcov open' : 'wlcov off';
+    const named = (o.needles || []).filter(n => n.label), crowd = named.length > CROWD, f = o.big ? 18 : 16, put = crowd ? plates(named, f) : [];
+    const an = (n, s) => s == null ? '' : `animation:wlpop .35s ${s.toFixed(2)}s both`;
+    const tags = !crowd ? '' : put.map(q => `<path class=wlld data-k="d-${q.n.id}" style="stroke:${q.n.color};${an(q.n, q.n.delay)}" d="M${q.line.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L')}"/>`).join('') + put.map(q => `<g class="wlpl ${q.n.cls || ''}" data-k="t-${q.n.id}" style="${an(q.n, q.n.delay)}"><rect x=${q.x.toFixed(1)} y=${q.y.toFixed(1)} width=${q.nw.toFixed(1)} height=${q.h} style="stroke:${q.n.color}"/><text x=${(q.x + q.nw / 2).toFixed(1)} y=${(q.y + q.h / 2).toFixed(1)} style="font-size:${f}px">${esc(q.n.label)}</text>${q.n.pts != null ? `<g class=wlpt style="${an(q.n, q.n.ptsAt)}"><rect x=${(q.x + q.nw).toFixed(1)} y=${q.y.toFixed(1)} width=${(q.w - q.nw).toFixed(1)} height=${q.h} /><text x=${(q.x + (q.nw + q.w) / 2).toFixed(1)} y=${(q.y + q.h / 2).toFixed(1)} style="font-size:${f}px">+${q.n.pts}</text></g>` : ''}</g>`).join('');
+    const top = o.live ? Y0 - 2 : Math.min(34, ...put.map(q => q.y - 3)), half = o.live ? CX - X0 : Math.max(R + 14, ...put.map(q => Math.max(CX - q.x, q.x + q.w - CX))), vb = crowd ? `${(CX - half - 2).toFixed(0)} ${top.toFixed(0)} ${(half * 2 + 4).toFixed(0)} ${(242 - top).toFixed(0)}` : `0 ${tight ? 34 : 0} 440 ${tight ? 208 : 242}`;
     const needles = (o.needles || []).map(n => { const tip = R + 12 + (n.i || 0) % 3 * 14;
-      return `<g class="wlnd ${n.cls || ''}" data-k="n-${n.id}" style="--r:${deg(n.pos)}deg;--c:${n.color}${n.delay != null ? `;animation:wlland .5s ${n.delay.toFixed(2)}s both cubic-bezier(.3,1.5,.6,1)` : ''}"><path d="M${CX} ${CY}V${CY - (n.label ? tip - 6 : R - 4)}"/>${n.label ? `<text x=${CX} y=${CY - tip} style="transform:rotate(${-deg(n.pos)}deg);transform-origin:${CX}px ${CY - tip}px">${esc(n.label)}</text>` : ''}</g>`; }).join('');
-    return `<svg class="wldial${o.mine ? ' mine' : ''}" data-k=dial viewBox="0 ${tight ? 34 : 0} 440 ${tight ? 208 : 242}" ${o.mine ? `data-dial tabindex=0 role=slider aria-label="Your guess" aria-valuemin=0 aria-valuemax=100 aria-valuenow=${o.pos}` : 'role=img aria-label="Dial"'}><defs><clipPath id=wlhalf><rect x=0 y=0 width=440 height=${CY} /></clipPath></defs>
+      return `<g class="wlnd ${n.cls || ''}" data-k="n-${n.id}" style="--r:${deg(n.pos)}deg;--c:${n.color}${n.delay != null ? `;animation:wlland .5s ${n.delay.toFixed(2)}s both cubic-bezier(.3,1.5,.6,1)` : ''}"><path d="M${CX} ${CY}V${CY - (n.label ? crowd ? R + 8 : tip - 6 : R - 4)}"/>${n.label && !crowd ? `<text x=${CX} y=${CY - tip} style="transform:rotate(${-deg(n.pos)}deg);transform-origin:${CX}px ${CY - tip}px">${esc(n.label)}</text>` : ''}</g>`; }).join('');
+    return `<svg class="wldial${o.mine ? ' mine' : ''}" data-k=dial viewBox="${vb}" ${o.mine ? `data-dial tabindex=0 role=slider aria-label="Your guess" aria-valuemin=0 aria-valuemax=100 aria-valuenow=${o.pos}` : 'role=img aria-label="Dial"'}><defs><clipPath id=wlhalf><rect x=0 y=0 width=440 height=${CY} /></clipPath></defs>
       <path class=rim d="M${CX - R - 8} ${CY}A${R + 8} ${R + 8} 0 0 1 ${CX + R + 8} ${CY}Z"/>${sector(0, 100, 'face')}${bands}${nums}
-      <g clip-path="url(#wlhalf)"><g class="${cov}"${typeof o.cover === 'number' ? ` style="animation-delay:${o.cover.toFixed(2)}s"` : ''}><path class=cv d="M${CX - R} ${CY}A${R} ${R} 0 0 1 ${CX + R} ${CY}Z"/><path class=cs d="M${CX - 120} ${CY}A120 120 0 0 1 ${CX + 120} ${CY}M${CX - 70} ${CY}A70 70 0 0 1 ${CX + 70} ${CY}"/></g></g>${ticks}${needles}<circle class=hub cx=${CX} cy=${CY} r=16 /></svg>`;
+      <g clip-path="url(#wlhalf)"><g class="${cov}"${typeof o.cover === 'number' ? ` style="animation-delay:${o.cover.toFixed(2)}s"` : ''}><path class=cv d="M${CX - R} ${CY}A${R} ${R} 0 0 1 ${CX + R} ${CY}Z"/><path class=cs d="M${CX - 120} ${CY}A120 120 0 0 1 ${CX + 120} ${CY}M${CX - 70} ${CY}A70 70 0 0 1 ${CX + 70} ${CY}"/></g></g>${ticks}${needles}<circle class=hub cx=${CX} cy=${CY} r=16 />${tags}</svg>`;
   }
   const ends = s => s ? `<div class=wlends data-k=ends><span>${esc(s[0])}</span><span>${esc(s[1])}</span></div>` : '';
   const face = (o, s) => `<div class=wlface data-k=face>${dial(o)}${ends(s)}</div>`;
@@ -48,9 +72,9 @@
   function revealDial(c) {
     const { r, at } = timing(c), needles = [];
     if (r.got) needles.push({ id: 'team', pos: r.dial, color: c.teamColor(r.team), cls: 'team', delay: at(.3) });
-    else { const l = Object.entries(r.guesses).sort((a, b) => a[1] - b[1]), step = Math.min(.5, 2.6 / Math.max(1, l.length)); l.forEach(([id, pos], i) => needles.push({ id, pos, label: short(c.name(id)), color: color(c, id), i, delay: at(.3 + i * step) }));
+    else { const l = Object.entries(r.guesses).sort((a, b) => a[1] - b[1]), step = Math.min(.5, 2.6 / Math.max(1, l.length)); l.forEach(([id, pos], i) => needles.push({ id, pos, label: short(c.name(id)), color: color(c, id), i, delay: at(.3 + i * step), ...(c.room ? {} : { pts: r.scores.guessers[id].total, ptsAt: at(6.6) }) }));
       if (r.scores.avg != null) needles.push({ id: 'avg', pos: r.scores.avg, color: '#fff', cls: 'avg', delay: at(3.5) }); }
-    return face({ target: r.target, teams: !!r.got, needles, cover: at(4.8) }, r.spectrum);
+    return face({ target: r.target, teams: !!r.got, needles, cover: at(4.8), big: c.room }, r.spectrum);
   }
   const later = (s, html, k) => `<div class=wllate data-k="${k}" style="animation-delay:${s.toFixed(2)}s">${html}</div>`;
   function points(c) {
@@ -58,6 +82,7 @@
     if (r.got) { const o = r.team === 'red' ? 'blue' : 'red'; return later(at(6.6), `<div class=gkscore><div><b class=wltm style="--c:${c.teamColor(r.team)}">${esc(c.teamName(r.team))}</b><span class=gkh>${r.got[r.team] === 4 ? 'Bullseye!' : r.got[r.team] ? 'On target' : 'Missed'}</span><i class=d>+${r.got[r.team]}</i></div>
       <div><b class=wltm style="--c:${c.teamColor(o)}">${esc(c.teamName(o))}</b><span class=gkh>${r.side ? 'said ' + r.side + (r.right ? ', and were right' : '') : 'made no call'}</span><i class=d>+${r.got[o]}</i></div></div>`, 'pts'); }
     const g = Object.entries(r.scores.guessers).sort((a, b) => b[1].total - a[1].total), s = r.scores.giver;
+    if (!c.room && g.length > CROWD) return later(at(6.6), `<div class=wlgv>${c.n(r.giver)} gave the clue <b>+${s.total}</b></div>`, 'pts'); // the others' points are on their plates
     return later(at(6.6), `<div class=gkscore>${g.map(([id, x]) => row(id, x.total, `${r.guesses[id]} · ${x.own === 4 ? 'bullseye' : x.own + ' own'}${x.bonus ? ' + ' + x.bonus + ' group' : ''}`)).join('')}${row(r.giver, s.total, `clue giver${s.together ? ' · +' + s.together + ' for guesses close together' : ''}`)}</div>`, 'pts');
   }
   const gained = c => { const r = c.d.last; if (!r) return {}; return r.got || { ...Object.fromEntries(Object.entries(r.scores.guessers).map(([id, x]) => [id, x.total])), [r.giver]: r.scores.giver.total }; };
@@ -73,7 +98,7 @@
     if (tm) needles.push({ id: 'team', pos: aim ? L.pos : d.dial, color: c.teamColor(d.turn), cls: 'team' });
     else if (giver) Object.entries(c.my.guesses || {}).forEach(([id, x], i) => needles.push({ id, pos: x.pos, label: short(c.name(id)) + (x.locked ? ' ✓' : ''), color: color(c, id), i, cls: x.moved || x.locked ? '' : 'idle' }));
     else if (c.room && c.my) needles.push({ id: 'me', pos: aim ? L.pos : c.my.pos, color: '#ffd23f', cls: 'team' });
-    return face({ target: giver ? c.my.target : null, teams: tm, needles, cover: giver ? 'off' : 'on', mine: aim, pos: L.pos }, d.spectrum);
+    return face({ target: giver ? c.my.target : null, teams: tm, needles, cover: giver ? 'off' : 'on', mine: aim, pos: L.pos, live: true, big: c.room }, d.spectrum);
   }
   const giverLine = (c, x) => `<div class="gkc gkh" data-k=who>${x}</div>`;
   const lockedLine = c => `<div class="gkppl gkc" data-k=lk>${c.d.guessers.map(id => `<span class="${c.d.locked.includes(id) ? 'wlok' : ''}" data-k="l${esc(id)}">${c.d.locked.includes(id) ? '✓ ' : ''}${c.n(id)}</span>`).join('')}</div>`;
@@ -132,6 +157,7 @@
 .wlcov{transform-origin:220px 220px;transition:transform .9s cubic-bezier(.5,0,.3,1)}.wlcov.off{transform:rotate(180deg)}.wlcov.open{animation:wlopen 1.6s both cubic-bezier(.7,0,.2,1)}@keyframes wlopen{from{transform:none}18%{transform:rotate(-3deg)}to{transform:rotate(180deg)}}
 .wlnd{transform-origin:220px 220px;transform:rotate(var(--r));transition:transform .12s linear}.wlnd path{stroke:var(--c);stroke-width:4;stroke-linecap:round;filter:drop-shadow(0 1px 1px rgba(0,0,0,.7))}.wlnd.team path{stroke-width:7}.wlnd.avg path{stroke-dasharray:3 7}.wlnd.idle{opacity:.35}.wldial.mine .wlnd{transition:none}
 .wlnd text{fill:#fff;font:800 12px var(--font);text-anchor:middle;paint-order:stroke;stroke:#2a1040;stroke-width:4.5px}@keyframes wlland{from{opacity:0;transform:rotate(calc(var(--r) - 40deg)) scaleY(.2)}to{opacity:1;transform:rotate(var(--r))}}
+.wlld{fill:none;stroke-width:3;stroke-linecap:round}.wlpl rect{fill:#2a1040;stroke-width:2.5}.wlpl text{fill:#fff3df;font-weight:800;font-family:var(--font);text-anchor:middle;dominant-baseline:central}.wlpl.idle{opacity:.5}.wlpl .wlpt rect{fill:#ffc31f}.wlpl .wlpt text{fill:#2a1040}@keyframes wlpop{from{opacity:0}}.wlgv{font-size:1.9em;font-weight:700}.wlgv b{font:1.15em var(--disp);color:var(--gain,var(--green));margin-left:.3em}
 .wlends{display:flex;justify-content:space-between;gap:16px;font:clamp(16px,4cqw,24px)/1.05 var(--disp);margin-top:4px}.wlends span:last-child{text-align:right}.wlnum{font-size:34px;min-width:2.2em;text-align:center;font-variant-numeric:tabular-nums}.wlok{background:var(--green)!important;color:#fff}
 .wltm{border-bottom:.22em solid var(--c)}.wllate{animation:wllate .6s both}@keyframes wllate{from{opacity:0;transform:translateY(12px)}}
 #gmb .wlface{flex:1;min-height:0;width:100%;max-width:none;display:flex;flex-direction:column;align-items:center}#gmb .wldial{flex:1;min-height:0;width:100%;max-height:none}#gmb .wlends{flex:none;width:min(100%,46em);font-size:1em;align-items:baseline}#gmb .wlends span{font-size:2.5em;line-height:1.05}#gmb.tall .wlends span{font-size:2em}
