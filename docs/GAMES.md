@@ -37,7 +37,7 @@ No dependencies, no build step, Node 22 built-ins only. Art, wording and word li
 | `tick(g, now)` | `g.endsAt` has passed. Set `g.endsAt` (ms, or `null`) whenever a phase has a deadline; clear or replace it here |
 | `left(g, p, now)` / `joined(g, p, now)` | Someone dropped out / joined while playing (`p.out` is already set). **Never let the game get stuck waiting for someone who left**; if too few remain, finish or drop the round. `joined`: deal them in, or let them wait for the next round |
 | `active(g)` | Ids whose turn it is (amber ring, "your turn"). Careful: with secret roles this is public, so don't single out the werewolf |
-| `data(g)` | What everyone sees. Also called when `phase` is `over` |
+| `data(g)` | What everyone sees. Also called when `phase` is `over`. Don't use the kit's own names in it (`phase`, `opts`, `endsAt`, `min`, `max`, `short`, `out`, `teams`, `result`) |
 | `mine(g, id)` | One person's own page. Also called for people not playing: check. Give roles out again when `over` through `data` |
 | `stream(g)` | What viewers may know and players may not, with the private overlay link only |
 | `result(g)` | `rank(g, {id: points})` or `winners(g, [ids])`, or `null` when nothing was played (then it isn't listed). To finish: `g.phase = 'over'; g.endsAt = null` |
@@ -67,7 +67,7 @@ Wrap the file in `(function () { … })();`. The kit draws the setup screen, hos
 | `tile(c, id)` | `{tags: ['Mayor'], num, card}` on a camera. `card`: `{back: true, label, color, ink}` face down or `{src, alt}` |
 | `over(c)`, `overBoard(c)` | Extra html on the result (who was who) |
 | `winText(k)` | `'The town wins'` |
-| `order(c, id)` | Number to sort the cameras by |
+| `order(c, id)` | Number to sort the cameras by, in the room and on the stream |
 | `hears(c, id)` | false: this person doesn't hear or see that camera now (split rooms) |
 | `onAir(c, id)` | false: not heard on stream now |
 | `live(el, o, c)`, `stop()` | A `live` message arrived; the game was closed |

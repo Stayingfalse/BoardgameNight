@@ -193,8 +193,8 @@ function applySound(){if(!S)return;for(const p of S.people){const d=tiles[p.id];
 
 // who's on screen: people playing this game; claimed seats first in BGA seat order, then the rest (?seated hides the rest)
 function shown(){
-  const ppl=S.people.filter(p=>!p.away),seatIdx=id=>{const i=S.seats.findIndex(x=>x.personId===id);return i<0?99:i};
-  return ppl.filter(p=>!Q.has('seated')||seatIdx(p.id)<99).sort((a,b)=>seatIdx(a.id)-seatIdx(b.id));
+  const ppl=S.people.filter(p=>!p.away),seatIdx=id=>{const i=S.seats.findIndex(x=>x.personId===id);return i<0?99:i},U=S.table&&window.GAME_UI&&GAME_UI[S.table.kind],go=U&&U.order?U.order(S,S.table):null; // a game's own turn order, if it has one
+  return ppl.filter(p=>!Q.has('seated')||seatIdx(p.id)<99).sort((a,b)=>(go?go(a)-go(b):0)||seatIdx(a.id)-seatIdx(b.id));
 }
 const active=()=>S.seats.filter(x=>x.personId&&S.active.includes(x.bgaId)).map(x=>x.personId);
 function render(){
