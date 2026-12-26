@@ -40,11 +40,13 @@ test('answers: only the Mayor, each from its own pile, undo gives it back', () =
 test('answers say who they were for, and one taken back is announced', () => {
   const x = game(4).ask('.f..'), { g, ok, no } = x, d = () => W.view(g).data; ok('a', { move: 'answer', a: 'yes', to: 'c' }); assert.equal(d().log[0].to, 'c');
   for (const to of ['a', 'zz', 'constructor', { a: 1 }, undefined]) { ok('a', { move: 'answer', a: 'no', to }); assert.equal(d().log.at(-1).to, null); }
-  ok('a', { move: 'undo' }); assert.equal(d().undone.a, 'no'); assert.equal(d().undone.i, 6); ok('a', { move: 'answer', a: 'maybe', to: 'b' }); assert.equal(d().undone, null); no('b', { move: 'correct' });
+  ok('a', { move: 'undo' }); assert.equal(d().undone.a, 'no'); assert.equal(d().undone.i, 6); assert.equal(d().news.k, 'undo'); assert.equal(d().news.i, 6); ok('a', { move: 'answer', a: 'maybe', to: 'b' }); assert.equal(d().undone, null); assert.equal(d().news.k, 'undo'); // still said for a few seconds after the next answer
+  no('b', { move: 'correct' });
 });
 test('Correct! stops the clock; the Mayor says who, takes it back, or leaves it', () => {
   const x = game(5).ask('.fo..'), { g, ok, no } = x; g.opts.air = 'word'; no('a', { move: 'back' }); ok('a', { move: 'correct', to: 'd' }, true, g.endsAt - 7000); assert.equal(g.phase, 'found'); assert.equal(W.view(g).data.word, undefined); assert.ok(!JSON.stringify(W.view(g)).includes('Zebra')); assert.equal(W.stream(g).word, 'Zebra'); assert.deepEqual(W.view(g).active, ['a']);
-  no('a', { move: 'answer', a: 'yes' }); no('b', { move: 'back' }); no('b', { move: 'answer', a: 'correct', by: 'b' }); ok('a', { move: 'back' }, true, T0); assert.equal(g.phase, 'ask'); assert.equal(g.endsAt, T0 + 7000); assert.equal(g.log.length, 0);
+  no('a', { move: 'answer', a: 'yes' }); no('b', { move: 'back' }); no('b', { move: 'answer', a: 'correct', by: 'b' }); ok('a', { move: 'back' }, true, T0); assert.equal(g.phase, 'ask'); assert.equal(g.endsAt, T0 + 7000); assert.deepEqual(W.view(g).data.news, { k: 'false', at: T0, n: 1 }); // everybody hears it was a false alarm
+  assert.equal(g.log.length, 0);
   ok('a', { move: 'correct' }, true, T0 + 6999); ok('a', { move: 'answer', a: 'correct', by: 'e' }); assert.equal(g.by, 'e'); assert.equal(g.phase, 'hunt'); assert.equal(g.log.length, 1);
   const y = game(4).ask('.f..'); y.ok('a', { move: 'correct' }); y.tick(); assert.equal(y.g.side, 'town'); assert.equal(y.g.by, null); // nobody picked: still found
   const z = game(4).ask('.f..'); z.ok('a', { move: 'correct' }); z.ok('a', { move: 'out' }); assert.equal(z.g.side, 'town'); const w = game(4).ask('.f..'); w.ok('a', { move: 'correct' }); w.ok('b', { move: 'out' }); assert.equal(w.g.how, 'gone');
@@ -59,7 +61,7 @@ test('everybody is Mayor once before anyone is again, over several games; rounds
   for (let i = 0; i < 12; i += 4) assert.equal(new Set(was.slice(i, i + 4)).size, 4); for (let i = 1; i < 12; i++) assert.notEqual(was[i], was[i - 1]);
 });
 test('the Mayor is told when the game picked the word, and looks at their card like everyone else', () => {
-  const x = game(4).set('f...'), { g } = x; x.tick(); assert.equal(W.mine(g, 'a').auto, true); assert.equal(W.mine(g, 'b').auto, undefined); for (const id of 'bcd') x.ok(id, { move: 'ready' }); assert.equal(g.phase, 'look'); x.ok('a', { move: 'ready' }); assert.equal(g.phase, 'ask'); x.ok('a', { move: 'redeal' }); assert.equal(g.why, 'redeal'); assert.equal(g.auto, false);
+  const x = game(4).set('f...'), { g } = x; x.tick(); assert.equal(W.view(g).data.auto, true); /* everybody is told */  for (const id of 'bcd') x.ok(id, { move: 'ready' }); assert.equal(g.phase, 'look'); x.ok('a', { move: 'ready' }); assert.equal(g.phase, 'ask'); x.ok('a', { move: 'redeal' }); assert.equal(g.why, 'redeal'); assert.equal(g.auto, false);
 });
 test('found without a Seer: the Townsfolk win at once', () => { const x = game(4).ask('.f..').found('c'); assert.equal(x.g.phase, 'reveal'); assert.equal(x.g.by, 'c'); x.tick(); assert.equal(x.g.phase, 'over'); assert.equal(W.view(x.g).data.winner, 'town'); assert.equal(won(x.g), 'acd'); const y = game(4).ask('.f..').found('a'); assert.equal(y.g.by, null); });
 test('the hunt: naming the Seer steals it, anyone else doesn\'t, nobody named neither', () => {

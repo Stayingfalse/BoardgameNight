@@ -223,6 +223,9 @@ function preview(R, slug) {
   lines.push('Tap to join on camera.');
   return { title: `${s.name} · ${ppl.length} ${ppl.length === 1 ? 'person' : 'people'} in · Boardgame Night`, desc: lines.join(' ') };
 }
+// the pages ask for scripts and styles as /assets/x.js?v=<hash of them all>: a new version is a new address, so no browser or CDN in between can serve an old one
+const ASSET_V = (() => { const h = crypto.createHash('sha1'), dir = path.join(__dirname, 'assets'); for (const f of fs.readdirSync(dir).filter(f => /\.(js|css)$/.test(f)).sort()) h.update(f).update(fs.readFileSync(path.join(dir, f))); return h.digest('hex').slice(0, 10); })();
+const versioned = html => html.replace(/((?:src|href)=\/assets\/[\w-]+\.(?:js|css))(?=[\s>])/g, '$1?v=' + ASSET_V);
 const htmlCache = {};
 function roomPage(req, res, R, slug, file = 'room.html') {
   const go = b => {
@@ -237,9 +240,9 @@ function roomPage(req, res, R, slug, file = 'room.html') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); res.end(html);
   };
   if (htmlCache[file]) return go(htmlCache[file]);
-  fs.readFile(path.join(__dirname, file), 'utf8', (e, b) => { if (e) { res.writeHead(500); return res.end(); } htmlCache[file] = b; go(b); });
+  fs.readFile(path.join(__dirname, file), 'utf8', (e, b) => { if (e) { res.writeHead(500); return res.end(); } htmlCache[file] = versioned(b); go(htmlCache[file]); });
 }
-const page = (res, f) => fs.readFile(path.join(__dirname, f), (e, b) => { if (e) { res.writeHead(500); return res.end(); } res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); res.end(b); });
+const page = (res, f) => fs.readFile(path.join(__dirname, f), 'utf8', (e, b) => { if (e) { res.writeHead(500); return res.end(); } res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); res.end(versioned(b)); });
 const MIME = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.js': 'application/javascript', '.css': 'text/css', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const serveFile = (res, dir, name) => {
   const ext = path.extname(name).toLowerCase();

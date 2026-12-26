@@ -146,7 +146,12 @@
           : c.inGame ? `<div class=gkhost>${K.btn('Sit out', 'out', null, 'sm ghost', SIT)}</div>` : '';
       } else if (d.phase === 'setup' && c.inGame) h += `<div class=gkhost>${K.btn('Not playing this one', 'out', null, 'sm ghost')}</div>`;
       K.patch(T.body, h);
-      if (T.phase !== d.phase) { // a new step starts at its top: a phone scrolled down for the last button would miss it
+      // somebody sits out or comes back in the middle of a game: said on everybody's page
+      const run = inPlay(d) ? x.S.table.t + '/' + x.S.table.match : '', now = new Set(c.ids), back = run && T.run === run && c.inGame && !T.who.has(c.id);
+      if (run && T.run === run && typeof toast === 'function') { const o = [...T.who].filter(i => !now.has(i) && i !== c.id && (d.out || []).includes(i)), n = c.ids.filter(i => !T.who.has(i) && i !== c.id), say = (l, w) => l.map(c.name, c).join(' and ') + (l.length > 1 ? ' are ' : ' is ') + w;
+        if (o.length) toast(say(o, 'sitting out')); else if (n.length) toast(say(n, 'in the game')); }
+      T.run = run; T.who = now;
+      if (T.phase !== d.phase || back) { // a new step, or coming back in, starts at its top: a phone scrolled down for the last button would miss it
         const box = T.phase && T.body.closest('.pane'), up = box ? T.body.getBoundingClientRect().top - box.getBoundingClientRect().top - 12 : 0;
         if ((up < 0 || up > 0 && inPlay(d) && innerWidth <= 820) && !/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).nodeName)) box.scrollTop += up;
         T.phase = d.phase;

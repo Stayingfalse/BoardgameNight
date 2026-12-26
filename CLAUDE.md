@@ -281,6 +281,9 @@ window (a spare BGA account); OBS keeps the cookie between restarts. Done turns 
   probed with a made-up room and answered "match not found" as expected).
 
 ## Gotchas
+- Scripts and styles are asked for as `/assets/x.js?v=<hash>` (`ASSET_V`, `versioned()` in server.js, worked out at startup): Cloudflare in front of the live site
+  replaces our `no-cache` with four hours, so without it people kept old game files after a deploy. Write plain `src=/assets/x.js` in the pages; the server adds the version.
+- Camera/microphone turned off stays off after a reload (`bgn.media.<CODE>` in localStorage, 12 hours; `setMedia`, `applyMedia` in room.html); the setup screen says so and offers to turn it on.
 - Room codes are 3–20 characters (named rooms), not always 6: a pattern for `/r/CODE/...` paths must allow that (pictures in named rooms
   were shown as initials because `faceHTML` only took 6).
 - Don't declare page globals named like window properties (`top`, `name`, `status`, `open`, `close`).

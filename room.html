@@ -18,6 +18,7 @@ html,body{height:100%;overflow:hidden}
 .dev select{width:100%;min-width:0}
 .dev .pic{display:flex;align-items:center;gap:10px}.dev .pic .face{width:44px;height:44px;flex:none}
 .dev .pic .face img,.dev .pic .face .ini{width:100%;height:100%;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:800;color:#fff}
+.soff{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--bg3);border-radius:10px;padding:10px 14px;font-weight:600}
 .meter{grid-column:2;height:10px;border-radius:5px;background:var(--bg3);overflow:hidden}.meter i{display:block;height:100%;width:0;background:var(--green);transition:width .08s}
 #waitPrev{width:min(320px,80vw)}
 /* ---- the room */
@@ -140,6 +141,7 @@ body.wide #side{width:66.667%}body.wide #pGame{container-type:inline-size}
   <div class=meter title="Microphone level"><i id=lvl></i></div>
   <span>Picture</span><div class=pic><div class=face id=avMini></div><label class=pick>Choose…<input type=file id=avFile2 accept="image/*" hidden></label><span class="small muted">Shown when your camera is off</span></div>
  </div>
+ <div id=sOff class=soff hidden><span id=sOffT></span><button id=sOn type=button class="btn sm pri">Turn on</button></div>
  <div id=sErr class=err></div>
  <p class=small>A microphone is required (a headset is best). Talk and watch the green bar move.</p>
  <button id=sGo class="btn pri big">Join the room</button>
@@ -309,8 +311,17 @@ async function openDevices(){
     }
     if(pref.cam==='none')local.getVideoTracks().forEach(t=>{t.stop();local.removeTrack(t)});
   }
-  showLocal();await fillDevices();startMeter();
+  applyMedia();showLocal();await fillDevices();startMeter();
 }
+// turning your camera or microphone off outlasts a reload (this room, 12 hours): nobody is back on camera without knowing
+const MEDIA='bgn.media.'+CODE;{const m=load(MEDIA,{});if(Date.now()-(m.t||0)<12*3600e3){camOn=!m.camOff;micOn=!m.micOff}}
+function applyMedia(){
+  if(local){local.getVideoTracks().forEach(t=>t.enabled=camOn);local.getAudioTracks().forEach(t=>t.enabled=micOn)}
+  $('#bMic').classList.toggle('off',!micOn);$('#bCam').classList.toggle('off',!camOn);
+  const c=hasCam()&&!camOn,l=[c&&'camera',!micOn&&'microphone'].filter(Boolean);$('#sOff').hidden=!l.length;$('#sOffT').textContent=`Your ${l.join(' and ')} ${l.length>1?'are':'is'} still off, as you left ${l.length>1?'them':'it'}.`;$('#sOn').textContent=l.length>1?'Turn them on':'Turn it on';
+}
+function setMedia(cam,mic){camOn=cam;micOn=mic;keep(MEDIA,{camOff:!cam,micOff:!mic,t:Date.now()});applyMedia();sendMedia();if(S)render()}
+$('#sOn').onclick=()=>setMedia(true,true);
 async function fillDevices(){
   const list=await navigator.mediaDevices.enumerateDevices(),cur=k=>{const t=local&&local.getTracks().find(t=>t.kind===k);return t&&t.getSettings().deviceId};
   const fill=(sel,kind,curId,none)=>{const ds=list.filter(d=>d.kind===kind);
@@ -393,8 +404,8 @@ $('#waitSetup').onclick=()=>{setPhase('setup');openDevices()};
 $('#mGo').onclick=async()=>{setPhase('setup');await openDevices()};
 
 // ---- the room
-$('#bMic').onclick=()=>{micOn=!micOn;local&&local.getAudioTracks().forEach(t=>t.enabled=micOn);$('#bMic').classList.toggle('off',!micOn);sendMedia();render()};
-$('#bCam').onclick=()=>{if(!hasCam()){setPhase('setup');openDevices();return}camOn=!camOn;local.getVideoTracks().forEach(t=>t.enabled=camOn);$('#bCam').classList.toggle('off',!camOn);sendMedia();render()};
+$('#bMic').onclick=()=>setMedia(camOn,!micOn);
+$('#bCam').onclick=()=>{if(!hasCam()){setPhase('setup');openDevices();return}setMedia(!camOn,micOn)};
 const copyText=(t,label)=>navigator.clipboard.writeText(t).then(()=>toast('Copied',label||''),()=>prompt('Copy this:',t));
 $('#rCode').onclick=()=>copyText(location.origin+'/r/'+LINK,'Join link for '+SHOW);
 const unmute=()=>{$('#sound').hidden=true;document.querySelectorAll('.cam:not(.me) video').forEach(v=>{if(v.parentNode._boost||v.parentNode._hush)return;v.muted=false;v.play().catch(()=>{})});actx&&actx.resume().catch(()=>{})};

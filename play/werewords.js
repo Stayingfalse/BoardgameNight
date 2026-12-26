@@ -14,7 +14,7 @@ const go = (g, phase, now, secs = TIME[phase]) => { g.phase = phase; g.endsAt = 
 
 // the cards for n people: two Werewolves from six up; from five up there's a Seer half of the time, and nobody is told
 function deck(n, seer = Math.random() < .5) { const f = n >= 6 ? 2 : 1, o = n >= 5 && seer ? 1 : 0; return [...Array(f).fill('werewolf'), ...Array(o).fill('seer'), ...Array(n - f - o).fill('townsfolk')]; }
-function clear(g) { Object.assign(g, { roles: {}, mayor: null, word: null, choices: [], ready: [], tokens: { ...TOKENS }, log: [], logN: 0, by: null, hunt: {}, lastHunt: null, votes: {}, named: [], how: null, side: null, auto: false, undone: null, end: '', left: 0, closing: false, voteEnd: 0 }); }
+function clear(g) { Object.assign(g, { roles: {}, mayor: null, word: null, choices: [], ready: [], tokens: { ...TOKENS }, log: [], logN: 0, by: null, hunt: {}, lastHunt: null, votes: {}, named: [], how: null, side: null, auto: false, undone: null, news: null, end: '', left: 0, closing: false, voteEnd: 0 }); }
 // everyone is Mayor once before anyone is again (g.memo.mayors, also over later games in this room), and never twice in a row
 function mayor(g, ids) {
   const m = g.memo; let l = ids.filter(id => !(m.mayors || []).includes(id));
@@ -80,8 +80,8 @@ module.exports = game({
     },
     // said out loud: the clock stops and everyone hears about it, then the Mayor says who got it (answer {a: 'correct', by}) or takes it back
     correct(g, me, b, now) { if (g.phase !== 'ask' || me.id !== g.mayor) return 'Only the Mayor answers'; g.left = Math.max(SEC, g.endsAt - now); g.undone = null; g.log.push({ n: ++g.logN, a: 'correct', to: asker(g, b.to) }); go(g, 'found', now); },
-    back(g, me, b, now) { if (g.phase !== 'found' || me.id !== g.mayor) return 'Only the Mayor answers'; g.log.pop(); g.phase = 'ask'; g.endsAt = now + g.left; },
-    undo(g, me) { if (g.phase !== 'ask' || me.id !== g.mayor) return 'Only the Mayor answers'; const l = g.log.pop(); if (!l) return 'Nothing to take back'; g.tokens[USES[l.a]]++; g.undone = { ...l, i: g.log.length + 1 }; },
+    back(g, me, b, now) { if (g.phase !== 'found' || me.id !== g.mayor) return 'Only the Mayor answers'; g.log.pop(); g.phase = 'ask'; g.endsAt = now + g.left; g.news = { k: 'false', at: now, n: g.logN }; },
+    undo(g, me, b, now) { if (g.phase !== 'ask' || me.id !== g.mayor) return 'Only the Mayor answers'; const l = g.log.pop(); if (!l) return 'Nothing to take back'; g.tokens[USES[l.a]]++; g.undone = { ...l, i: g.log.length + 1 }; g.news = { ...g.undone, k: 'undo', at: now, n: g.logN }; },
     name(g, me, b, now) { // a Werewolf names the Seer. Two Werewolves: done when they agree; when time runs out the last name counts
       if (g.phase !== 'hunt' || g.roles[me.id] !== 'werewolf') return 'Not now'; if (typeof b.id !== 'string' || !isIn(g, b.id) || g.roles[b.id] === 'werewolf') return 'Pick somebody else';
       g.hunt[me.id] = g.lastHunt = b.id; if (huntDone(g)) endHunt(g, now);
@@ -109,12 +109,12 @@ module.exports = game({
   active: g => ['word', 'ask', 'found'].includes(g.phase) ? [g.mayor] : g.phase === 'look' ? here(g).filter(id => !g.ready.includes(id)) : g.phase === 'vote' ? here(g).filter(id => !Object.hasOwn(g.votes, id)) : [], // the hunt singles nobody out
   data(g) {
     const open = g.phase === 'reveal' || g.phase === 'over', after = ['hunt', 'vote', 'tally'].includes(g.phase) || open;
-    return { round: g.round, deal: g.deal, why: g.why, mayor: g.mayor, dealt: g.players.map(p => p.id).filter(id => isIn(g, id)), ready: g.ready, wolves: wolves(g).length, tokens: g.tokens, log: g.log, undone: g.undone, by: g.by,
+    return { round: g.round, deal: g.deal, why: g.why, mayor: g.mayor, dealt: g.players.map(p => p.id).filter(id => isIn(g, id)), ready: g.ready, wolves: wolves(g).length, tokens: g.tokens, log: g.log, undone: g.undone, news: g.news, auto: g.auto, by: g.by,
       ...(after ? { word: g.word, end: g.end } : {}), ...(g.phase === 'vote' ? { voted: Object.keys(g.votes), closing: g.closing } : {}), ...(g.phase === 'tally' || open ? { named: g.named, votes: g.votes, how: g.how } : {}), ...(open ? { roles: g.roles, side: g.side } : {}) };
   },
   mine(g, id) {
     if (!isIn(g, id) || !inIt(g, id)) return null; const role = g.roles[id];
-    return { role, word: knows(g, id) ? g.word : null, pals: role === 'werewolf' ? wolves(g).filter(x => x !== id) : [], ...(g.phase === 'word' && id === g.mayor ? { choices: g.choices } : {}), ...(g.phase === 'look' && id === g.mayor ? { auto: g.auto } : {}),
+    return { role, word: knows(g, id) ? g.word : null, pals: role === 'werewolf' ? wolves(g).filter(x => x !== id) : [], ...(g.phase === 'word' && id === g.mayor ? { choices: g.choices } : {}),
       ...(g.phase === 'vote' ? { vote: g.votes[id] || null } : {}), ...(g.phase === 'hunt' && role === 'werewolf' ? { hunt: g.hunt, prey: dealt(g).filter(x => g.roles[x] !== 'werewolf') } : {}) };
   },
   // what viewers know (opts.air)
