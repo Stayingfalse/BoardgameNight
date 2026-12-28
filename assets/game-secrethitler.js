@@ -72,8 +72,20 @@
     PL.want = false; clearTimeout(PL.retry); clearInterval(PL.ping); const w = PL.ws; PL.ws = null; try { w && w.close(); } catch {}
     if (reset) { Object.assign(PL, { conn: null, lobby: null, game: null, inv: null, role: false, busy: false, err: '', mh: '', found: [] }); if (PL.modal) PL.modal.hidden = true; }
   }
+  function tour() {
+    const K = GAME_KIT, D = K.demo, im = (n, t, s) => ({ p: `<img src="${A(n)}" alt="">`, t, s });
+    if (!document.getElementById('shtour')) document.head.append(Object.assign(document.createElement('style'), { id: 'shtour', textContent: FONT + '.gk-secrethitler{--disp:"Germania One";--dispw:400}.gk-secrethitler .gtcards{gap:4px}.gk-secrethitler .gtcards>div:has(img){background:none;color:#fff;padding:4px 6px}.gk-secrethitler .gtcards img{max-width:112px;object-fit:contain}.gk-secrethitler .gtcards small{max-width:84px}' }));
+    K.tour({ kind: 'secrethitler', name: 'Secret Hitler', look: { gnd: '#f7e1c3', ink: '#2b211d', dim: '#6b5648', bg2: '#5a4a42', bg3: '#ead0ab', line: '#d3b48c', accent: '#d8452e', on: '#fff', green: '#2f7f86', red: '#b32a1c' }, steps: [
+      [D.cards(im('role-liberal-1', 'Liberals', 'Most of you'), im('role-fascist-1', 'Fascists', 'A few'), im('role-hitler', 'Hitler', 'One of the Fascists')), 'You get a secret role', 'Liberals don\'t know who anybody is. The Fascists know each other, and who Hitler is. With 5 or 6 players Hitler knows them too, with more players not.'],
+      [D.cards(im('player-icon-ja', 'Yes'), im('player-icon-nein', 'No')), 'Elect a government', 'The President goes round the table, and names a Chancellor. Everyone votes. It takes more Ja! than Nein.'],
+      [D.cards(im('policy-liberal', 'Liberal'), im('policy-fascist', 'Fascist'), im('policy-fascist', 'Fascist')), 'They enact a policy', 'The President draws three and throws one away. The Chancellor gets the other two and enacts one. Nobody else sees what they had, so they can lie about it.'],
+      [D.cards({ t: 'Investigate', s: 'See their party', c: '#2b211d' }, { t: 'Execute', s: 'They\'re out', c: '#b32a1c' }, { t: 'Look', s: 'The next three policies', c: '#2b211d' }), 'Fascist policies give powers', 'After some of them the President gets a power, such as looking at someone\'s party or executing a player. Which ones depends on how many you are.'],
+      [D.pts(['Liberals: Liberal policies', 5], ['or Hitler is executed', '✓'], ['Fascists: Fascist policies', 6], ['or Hitler is elected Chancellor after three of them', '✓']).replace('class=gtpts', 'class=gtpts style="color:#f7e1c3"'), 'How to win', 'Everything is said out loud on the call. Talk, accuse, and bluff!'],
+    ], rules: ['For 5 to 10 players. With fewer, computer players fill in.', 'Fascists: one besides Hitler with 5 or 6 players, two with 7 or 8, three with 9 or 10.', 'The last elected President and Chancellor can\'t be named Chancellor straight away. With five players left, only the last Chancellor can\'t.',
+      'Three governments voted down in a row, and the top policy of the pile is enacted by itself.', 'After five Fascist policies, the Chancellor can ask for a veto. If the President agrees, both policies are thrown away.', '<b>Liberals win</b> with five Liberal policies, or when Hitler is executed.', '<b>Fascists win</b> with six Fascist policies, or when Hitler is elected Chancellor after three Fascist policies are in.', 'Never show anybody your screen. You can say anything you like about your role.'] });
+  }
   async function join() {
-    const r = await PL.ctx.act('shJoin'); if (!r) return;
+    const r = await PL.ctx.act('shJoin'); if (!r) return; if (!GAME_KIT.tourSeen('secrethitler')) tour();
     PL.conn = r; PL.want = true; PL.err = ''; try { localStorage.removeItem(leftKey(PL.ctx.S.table)); } catch {} connect();
   }
   function connect() {
@@ -179,6 +191,7 @@
       }
     }
     if (!PL.game || VICTORY_RX.test(PL.game.state) || !PL.want) modal('');
+    if (t.status !== 'gone') h += '<div style="margin-top:10px"><button class="btn sm ghost" data-sh=tour>Quick tutorial</button></div>';
     el.innerHTML = h;
   }
   // the window for your move: in the middle of the screen over everything, or a "Your move" button at the bottom while put aside
@@ -201,7 +214,7 @@
       PL.el.onclick = PL.modal.onclick = e => {
         const b = e.target.closest('[data-sh]'); if (!b || b.disabled) return; const k = b.dataset.sh, x = b.dataset.t;
         if (k === 'mhide' || k === 'mopen') { const m = PL.game; PL.mh = k === 'mhide' && m ? [m.state, m.president, m.chancellor, PL.inv ? PL.inv.target : ''].join('|') : ''; draw(); return; }
-        if (k === 'join') join(); else if (k === 'new') PL.ctx.hostCall && PL.ctx.hostCall('shNew', {}, b);
+        if (k === 'tour') tour(); else if (k === 'join') join(); else if (k === 'new') PL.ctx.hostCall && PL.ctx.hostCall('shNew', {}, b);
         else if (k === 'leave') { try { localStorage.setItem(leftKey(PL.ctx.S.table), 1); } catch {} leave(false); draw(); }
         else if (k === 'role') { PL.role = !PL.role; draw(); }
         else if (k === 'start') send('start-game');
@@ -306,7 +319,7 @@
     // ---- the room page: playing. The phone talks to the game server itself (lobby + name from /act shJoin), so roles and policy
     // cards never pass through Boardgame Night. The server refuses (and disconnects) a move it won't take: we only offer legal ones.
     panel: ctx => playPanel(ctx),
-    stop: () => leave(true),
+    stop: () => { GAME_KIT.tourClose('secrethitler'); leave(true); },
 
     // ---- the overlay draws the board in the hole (OBS shows no browser source for it)
     board(el, S, t, hole) {

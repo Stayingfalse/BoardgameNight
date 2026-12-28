@@ -124,6 +124,12 @@
       scene: K.scene((W, H) => { // the outside wall of the house the two rooms are in
         let s = ''; for (let y = 0, r = 0; y < H; y += 60, r++) for (let x = r % 2 ? -80 : 0; x < W; x += 160) if (((x / 80) * 3 + r * 7) % 11 < 2) s += `M${x + 6} ${y + 6}h148v48h-148z`;
         return `<path fill="#8c3b2a" d="M0 0H${W}V${H}H0z"/><path fill="#97432f" d="${s}"/>`; }) },
+    tour: () => { const D = K.demo; return [
+      [D.cards({ p: ART.president, t: 'President', s: 'Blue Team', c: BLUE }, { p: ART.bomber, t: 'Bomber', s: 'Red Team', c: RED }), 'Two secret teams', 'Your card says which team you\'re on. Blue protects the President. Red wants the Bomber next to the President.'],
+      [`<div class=gtcards><div><b>One room</b>${ART.pawn}<small>Talk, bluff, trade</small></div><div><b>The other</b>${ART.pawn}<small>You can't hear them</small></div></div>`, 'Two rooms', 'You\'re split up, and you only see and hear the people in your own room.'],
+      [D.keys('Show cards', 'Show colours'), 'Find out who\'s who', 'If you both agree, you see each other\'s card, or only its colour. That\'s always true. Anything you say may be a lie.'],
+      [`<div class=gtcards><div>${ART.crown}<b>Leader</b><small>Picks who has to go</small></div></div>`, 'Leaders swap people', 'Each room chooses a leader. When the time is up, they send somebody to the other room. There are three rounds, each shorter than the last.'],
+      [D.cards({ t: 'Boom!', s: 'Same room: Red wins', c: RED }, { t: 'Safe', s: 'Different rooms: Blue wins', c: BLUE }), 'Where do they end up?', 'After the last swap, it\'s all about where the President and the Bomber are.']]; },
     rules: ['Blue Team protects the <b>President</b>. Red Team has the <b>Bomber</b>. If those two are in the same room at the end, it goes boom and Red wins. If not, Blue wins.', 'Your card is secret. With an odd number of players, one of you is the <b>Gambler</b>, on nobody\'s side: they bet on the winner at the very end, and win if they\'re right.',
       'You\'re split between two rooms, and you only see and hear your own. There are three rounds, each shorter than the last.', 'Each room needs a <b>leader</b>. The first person somebody else taps gets the job. More than half the room can vote in a new one.',
       '<b>Show cards</b> or <b>show colours</b>: if you both agree, you each see the other\'s. You can lie about everything else.', 'When time is up, each leader picks who gets swapped to the other room (one person; two in round one with 11 or 12 players). Leaders can\'t send themselves.',
