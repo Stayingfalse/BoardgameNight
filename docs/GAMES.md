@@ -57,6 +57,7 @@ Wrap the file in `(function () { … })();`. The kit draws the setup screen, hos
 | `kind`, `name` | |
 | `teams` | `{red: {name, color}, …}` when the rules have teams, or the sides that can win |
 | `rules` | "How to play": a few short lines (html) |
+| `tour` | The quick tutorial people get the first time they're in the game: `c => [[picture, heading, text], …]`, 4 or 5 of them, one idea each, in the order you meet them. Pictures: `K.demo.talk / cards / keys / pts` or your own svg (class `big`). `rules` are its last page |
 | `pitch` | One or two plain sentences for viewers on the overlay's setup screen: what happens in this game |
 | `look` | See below |
 | `css` | Prefix every class with your own two letters |

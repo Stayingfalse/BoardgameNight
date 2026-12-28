@@ -72,7 +72,7 @@
 .gkopt{display:flex;flex-direction:column;gap:6px}.gkopt small,.gkh{color:var(--dim);font-size:14px}.gkseg{display:flex;flex-wrap:wrap;gap:6px}.gkseg button{border:0;background:var(--bg3);color:var(--ink);border-radius:5px;padding:10px 13px;font-weight:700;cursor:pointer}.gkseg button.on{background:var(--amber);color:var(--on)}.gkseg button:disabled:not(.on){opacity:.55}.gkseg button:disabled{cursor:default}
 .gkair{border-top:2px solid var(--line);padding-top:14px}.gkair>b{font:var(--dispw,700) 20px/1.1 var(--disp,inherit)}
 .gkscore{display:flex;flex-direction:column}.gkscore>div{display:flex;gap:10px;align-items:baseline;padding:7px 2px;border-bottom:2px solid var(--line)}.gkscore>div.me b{text-decoration:underline;text-decoration-color:var(--amber);text-decoration-thickness:3px;text-underline-offset:3px}.gkscore>div.out{opacity:.5}.gkscore b{flex:none;max-width:60%;margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}.gkscore .gkh{text-align:right}.gkscore i{font:var(--dispw,700) 1.15em/1 var(--disp,inherit);font-variant-numeric:tabular-nums}.gkscore .d{margin-right:.5em;color:var(--gain,var(--green))}
-.gkhost{display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:2px solid var(--line);padding-top:12px}.gkrules summary{cursor:pointer;color:var(--dim);font-weight:700}.gkrules ul{margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:5px}
+.gkhost{display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:2px solid var(--line);padding-top:12px}.gkp>.gktourb{align-self:flex-start}.gkrules summary{cursor:pointer;color:var(--dim);font-weight:700}.gkrules ul{margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:5px}
 .gkclock{font-variant-numeric:tabular-nums;font-weight:800}.gkclock.low{color:var(--low,var(--red))}.gkwin{font:var(--dispw,700) clamp(28px,8cqw,48px)/1.05 var(--disp,inherit);text-align:center;text-wrap:balance}.gkp .btn[data-armed]{background:var(--red);color:#fff}
 #gmb{color:var(--ink);font-family:var(--font)}.gkb{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1em;text-align:center;line-height:1.2}.gkb h1{margin:0;font:var(--dispw,700) 4em/1 var(--disp,inherit);text-wrap:balance}.gkb .gkbig{font-size:2.4em}.gkb .gkppl{justify-content:center;font-size:1.35em}.gkb .gkh{font-size:1.25em}.gkb p{margin:0}
 .gkb .gkscore{font-size:1.6em;width:min(24em,92%)}.gkb .gkscore.two{display:grid;grid-template-columns:1fr 1fr;gap:0 2.5em;width:min(34em,96%)}.gkb .gkscore>div{padding:.32em .1em;border-bottom-width:.08em}.gkb .gkwin{font-size:var(--ws,5.4em)}
@@ -90,6 +90,46 @@
     for (const [k, x] of Object.entries(v)) if (x) el.style.setProperty('--' + k, x); else el.style.removeProperty('--' + k);
   };
   function style(id, text) { if (!text || document.getElementById(id)) return; const s = document.createElement('style'); s.id = id; s.textContent = text; document.head.append(s); }
+
+  // ---- the quick tutorial: a few cards with a picture, then all the rules. Opens by itself the first time someone is in a game on this device
+  // (localStorage bgn.tours {kind: 1}), and from "Quick tutorial" under the game any time.
+  // x: {kind, name, look, steps: [[picture html, heading, text]…], rules: [html…]}. Everything in it is our own html: no names of people.
+  const TOUR = { el: null, x: null, i: 0, note: '' }, tours = () => { try { return JSON.parse(localStorage.getItem('bgn.tours')) || {}; } catch { return {}; } };
+  K.tourSeen = kind => !!tours()[kind];
+  K.tourNote = (kind, text) => { if (TOUR.el && TOUR.x.kind === kind && TOUR.note !== text) { TOUR.note = text; tourDraw(); } }; // e.g. the game has started meanwhile
+  K.tourClose = kind => { const { el, x, back } = TOUR; if (!el || kind && x.kind !== kind) return; el.remove(); removeEventListener('keydown', tourKey, true); TOUR.el = TOUR.x = null; if (back && back.isConnected) back.focus(); };
+  const tourDone = () => { const k = TOUR.x.kind; try { localStorage.setItem('bgn.tours', JSON.stringify({ ...tours(), [k]: 1 })); } catch {} K.tourClose(); };
+  const tourGo = i => { const n = TOUR.x.steps.length; if (i > n) return tourDone(); TOUR.i = Math.max(0, i); tourDraw(); TOUR.el.querySelector('.gtnext').focus({ preventScroll: true }); };
+  function tourKey(e) { if (e.key === 'Escape') tourDone(); else if (e.key === 'ArrowRight' && TOUR.i < TOUR.x.steps.length) tourGo(TOUR.i + 1); else if (e.key === 'ArrowLeft') tourGo(TOUR.i - 1); else if (e.key === 'Tab') { const l = [...TOUR.el.querySelectorAll('button')].filter(b => b.offsetParent), i = l.indexOf(document.activeElement); l[(i + (e.shiftKey ? -1 : 1) + l.length) % l.length].focus(); } else return; e.preventDefault(); e.stopPropagation(); }
+  function tourDraw() {
+    const { x, i, el } = TOUR, n = x.steps.length, s = x.steps[i];
+    el.innerHTML = `<div class=gtbox role=dialog aria-modal=true aria-label="How to play ${esc(x.name)}"><div class=gttop><b>${esc(x.name)}</b><button type=button class=gtskip data-t=skip>${i < n ? 'Skip' : 'Close'}</button></div>${TOUR.note ? `<p class=gtnote>${esc(TOUR.note)}</p>` : ''}
+      <div class=gtmain>${s ? `<div class=gtpic>${s[0]}</div><h2>${s[1]}</h2><p>${s[2]}</p>` : `<h2>All the rules</h2><ul>${x.rules.map(r => `<li>${r}</li>`).join('')}</ul>`}</div>
+      <div class=gtfoot><button type=button class=gtback data-t=back${i ? '' : ' style="visibility:hidden"'}>Back</button><span class=gtdots aria-label="Page ${i + 1} of ${n + 1}">${Array.from({ length: n + 1 }, (_, k) => `<i${k === i ? ' class=on' : ''}></i>`).join('')}</span><button type=button class=gtnext data-t=next>${i < n ? 'Next' : 'Got it'}</button></div></div>`;
+  }
+  K.tour = function (x) {
+    K.tourClose(); style('gk-tour', TCSS); const el = document.createElement('div'); el.className = `gktour gk-${x.kind}`; K.dress(el, x.look); Object.assign(TOUR, { el, x, i: 0, note: '', back: document.activeElement });
+    el.onclick = e => { const b = e.target.closest('[data-t]'); if (b) ({ skip: tourDone, back: () => tourGo(TOUR.i - 1), next: () => tourGo(TOUR.i + 1) })[b.dataset.t](); };
+    let sx = null, sy = 0; el.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    el.addEventListener('touchend', e => { if (sx === null || !TOUR.el) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null; if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) { if (dx > 0) tourGo(TOUR.i - 1); else if (TOUR.i < TOUR.x.steps.length) tourGo(TOUR.i + 1); } }, { passive: true });
+    addEventListener('keydown', tourKey, true); document.body.append(el); tourGo(0);
+  };
+  // the pictures: talk('…', ['…', 1]) speech bubbles (1: the answer), cards({t, s, c: colour, x: crossed out, on: picked}…), keys('Yes', ['No', colour]) buttons, pts(['Exact hit', 4]…) points
+  K.demo = {
+    talk: (...l) => `<div class=gttalk>${l.map(m => Array.isArray(m) ? `<p class=me>${m[0]}</p>` : `<p>${m}</p>`).join('')}</div>`,
+    cards: (...l) => `<div class=gtcards>${l.map(o => `<div class="${o.x ? 'x' : ''}${o.on ? ' on' : ''}"${o.c ? ` style="background:${o.c};color:${o.i || '#fff'}"` : ''}>${o.p || ''}<b>${o.t || ''}</b>${o.s ? `<small>${o.s}</small>` : ''}</div>`).join('')}</div>`,
+    keys: (...l) => `<div class=gtkeys>${l.map(k => Array.isArray(k) ? `<span style="background:${k[1]};color:#fff">${k[0]}</span>` : `<span>${k}</span>`).join('')}</div>`,
+    pts: (...l) => `<div class=gtpts>${l.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('')}</div>`,
+  };
+  const TCSS = `.gktour{--gtc:color-mix(in srgb,var(--ink) 15%,var(--bg2));position:fixed;inset:0;z-index:97;display:flex;align-items:center;justify-content:center;background:rgba(8,9,12,.72);padding:16px}.gtbox{box-sizing:border-box;width:min(480px,100%);height:min(600px,100%);display:flex;flex-direction:column;background:var(--gnd);color:var(--ink);border-radius:10px;overflow:hidden}
+.gttop{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 12px 10px 20px;border-bottom:2px solid var(--line)}.gttop b{font:var(--dispw,700) 20px/1.1 var(--disp,inherit)}.gtskip,.gtback{border:0;background:none;color:var(--ink);font:700 15px/1 inherit;font-family:inherit;padding:12px;min-height:44px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.gtnote{margin:0;background:var(--ink);color:var(--gnd);font-weight:700;padding:8px 20px;font-size:15px}.gtmain{flex:1;min-height:0;overflow-y:auto;padding:18px 20px;display:flex;flex-direction:column}.gtmain h2{margin:18px 0 6px;font:var(--dispw,700) 27px/1.12 var(--disp,inherit);text-wrap:balance}.gtmain p{margin:0;font-size:17px;line-height:1.42}.gtmain ul{margin:4px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:9px;font-size:15.500px;line-height:1.4}.gtmain>h2:first-child{margin-top:0}
+.gtpic{flex:none;min-height:212px;background:var(--bg2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:14px;box-sizing:border-box;border-radius:6px}.gtpic svg.big{display:block;width:100%;max-width:330px;height:auto}
+.gtfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px calc(12px + env(safe-area-inset-bottom)) 8px;border-top:2px solid var(--line)}.gtnext{border:0;background:var(--amber);color:var(--on);font:var(--dispw,700) 19px/1 var(--disp,inherit);padding:0 24px;min-height:48px;min-width:104px;border-radius:7px;cursor:pointer}.gtdots{display:flex;gap:7px}.gtdots i{width:8px;height:8px;border-radius:50%;background:var(--ink);opacity:.28}.gtdots i.on{opacity:1}
+.gttalk{display:flex;flex-direction:column;gap:8px;width:100%;max-width:330px}body:has(.gktour) #toast{display:none}.gtmain .gttalk p{align-self:flex-start;max-width:82%;background:var(--gtc);color:var(--ink);padding:8px 13px;border-radius:14px 14px 14px 3px;font-size:16px;line-height:1.25;font-weight:600}.gtmain .gttalk p.me{align-self:flex-end;background:var(--amber);color:var(--on);border-radius:14px 14px 3px 14px}
+.gtcards{display:flex;flex-wrap:wrap;gap:9px;justify-content:center}.gtcards>div{position:relative;box-sizing:border-box;min-width:84px;min-height:74px;max-width:150px;padding:9px 11px;background:var(--gtc);color:var(--ink);border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center}.gtcards b{font:var(--dispw,700) 18px/1.1 var(--disp,inherit)}.gtcards small{font-size:13px;line-height:1.2;font-weight:600}.gtcards svg{width:50px;height:50px;display:block}.gtcards img{height:92px;display:block}
+.gtcards .x{opacity:.62}.gtcards .x b{text-decoration:line-through;text-decoration-thickness:3px}.gtcards .on{box-shadow:0 0 0 4px var(--amber)}.gtkeys{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.gtcards .bd{fill:currentColor}.gtkeys>span:not(.archip){background:var(--gtc);color:var(--ink);padding:9px 14px;border-radius:6px;font-weight:700;font-size:15px}.gtpts{width:100%;max-width:330px}.gtpts div{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:2px solid var(--line);padding:6px 2px;font-size:16px;font-weight:600}.gtpts b{font:var(--dispw,700) 22px/1 var(--disp,inherit)}
+@media(max-width:820px){.gktour{padding:0}.gtbox{width:100%;height:100%;border-radius:0;padding-top:env(safe-area-inset-top)}}@media(max-height:560px){.gtpic{min-height:0}}`;
 
   // ---- K.play(def): registers a game (see docs/GAMES.md for def). It gets a setup screen, teams, settings, host buttons, scores, the
   // result and the overlay's title and winner screens from here, and draws only its own middle part.
@@ -136,7 +176,8 @@
       const r = c.d.result, pts = r && !c.d.teams && r.some(x => x.score !== '');
       return verdict(c) + (def.over ? def.over(c) : '') + (pts ? K.scores(c, Object.fromEntries(r.map(x => [x.id, x.score]))) : '') + (c.host ? K.btn('Play again', 'again', null, 'pri big') : '<p class=gkh>A host can start another game.</p>');
     }
-    const rules = `<details class=gkrules><summary>How to play</summary><ul>${(def.rules || []).map(x => `<li>${x}</li>`).join('')}</ul></details>`;
+    const tour = c => K.tour({ kind: def.kind, name: def.name, look: def.look, steps: typeof def.tour === 'function' ? def.tour(c) : def.tour, rules: def.rules || [] });
+    const rules = `${def.tour ? '<button type=button class="btn sm gktourb" data-gt=1>Quick tutorial</button>' : ''}<details class=gkrules><summary>How to play</summary><ul>${(def.rules || []).map(x => `<li>${x}</li>`).join('')}</ul></details>`;
     function draw() {
       const x = T.ctx; if (!T.el || !x) return; const c = T.c = ctx(x.S, x), d = c.d;
       let h = d.phase === 'setup' ? setup(c) : d.phase === 'over' ? over(c) : inPlay(d) ? def.main(c) : '<p class=muted>Loading…</p>';
@@ -157,13 +198,15 @@
         T.phase = d.phase;
       }
       if (inPlay(d) && def.after) def.after(T.body, c);
+      if (def.tour && c.inGame && !T.tour && !K.tourSeen(def.kind)) { T.tour = true; tour(c); }
+      if (T.was !== undefined && !T.was && inPlay(d)) K.tourNote(def.kind, 'The game has started.'); T.was = inPlay(d);
     }
     function panel(x) {
       style('gk-play', PCSS); style('css-' + def.kind, def.css); T.ctx = x;
       if (!T.el) {
         T.el = document.createElement('div'); T.el.className = `card gkp gk-${def.kind}`; T.el.innerHTML = `<div class=gkp></div>${rules}`; K.dress(T.el, def.look); T.body = T.el.firstChild;
         T.el.onclick = e => {
-          const b = e.target.closest('[data-m]'); if (!b || b.disabled || b.nodeName === 'FORM' || !T.el.contains(b)) return;
+          if (e.target.closest('[data-gt]')) return tour(T.c); const b = e.target.closest('[data-m]'); if (!b || b.disabled || b.nodeName === 'FORM' || !T.el.contains(b)) return;
           if (b.dataset.sure && !b._armed) { const old = b.textContent, n = b._armed = Date.now(); b.dataset.armed = 1; b.textContent = b.dataset.sure; setTimeout(() => { if (b._armed !== n) return; b._armed = 0; delete b.dataset.armed; b.textContent = old; }, 7000); return; }
           b._armed = 0; if (b.dataset.armed) { delete b.dataset.armed; T.body._html = ''; draw(); }
           let a = {}; try { a = JSON.parse(b.dataset.a || '{}'); } catch {} send(b.dataset.m, a, b);
@@ -194,7 +237,7 @@
       hears: def.hears ? (S, me, other) => !S.table || !inPlay(S.table.play) || def.hears(ctx(S, { me: { id: me } }), other) !== false : null,
       onAir: def.onAir ? (S, id) => !inPlay(S.table.play) || def.onAir(ctx(S), id) !== false : null,
       look: def.look, panel, board, redraw: S => { if (T.ctx) { T.ctx.S = S; draw(); } }, live(S, o, boardEl) { const el = boardEl || T.el; if (el && def.live && inPlay(S.table && S.table.play)) def.live(el, o, T.c); },
-      stop() { if (def.stop) def.stop(); if (T.el) T.el.remove(); T.el = T.ctx = null; },
+      stop() { K.tourClose(def.kind); T.tour = false; T.was = undefined; if (def.stop) def.stop(); if (T.el) T.el.remove(); T.el = T.ctx = null; },
     };
   };
 })();

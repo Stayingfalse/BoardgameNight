@@ -12,6 +12,7 @@ let fails = 0; const ok = (c, m) => { console.log(c ? 'PASS' : 'FAIL', m); if (!
 const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
 async function ctx(opts) {
   const c = await browser.newContext({ permissions: ['camera', 'microphone'], ...opts });
+  await c.addInitScript(() => { if (!localStorage.getItem('bgn.tours')) localStorage.setItem('bgn.tours', '{"wavelength":1,"werewords":1,"justone":1,"spyfall":1,"insider":1,"nmj":1,"tworooms":1,"articulate":1,"fakeartist":1,"huesclues":1}'); }); // their tutorials: test/play-tour.mjs
   await c.route(/cdn\.jsdelivr\.net\/npm\/@vdoninja\/sdk/, r => r.fulfill({ contentType: 'application/javascript', body: r.request().url().includes('vdoninja-sdk') ? stub : '' }));
   await c.route(/youtube\.com|youtube-nocookie\.com/, r => r.fulfill({ contentType: 'text/html', body: '<html></html>' }));
   await c.route(/x\.boardgamearena\.net/, r => r.fulfill({ status: 404, body: '' }));
@@ -225,7 +226,11 @@ if (await fetch(SH + '/ping').then(r => r.ok, () => false)) {
   const j = {}; for (const n of ['Dan', 'Erin', 'Finn']) j[n] = await post(`/r/${code}/act`, { key: extra[n + 'K'], action: 'shJoin' });
   const lobby = j.Dan.lobby, pubSt = await fetch(B + '/r/' + code + '/state').then(r => r.text());
   ok(/^[A-Z]{4}$/.test(lobby) && j.Erin.lobby === lobby && j.Finn.name === 'Finn' && !pubSt.includes(lobby) && JSON.parse(pubSt).table.id === 'sh', 'shJoin gives the lobby; the public state never has it');
-  await phone.click('.shplay [data-sh=join]'); await host.click('.shplay [data-sh=join]');
+  for (const q of [phone, host]) { // joining shows the quick tutorial
+    await q.click('.shplay [data-sh=join]'); await q.waitForSelector('.gktour'); let n = 1;
+    for (; await q.locator('.gtnext').innerText() !== 'Got it'; n++) { if (process.env.SHOTS) { await q.waitForTimeout(300); await q.screenshot({ path: `${process.env.SHOTS}/shtour-${q === phone ? 'phone' : 'host'}-${n}.png` }); } await q.click('.gtnext'); }
+    if (process.env.SHOTS) await q.screenshot({ path: `${process.env.SHOTS}/shtour-${q === phone ? 'phone' : 'host'}-${n}.png` }); await q.click('.gtnext'); ok(n === 6 && !await q.locator('.gktour').count(), 'Secret Hitler: the quick tutorial on joining');
+  }
   const g = await play({ base: SH, pace: 120, lobby, names: ['Dan', 'Erin', 'Finn'], start: false,
     gate: async (m, name, c) => {
       if (c === 'register-vote' && !heldAfter) { heldVote = true; await atVote.p; }

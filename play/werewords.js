@@ -18,7 +18,8 @@ function clear(g) { Object.assign(g, { roles: {}, mayor: null, word: null, choic
 // everyone is Mayor once before anyone is again (g.memo.mayors, also over later games in this room), and never twice in a row
 function mayor(g, ids) {
   const m = g.memo; let l = ids.filter(id => !(m.mayors || []).includes(id));
-  if (!l.length) { m.mayors = []; l = ids.filter(id => id !== m.lastMayor); } return pick(l);
+  if (!l.length) { m.mayors = []; l = ids; }
+  const o = l.filter(id => id !== m.lastMayor); return pick(o.length ? o : l); // also when the first deal after everyone's had a turn is dealt again
 }
 function deal(g, now, why = '') {
   clear(g); const ids = shuffle(playing(g).map(p => p.id)); if (ids.length < MIN) return stop(g);

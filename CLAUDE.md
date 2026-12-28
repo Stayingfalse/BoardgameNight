@@ -98,6 +98,9 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   down both sides. Cameras for these games, landscape: up to 6 in a row across the top; 7 or more, or two teams with 6 or more, half down each side
   (first team left). BGA, Codenames and Secret Hitler keep the look and layout described below.
   `assets/fonts/` (served by `/assets/fonts/*`): one `.woff2` per game, SIL OFL or Apache 2.0, licence beside each.
+  **Quick tutorial**: `K.tour({kind, name, look, steps, rules})`, a window (`.gktour`, z-index 97) with a few illustrated cards and then all the rules. Opens by itself the first
+  time someone is in a game on this device (`localStorage bgn.tours`), and from "Quick tutorial" under the game; says so when the game starts meanwhile (`tourNote`). Each page
+  module's `tour` has its cards; Secret Hitler calls `K.tour` after Join. The tests mark every tutorial as seen (`TOURS=1` in `shots` doesn't).
 - `secrethitler.js`: Secret Hitler on our copy of Secret Hitler Online (`secret-hitler/`, its own container). `newLobby()` (`GET /new-lobby`),
   `watch(code)` follows `/spectate?lobby=` (public data only, see below) → `info.sh` = `{state, last, president, chancellor, lastPresident,
   lastChancellor, target, liberal, fascist, tracker, trackerUp, draw, discard, lastPolicy, veto, votes (after a vote), voted, dead[],

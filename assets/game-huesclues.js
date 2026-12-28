@@ -161,6 +161,15 @@
       scene: K.scene((W, H) => { // a printer's proof: the control strip along the edge, and registration marks
         const n = H > W ? 18 : 32, w = W / n, reg = (x, y) => `<g transform="translate(${x} ${y})" fill=none stroke="#141414" stroke-width=2><circle r=13 /><path d="M-24 0H24M0-24V24"/></g>`;
         return `<path fill="#f0f0ee" d="M0 0H${W}V${H}H0z"/>${Array.from({ length: n }, (_, i) => `<path fill="${color(Math.floor(i / n * COLS) + 30 * 6)}" d="M${i * w} 0h${w + 1}v14h${-w - 1}zM${i * w} ${H - 14}h${w + 1}v14h${-w - 1}z"/>`).join('')}${H > W ? reg(40, H - 50) + reg(W - 40, H - 50) : ''}`; }) },
+    tour: () => {
+      const D = K.demo, grid = (mark, n = 7, m = 5) => `<svg class=big viewBox="0 0 280 200" aria-hidden=true>${Array.from({ length: n * m }, (_, i) => { const x = i % n, y = Math.floor(i / n); return `<rect x=${x * 40 + 1} y=${y * 40 + 1} width=38 height=38 fill="hsl(${165 + x * 13} ${48 + y * 6}% ${74 - y * 11}%)"/>`; }).join('')}${mark}</svg>`;
+      const at = (x, y, col = '#ffd34d') => `<circle cx=${x * 40 + 20} cy=${y * 40 + 20} r=12 fill="${col}" stroke="#141414" stroke-width=3 />`, box = '<rect x=121 y=41 width=118 height=118 fill=none stroke="#fff" stroke-width=5 /><rect x=161 y=81 width=38 height=38 fill=none stroke="#141414" stroke-width=5 />';
+      return [[grid('<rect x=161 y=81 width=38 height=38 fill=none stroke="#141414" stroke-width=5 />'), 'One colour is secret', 'The cue giver picks one colour on the board. Only they know which.'],
+        [D.talk(['“Jeans”', 1], 'Hmm, what kind of blue?'), 'They give a one-word clue', 'No basic colour names, and no squares like F12.'],
+        [grid(at(3, 1) + at(4, 3, '#ff8fab')), 'You place a token', 'Tap the colour you think it is. Nobody sees the others\' tokens until everyone has placed theirs.'],
+        [D.talk(['“Faded jeans”', 1]), 'Perhaps a second clue', 'The cue giver may add one more clue, of up to two words. Then you place a second token.'],
+        [grid(box + at(3, 1) + at(5, 0, '#ff8fab')), 'Closer is better', '3 points for the exact colour, 2 in the frame round it, 1 just outside. The cue giver gets 1 for every token inside the frame.']];
+    },
     rules: ['One player is the cue giver. They get four colours, pick one in secret, and give a <b>one-word</b> clue for it. Basic colour names and squares like F12 aren\'t allowed.',
       'Everyone else puts a token on the colour they think it is. Nobody sees the tokens until all are in.', 'The cue giver may then add a second clue of up to two words, and everyone places a second token, on a square without a first token.',
       '<b>Each token scores</b> 3 on the exact colour, 2 in the frame of 3 × 3 squares round it, and 1 just outside that frame.', '<b>The cue giver scores</b> 1 for every token inside the frame, the exact colour included.'],
