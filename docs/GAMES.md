@@ -71,6 +71,7 @@ Wrap the file in `(function () { … })();`. The kit draws the setup screen, hos
 | `winText(k)` | `'The town wins'` |
 | `order(c, id)` | Number to sort the cameras by, in the room and on the stream |
 | `hears(c, id)` | false: this person doesn't hear or see that camera now (split rooms) |
+| `silent(c, id)` | true: this person sees that camera but doesn't hear it now (somebody else's turn to talk) |
 | `onAir(c, id)` | false: not heard on stream now |
 | `live(el, o, c)`, `stop()` | A `live` message arrived; the game was closed |
 

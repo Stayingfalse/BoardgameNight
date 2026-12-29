@@ -79,7 +79,7 @@
 #gmb:not(.tall) .gkover{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-content:center;gap:1em 3em;padding:0 1.5em}#gmb:not(.tall) .gkover>*{grid-column:1}#gmb:not(.tall) .gkover>.gkscore:last-child{grid-area:1/2/9/3;width:100%;align-self:center}
 .gkpost{gap:1.3em}.gkpost h1{font-size:var(--ts)}.gkpost .pitch{font-size:1.75em;line-height:1.3;max-width:27em;text-wrap:balance;font-weight:600}.gkpost .who{font-size:1.75em;line-height:1.3;max-width:30em;text-wrap:balance}.gkpost .who b{font-weight:800}
 .gkpost .gkteams{width:88%;gap:1em}.gkpost .gkteam{padding:.8em 1em 1em;gap:.6em}.gkpost .gkteam>b{font-size:2em;margin:-.4em -.5em 0}.gkpost .gkteam span{font-size:1.5em;font-weight:600;line-height:1.25}
-.cam.apart video,.cam.apart .face{filter:blur(22px) brightness(.45)}`;
+.cam.shh{opacity:.55}.cam.apart video,.cam.apart .face{filter:blur(22px) brightness(.45)}`;
   // ---- the look of a game (def.look): the colours, the lettering and the scene behind everything on stream. One set for the room page and the overlay.
   // {gnd, ink, dim, bg2 (a surface), bg3 (a small one), line, accent, on (text on the accent), green, red, gain (points won) and low (a clock running out) where green or red can't be read on gnd, font: [name, file in assets/fonts, weight], scene(portrait) → svg}
   // a scene covers the whole stream: draw(W, H) → svg shapes, 1920×1080 or 1080×1920. Keep the middle calm: the board is on top of it
@@ -235,6 +235,7 @@
       tile(S, t, seat) { const c = ctx(S), id = seat && seat.bgaId; if (!id) return { tags: [] }; if (!inPlay(c.d)) return { tags: [], team: c.team(id) }; if (!c.playing(id)) return { tags: ['Sitting out'] }; return { tags: [], team: c.team(id), ...(def.tile ? def.tile(c, id) : {}) }; },
       order: def.order ? (S, t) => p => def.order(ctx(S), p.id) : null,
       hears: def.hears ? (S, me, other) => !S.table || !inPlay(S.table.play) || def.hears(ctx(S, { me: { id: me } }), other) !== false : null,
+      silent: def.silent ? (S, me, other) => !!S.table && inPlay(S.table.play) && !!def.silent(ctx(S, { me: { id: me } }), other) : null,
       onAir: def.onAir ? (S, id) => !inPlay(S.table.play) || def.onAir(ctx(S), id) !== false : null,
       look: def.look, panel, board, redraw: S => { if (T.ctx) { T.ctx.S = S; draw(); } }, live(S, o, boardEl) { const el = boardEl || T.el; if (el && def.live && inPlay(S.table && S.table.play)) def.live(el, o, T.c); },
       stop() { K.tourClose(def.kind); T.tour = false; T.was = undefined; if (def.stop) def.stop(); if (T.el) T.el.remove(); T.el = T.ctx = null; },
