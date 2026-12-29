@@ -105,6 +105,9 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   Articulate uses it for Zoo Keeper mode (`opts.zoo`: `all` = everyone but the team describing is muted, `team` = that team only hear each other) and buzzers (`opts.buzz`).
   **Sounds**: a module's `sound(c, was)` → `K.hear` (each new state) → `K.sound`, made with Web Audio, no files (Articulate's buzzers: a pitch per team, ding for Yes, low double buzz for No).
   Off per device (`localStorage bgn.sfx`, button under the game) or on the stream (`music.games`, Stream tab); only plays on the overlay in the Game scene. Test: `test/play-sound.mjs`.
+  **Second thoughts**: a vote that ends when everyone's in stays open 5 s (`hold` in `play/_kit.js`, `g.closing`/`g.voteEnd`: Werewords, Insider, Spyfall). In Werewords and Insider the
+  word stays hidden for 6 s after the Mayor/Master says who got it (`found`), with a way back; when time or answers run out, `late` asks whether somebody just got it.
+  **Global** words (`opts.deck`): `play/articulate-global.js`, `insider-global.js`, `spyfall-global.js`. Both names where they differ ("torch / flashlight"), swaps only for what nobody else would know.
   Articulate's **Feels Bad** (`review` phase): `g.snap` is the turn as it was when the clock stopped; a host sets the words that count (`count`, `done`) and the turn is landed again from there.
 - `secrethitler.js`: Secret Hitler on our copy of Secret Hitler Online (`secret-hitler/`, its own container). `newLobby()` (`GET /new-lobby`),
   `watch(code)` follows `/spectate?lobby=` (public data only, see below) → `info.sh` = `{state, last, president, chancellor, lastPresident,

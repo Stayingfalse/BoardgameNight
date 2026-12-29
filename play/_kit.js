@@ -103,4 +103,7 @@ function game(def) {
     live: (g, me, b) => def.live && live(g) ? def.live(g, me, b) || null : null, // sent to everyone at once after a quiet move
     keep: g => ({ opts: g.opts, memo: g.memo }) }; // for the next game of this kind in the room
 }
-module.exports = { game, pick, shuffle, text, playing, inIt, player, team, draw, rank, winners };
+// a vote that ends when everyone's in stays open a few seconds, to change your mind; each change starts them again, never past the vote's own end (g.voteEnd)
+const HOLD_MS = 5e3;
+function hold(g, all, now) { const was = g.closing, end = g.voteEnd || g.endsAt; g.closing = all; if (all) g.endsAt = Math.min(end, now + HOLD_MS); else if (was) g.endsAt = end; }
+module.exports = { hold, game, pick, shuffle, text, playing, inIt, player, team, draw, rank, winners };

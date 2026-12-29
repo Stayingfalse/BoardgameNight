@@ -6,7 +6,7 @@ const P = id => ({ id, name: id.toUpperCase() }), T0 = 1e12, IDS = 'abcdefghij'.
 // a started game with a known spy (b unless said), dealer a, place Chippy
 function game(k = 4, opts = {}, spies = ['b']) {
   const g = W.create(), act = (id, b, host = true, now = T0) => W.act(g, P(id), b, host, now);
-  const ok = (...a) => assert.equal(act(...a), null, JSON.stringify(a)), no = (...a) => assert.equal(typeof act(...a), 'string', JSON.stringify(a));
+  const ok = (...a) => assert.equal(act(...a), null, JSON.stringify(a)) || g.phase === 'vote' && g.closing && !x.slow && W.tick(g, g.endsAt = (a[3] || T0)), no = (...a) => assert.equal(typeof act(...a), 'string', JSON.stringify(a));
   IDS.slice(0, k).forEach(id => ok(id, { move: 'join' })); ok('a', { move: 'opts', ...opts }); ok('a', { move: 'start' });
   const x = { g, ok, no, view: () => W.view(g), rig(sp = spies) { const ids = g.dealt; assert.equal(g.phase, 'ask'); Object.assign(g, { dealer: ids[0], asker: ids[0], spies: sp, place: 'Chippy', jobs: Object.fromEntries(ids.filter(i => !sp.includes(i)).map(i => [i, 'job-' + i])) }); return x; },
     tick(phase) { assert.equal(W.tick(g, g.endsAt - 1), false); assert.equal(W.tick(g, g.endsAt), true); if (phase) assert.equal(g.phase, phase); return x; },
@@ -31,9 +31,17 @@ test('an accusation stops the clock, once each; one no and it runs on from where
   const { g, ok, no, view } = game(4, { clock: 5 }); assert.equal(g.endsAt, T0 + 300e3); no('c', { move: 'accuse', id: 'c' }); no('c', { move: 'accuse', id: 'x' }); assert.equal(g.phase, 'ask');
   ok('c', { move: 'accuse', id: 'a' }, false, T0 + 100e3); assert.equal(g.phase, 'vote'); assert.equal(g.left, 200e3); assert.deepEqual(view().active.sort(), ['b', 'd']);
   no('a', { move: 'vote', yes: true }); no('c', { move: 'vote', yes: false }); no('b', { move: 'vote', yes: 'yes' }); no('b', { move: 'guess', place: 'Chippy' }); no('d', { move: 'accuse', id: 'b' }); no('a', { move: 'ask', id: 'b' });
-  ok('b', { move: 'vote', yes: false }, false, T0 + 110e3); assert.equal(g.phase, 'vote'); no('b', { move: 'vote', yes: true }); ok('d', { move: 'vote', yes: true }, false, T0 + 110e3);
+  ok('b', { move: 'vote', yes: false }, false, T0 + 110e3); assert.equal(g.phase, 'vote'); no('c', { move: 'vote', yes: false }); ok('d', { move: 'vote', yes: true }, false, T0 + 110e3);
   assert.equal(g.phase, 'tally'); assert.deepEqual(view().data.acc.votes.at(-1), ['b', false]); const t = g.endsAt; W.tick(g, t); assert.equal(g.phase, 'ask'); assert.equal(g.endsAt, t + 200e3); assert.equal(g.asker, 'a');
   no('c', { move: 'accuse', id: 'b' }); ok('d', { move: 'accuse', id: 'b' });
+});
+test('a vote can be changed until a few seconds after the last one', () => {
+  const x = game(4), { g, ok, view } = x; x.slow = true; ok('c', { move: 'accuse', id: 'b' }); const end = g.endsAt; ok('a', { move: 'vote', yes: false }); assert.equal(g.endsAt, end); ok('d', { move: 'vote', yes: true }); assert.equal(g.phase, 'vote'); assert.equal(view().data.closing, true); assert.equal(view().data.acc.votes, null); assert.equal(g.endsAt, T0 + 5e3);
+  ok('a', { move: 'vote', yes: false }, false, T0 + 4e3); assert.equal(g.endsAt, T0 + 5e3); ok('a', { move: 'vote', yes: true }, false, T0 + 4e3); assert.equal(g.endsAt, T0 + 9e3); assert.equal(W.mine(g, 'a').vote, true); x.tick('tally').tick('reveal'); assert.equal(g.found.why, 'caught');
+});
+test('Global places: nine jobs each, both names, and a guess from that list', () => {
+  assert.equal(W.GLOBAL.length, PLACES.length); assert.equal(new Set(W.GLOBAL.map(p => p.name)).size, PLACES.length); for (const p of W.GLOBAL) { assert.equal(new Set(p.jobs).size, 9); assert.ok(p.name.length <= 32 && p.jobs.every(j => j && j.length <= 40), p.name); }
+  const x = game(4, { deck: 'global' }), l = x.view().data.places; assert.ok(l.includes('Launderette / Laundromat') && !l.includes('Launderette')); x.no('b', { move: 'guess', place: 'Launderette' }); x.g.place = 'Launderette / Laundromat'; x.ok('b', { move: 'guess', place: 'Launderette / Laundromat' }); assert.equal(x.g.found.why, 'guessed');
 });
 test('no vote in time is a no', () => { const x = game(); x.ok('c', { move: 'accuse', id: 'b' }); x.ok('a', { move: 'vote', yes: true }); x.tick('tally'); assert.deepEqual(x.g.acc.votes.at(-1), ['d', false]); x.tick('ask'); });
 test('scoring: caught 1 each, 2 for the accuser', () => { const x = game(); x.catch('c', 'b'); assert.equal(x.g.found.why, 'caught'); assert.deepEqual(x.view().data.totals, { a: 0, b: 0, c: 0, d: 0 }); x.tick('scores'); assert.deepEqual(x.view().data.totals, { a: 1, b: 0, c: 2, d: 1 }); });
@@ -81,7 +89,7 @@ test('leaving: the asker, the one who asked, the spy, too few', () => {
 test('leaving during a vote: the accused, the accuser, the last voter, the spy', () => {
   let x = game(5); x.ok('c', { move: 'accuse', id: 'd' }); W.drop(x.g, 'd', T0); assert.equal(x.g.phase, 'ask'); x.ok('c', { move: 'accuse', id: 'b' }); // may accuse again
   x = game(5); x.ok('c', { move: 'accuse', id: 'd' }); W.drop(x.g, 'c', T0); assert.equal(x.g.phase, 'ask'); assert.ok(x.g.endsAt > T0);
-  x = game(5); x.ok('c', { move: 'accuse', id: 'b' }); x.ok('a', { move: 'vote', yes: true }); x.ok('d', { move: 'vote', yes: true }); W.drop(x.g, 'e', T0); assert.equal(x.g.phase, 'tally'); x.tick('reveal'); assert.equal(x.g.found.why, 'caught');
+  x = game(5); x.ok('c', { move: 'accuse', id: 'b' }); x.ok('a', { move: 'vote', yes: true }); x.ok('d', { move: 'vote', yes: true }); W.drop(x.g, 'e', T0); assert.equal(x.g.closing, true); x.tick('tally'); x.tick('reveal'); assert.equal(x.g.found.why, 'caught');
   x = game(5); x.ok('c', { move: 'accuse', id: 'b' }); W.drop(x.g, 'b', T0); assert.equal(x.g.found.why, 'gone');
 });
 test('leaving while votes are shown, in the last round of accusations, in the reveal and between rounds', () => {
