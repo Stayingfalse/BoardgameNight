@@ -88,4 +88,11 @@ test('saved and loaded in every phase', () => {
   const x = game(['a', 'b']).start(); let g = x.g; const step = b => { g = JSON.parse(JSON.stringify(g)); assert.deepEqual(H.view(g), H.view(JSON.parse(JSON.stringify(g)))); assert.equal(H.act(g, P(b.id), b, true, T0), null); };
   for (const b of [{ id: 'a', move: 'pick', i: 0 }, { id: 'a', move: 'clue', clue: 'Moss' }, { id: 'b', move: 'lock', cell: 5 }, { id: 'a', move: 'clue', clue: 'damp cave' }, { id: 'b', move: 'lock', cell: 6 }]) step(b); g = JSON.parse(JSON.stringify(g)); assert.equal(H.tick(g, g.endsAt), true); assert.equal(g.history.length, 1);
 });
+test('a clue can be fixed or thrown out while tokens are placed, and a token taken back', () => {
+  const x = game().start(), { g, ok, no } = x; no('a', 'reword', { clue: 'Fern' }); no('a', 'toss'); x.clue(); no('b', 'reword', { clue: 'Fern' }); no('a', 'reword', { clue: 'green' }); no('a', 'reword', { clue: 'two words' }); ok('b', 'lock', { cell: 7 });
+  ok('a', 'reword', { clue: 'Fern' }, true, T0 + 119e3); assert.deepEqual(g.clues, ['Fern']); assert.equal(g.endsAt, T0 + 149e3); assert.ok(H.view(g).data.fixed); ok('b', 'unlock'); assert.deepEqual(g.tokens.b, { cells: [], aim: 7, gone: false }); assert.deepEqual(H.view(g).data.locked, []);
+  x.all({ b: 'A1', c: 'A2', d: 'A3' }); no('b', 'unlock'); no('a', 'reword', { clue: 'Moss' }); ok('a', 'clue', { clue: 'wet moss' }); assert.ok(!H.view(g).data.fixed); ok('b', 'lock', { cell: 9 }); ok('b', 'unlock'); assert.deepEqual(g.tokens.b.cells, [0]); ok('a', 'reword', { clue: 'damp moss' }); assert.deepEqual(g.clues, ['Fern', 'damp moss']);
+  const t = { ...g.turns }; ok('a', 'toss'); assert.equal(g.phase, 'picking'); assert.equal(g.giver, 'a'); assert.deepEqual(g.turns, t); assert.equal(g.pick, null); assert.equal(g.history.length, 0); assert.deepEqual(g.tokens, {}); assert.equal(H.view(g).data.tossed, 'a');
+  x.clue(); x.all('A1'); no('b', 'scrap', {}, false); ok('b', 'scrap'); assert.equal(g.phase, 'picking'); x.clue(); x.all('A1'); ok('a', 'nomore'); no('a', 'reword', { clue: 'Fern' }); ok('a', 'out'); ok('b', 'scrap'); assert.equal(g.giver, 'b'); assert.equal(g.round, 1);
+});
 console.log(n + ' passed');

@@ -108,13 +108,13 @@ function teamGame(opts = {}) {
   for (const [id, t] of [['a', 'red'], ['b', 'red'], ['c', 'blue'], ['d', 'blue']]) ok(id, { move: 'team', team: t }, false);
   ok('a', { move: 'start' }); g.first = g.turn = 'red'; g.giver = 'a'; g.turns = { a: 1 };
   x.mates = t => g.players.filter(p => p.team === t && !p.out && p.id !== g.giver).map(p => p.id);
-  x.play = (dial, side, target = 50) => { x.clue(target); ok(x.mates(g.turn)[0], { move: 'lock', pos: dial }); for (const id of x.mates(g.turn === 'red' ? 'blue' : 'red')) ok(id, { move: 'side', side }); x.shown(); };
+  x.play = (dial, side, target = 50) => { x.clue(target); for (const id of x.mates(g.turn).slice(0, 2)) ok(id, { move: 'lock', pos: dial }); for (const id of x.mates(g.turn === 'red' ? 'blue' : 'red')) ok(id, { move: 'side', side }); x.shown(); };
   return x;
 }
 test('teams: wedges', () => { for (const [d, p] of [[0, 4], [2, 4], [3, 3], [7, 3], [8, 2], [12, 2], [13, 0]]) for (const s of [1, -1]) assert.equal(W.wedge(50 + d * s, 50), p); });
 test('teams: who may move what', () => {
   const x = teamGame(), { g, ok, no } = x; no('b', { move: 'pick', i: 0 }); x.clue(50); no('a', { move: 'move', pos: 3 }); no('c', { move: 'move', pos: 3 }); no('c', { move: 'side', side: 'left' });
-  ok('b', { move: 'move', pos: 30 }); assert.deepEqual(W.live(g, P('b'), { move: 'move' }), { dial: 30, by: 'b' }); assert.equal(W.view(g).data.dial, 30); assert.equal(W.view(g).data.target, undefined); assert.equal(W.mine(g, 'b'), null); assert.equal(W.mine(g, 'a').target, 50);
+  ok('b', { move: 'move', pos: 30 }); assert.deepEqual(W.live(g, P('b'), { move: 'move' }), { dial: 30, by: 'b', agreed: [] }); assert.equal(W.view(g).data.dial, 30); assert.equal(W.view(g).data.target, undefined); assert.equal(W.mine(g, 'b'), null); assert.equal(W.mine(g, 'a').target, 50);
   ok('b', { move: 'lock', pos: 44 }); assert.equal(g.phase, 'side'); no('b', { move: 'side', side: 'left' }); no('c', { move: 'side', side: 'up' }); ok('c', { move: 'side', side: 'left' }); ok('c', { move: 'side', side: 'right' }); assert.equal(g.phase, 'side');
   ok('d', { move: 'side', side: 'left' }); x.shown(); assert.equal(g.history[0].side, 'right'); assert.deepEqual(g.history[0].got, { red: 3, blue: 1 }); // a tie: the first call (c's last word) counts
   assert.equal(g.turn, 'blue'); assert.deepEqual(W.totals(g), { red: 3, blue: 2 }); // blue went second: 1 to start with
@@ -133,5 +133,22 @@ test('teams: each team needs two; people leaving', () => {
   const x = game(['a', 'b', 'c'], { mode: 'teams' }); x.no('a', { move: 'start' }); x.ok('d', { move: 'join' }); assert.equal(x.g.players.filter(p => p.team === 'red').length, 2); x.ok('a', { move: 'setteam', id: 'd', team: x.g.players[0].team }); x.no('a', { move: 'start' }); x.ok('a', { move: 'shuffle' }); x.ok('a', { move: 'start' });
   const y = teamGame(); y.clue(); y.ok('b', { move: 'out' }); assert.equal(y.g.phase, 'scores'); assert.equal(y.g.history.length, 0); y.no('a', { move: 'next' }); y.ok('b', { move: 'join' }); y.ok('a', { move: 'next' });
   y.clue(); y.ok(y.mates('red')[0], { move: 'lock' }); y.ok('c', { move: 'side', side: 'left' }); y.ok('d', { move: 'out' }); y.shown(); assert.equal(y.g.history.length, 1);
+});
+test('teams: two have to agree on the dial, moving it asks again', () => {
+  const x = teamGame(), { g, ok, no } = x; ok('e', { move: 'join' }); ok('f', { move: 'join' }); for (const id of ['e', 'f']) g.players.find(p => p.id === id).team = 'red';
+  x.clue(50); assert.equal(W.view(g).data.need, 2); no('a', { move: 'lock', pos: 40 }); no('c', { move: 'unlock' }); ok('b', { move: 'lock', pos: 40 }); ok('b', { move: 'lock', pos: 40 }); assert.equal(g.phase, 'guessing'); assert.deepEqual(W.view(g).data.agreed, ['b']);
+  ok('e', { move: 'move', pos: 40 }); assert.deepEqual(g.agreed, ['b']); ok('e', { move: 'move', pos: 60 }); assert.deepEqual(W.live(g, P('e'), { move: 'move' }), { dial: 60, by: 'e', agreed: [] });
+  ok('b', { move: 'lock', pos: 61 }); ok('e', { move: 'lock', pos: 62 }); assert.deepEqual(g.agreed, ['e']); ok('e', { move: 'unlock' }); assert.deepEqual(g.agreed, []); // a different place is a new proposal
+  ok('e', { move: 'lock', pos: 62 }); ok('b', { move: 'lock', pos: 62 }); assert.equal(g.phase, 'side'); assert.equal(g.dial, 62);
+  const y = teamGame(); y.ok('e', { move: 'join' }); y.g.players.find(p => p.id === 'e').team = 'red'; y.clue(50); y.ok('b', { move: 'lock', pos: 40 }); y.ok('e', { move: 'out' }); assert.equal(y.g.phase, 'side'); // nobody left to agree
+  const z = teamGame(); z.clue(50); z.ok('b', { move: 'lock', pos: 40 }); assert.equal(z.g.phase, 'side'); // on their own
+  const o = teamGame(); o.clue(50); delete o.g.agreed; o.ok('b', { move: 'move', pos: 51 }); W.view(o.g); o.ok('b', { move: 'lock' }); assert.equal(o.g.phase, 'side'); // a game from before this existed
+});
+test('a clue can be fixed or thrown out while people guess', () => {
+  const x = game(), { g, ok, no } = x; ok('a', { move: 'start' }); no('a', { move: 'reword', clue: 'x' }); no('a', { move: 'toss' }); no('a', { move: 'scrap' }); x.clue(40); ok('b', { move: 'lock', pos: 10 });
+  no('b', { move: 'reword', clue: 'x' }); no('b', { move: 'toss' }); no('a', { move: 'reword', clue: ' ' }); ok('a', { move: 'reword', clue: 'Lava' }, true, T0 + 170e3); assert.equal(g.clue, 'Lava'); assert.equal(g.endsAt, T0 + 200e3); assert.ok(W.view(g).data.fixed); assert.ok(g.guesses.b.locked);
+  const t = { ...g.turns }; ok('a', { move: 'toss' }); assert.equal(g.phase, 'cluing'); assert.equal(g.giver, 'a'); assert.equal(g.clue, ''); assert.equal(g.spectrum, null); assert.deepEqual(g.turns, t); assert.equal(g.round, 1); assert.equal(g.history.length, 0); assert.equal(W.view(g).data.tossed, 'a'); assert.equal(W.due(g), null);
+  x.clue(); assert.equal(W.view(g).data.tossed, 'a'); no('b', { move: 'scrap' }, false); ok('a', { move: 'out' }); ok('b', { move: 'scrap' }); assert.equal(g.phase, 'cluing'); assert.notEqual(g.giver, 'a'); assert.equal(g.round, 1); // the giver had left: someone else clues
+  const y = teamGame(); y.clue(50); y.ok('b', { move: 'lock', pos: 3 }); y.no('a', { move: 'toss' }); y.ok('c', { move: 'scrap' }); assert.equal(y.g.giver, 'a'); assert.equal(y.g.turn, 'red'); assert.equal(y.g.phase, 'cluing');
 });
 console.log(n + ' passed');

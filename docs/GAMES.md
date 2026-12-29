@@ -35,6 +35,7 @@ No dependencies, no build step, Node 22 built-ins only. Art, wording and word li
 | `moves` | `{name(g, me, b, now)}`. `me` = the player (in the game, not out), `b` = what the page sent: **check everything in it**. Return a sentence to refuse; return nothing when it worked |
 | `host` | The same for host-only moves: `{name(g, b, now)}` (skip, next round…) |
 | `tick(g, now)` | `g.endsAt` has passed. Set `g.endsAt` (ms, or `null`) whenever a phase has a deadline; clear or replace it here |
+| `due(g)` | Only if something has to happen before `g.endsAt` (Two Rooms: the stream changes rooms): the time of the next `tick`. The clock on the pages stays on `g.endsAt` |
 | `left(g, p, now)` / `joined(g, p, now)` | Someone dropped out / joined while playing (`p.out` is already set). **Never let the game get stuck waiting for someone who left**; if too few remain, finish or drop the round. `joined`: deal them in, or let them wait for the next round |
 | `active(g)` | Ids whose turn it is (amber ring, "your turn"). Careful: with secret roles this is public, so don't single out the werewolf |
 | `data(g)` | What everyone sees. Also called when `phase` is `over`. Don't use the kit's own names in it (`phase`, `opts`, `endsAt`, `min`, `max`, `short`, `out`, `teams`, `result`) |

@@ -4,7 +4,7 @@
 'use strict';
 const { game, pick, shuffle, playing, inIt, winners } = require('./_kit');
 const LENGTH = { short: [120e3, 80e3, 40e3], normal: [180e3, 120e3, 60e3], long: [300e3, 180e3, 120e3] }, ROUNDS = 3;
-const DEAL_MS = 30e3, PICK_MS = 45e3, SWAP_MS = 7e3, BET_MS = 40e3, REVEAL_MS = 12e3;
+const DEAL_MS = 30e3, PICK_MS = 45e3, SWAP_MS = 7e3, BET_MS = 40e3, REVEAL_MS = 12e3, EAR_MS = 30e3;
 const ROOMS = ['a', 'b'], other = r => r === 'a' ? 'b' : 'a', KEY = ['president', 'bomber'], KINDS = ['card', 'colour'];
 const dealt = g => playing(g).filter(p => g.card[p.id]); // someone who joined too late has no card and waits for the next game
 const isIn = (g, id) => inIt(g, id) && Object.hasOwn(g.card, id), inRoom = (g, r) => dealt(g).filter(p => g.where[p.id] === r).map(p => p.id);
@@ -16,11 +16,19 @@ function start(g, now) {
   const ids = shuffle(playing(g).map(p => p.id)), half = Math.floor(ids.length / 2);
   g.card = {}; ids.forEach((id, i) => { g.card[id] = i < half ? { team: 'blue', role: i ? null : 'president' } : i < half * 2 ? { team: 'red', role: i === half ? 'bomber' : null } : { team: 'grey', role: 'gambler' }; });
   const first = pick(ROOMS); g.where = {}; shuffle(ids).forEach((id, i) => { g.where[id] = i % 2 ? other(first) : first; });
-  Object.assign(g, { phase: 'deal', round: 0, endsAt: now + DEAL_MS, ready: [], leader: { a: null, b: null }, chance: [], votes: {}, offers: {}, no: {}, notes: {}, news: {}, picks: { a: [], b: [] }, sent: { a: false, b: false }, moved: null, bet: null, end: null, why: null, shown: null, listen: 'both' });
+  Object.assign(g, { phase: 'deal', round: 0, endsAt: now + DEAL_MS, ready: [], leader: { a: null, b: null }, chance: [], votes: {}, offers: {}, no: {}, notes: {}, news: {}, picks: { a: [], b: [] }, sent: { a: false, b: false }, moved: null, bet: null, end: null, why: null, shown: null, listen: 'auto', ear: pick(ROOMS), hop: null, step: 0 });
 }
-function talk(g, now) { g.round++; Object.assign(g, { phase: 'talk', endsAt: now + LENGTH[g.opts.length][g.round - 1], votes: {}, moved: null, chance: [] }); }
+// what the stream hears (g.listen: a room, 'both', or 'auto': g.ear, one room at a time). Auto shares each phase out evenly, in turns of about half a minute
+const heard = g => g.listen === 'auto' ? g.ear : g.listen;
+function ears(g, now, turn) { // turn: a new phase starts with the other room
+  if (turn && g.listen === 'auto') g.ear = other(g.ear);
+  g.hop = null; if (g.listen !== 'auto' || !['talk', 'pick'].includes(g.phase) || !(g.endsAt > now)) return;
+  const len = g.endsAt - now; g.step = len / Math.max(2, 2 * Math.round(len / EAR_MS / 2)); g.hop = now + g.step;
+}
+function hop(g) { const o = other(g.ear); if (inRoom(g, o).length > 1 || inRoom(g, g.ear).length < 2) g.ear = o; g.hop += g.step; if (g.endsAt - g.hop < 3e3) g.hop = null; } // nobody talks in a room of one
+function talk(g, now) { g.round++; Object.assign(g, { phase: 'talk', endsAt: now + LENGTH[g.opts.length][g.round - 1], votes: {}, moved: null, chance: [] }); ears(g, now, g.round > 1); }
 function choose(g, now) { // time's up: the leaders pick hostages
-  Object.assign(g, { phase: 'pick', endsAt: now + PICK_MS, votes: {}, offers: {}, no: {}, picks: { a: [], b: [] } }); settle(g, now);
+  Object.assign(g, { phase: 'pick', endsAt: now + PICK_MS, votes: {}, offers: {}, no: {}, picks: { a: [], b: [] } }); ears(g, now, true); settle(g, now);
 }
 // after anything that changes the rooms while leaders pick: a leader for every room, no more picks than allowed, and on when both are done
 function settle(g, now) {
@@ -103,9 +111,10 @@ module.exports = game({
       if (b.from !== g.phase + g.round) return 'It already moved on'; if (g.phase === 'swap' || g.phase === 'reveal') return 'One moment';
       NEXT[g.phase](g, now);
     },
-    listen(g, b) { if (![...ROOMS, 'both'].includes(b.room)) return 'Which room?'; g.listen = b.room; },
+    listen(g, b, now) { if (![...ROOMS, 'both', 'auto'].includes(b.room)) return 'Which room?'; if (ROOMS.includes(b.room)) g.ear = b.room; g.listen = b.room; g.ear = g.ear || 'a'; ears(g, now); }, // auto carries on from the room chosen last
   },
-  tick: (g, now) => NEXT[g.phase](g, now),
+  due: g => g.hop && ['talk', 'pick'].includes(g.phase) ? Math.min(g.endsAt, g.hop) : g.endsAt,
+  tick(g, now) { if (g.endsAt > now) hop(g); else NEXT[g.phase](g, now); },
   left(g, p, now) {
     const c = g.card[p.id]; if (!c || g.phase === 'reveal') return;
     delete g.votes[p.id]; delete g.offers[p.id]; delete g.no[p.id]; g.ready = g.ready.filter(id => id !== p.id);
@@ -131,7 +140,7 @@ module.exports = game({
     g.card[p.id] = { team, role: null }; g.where[p.id] = room;
   },
   active: g => g.phase === 'pick' ? ROOMS.filter(r => !g.sent[r] && g.leader[r]).map(r => g.leader[r]) : [], // never the Gambler: that would give them away
-  data: g => ({ round: g.round, rounds: ROUNDS, where: g.where, leader: g.leader, listen: g.listen,
+  data: g => ({ round: g.round, rounds: ROUNDS, where: g.where, leader: g.leader, listen: heard(g), auto: g.listen === 'auto',
     ...(g.phase === 'deal' ? { ready: g.ready } : {}), ...(g.phase === 'talk' ? { votes: g.votes } : {}), ...(g.phase === 'pick' ? { sent: g.sent, quota: { a: quota(g, 'a'), b: quota(g, 'b') }, chance: g.chance } : {}), ...(g.phase === 'swap' ? { moved: g.moved } : {}),
     ...(g.phase === 'reveal' || g.phase === 'over' ? { cards: g.card, end: g.end, why: g.why } : {}) }),
   mine(g, id) {

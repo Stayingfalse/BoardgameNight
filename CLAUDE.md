@@ -108,6 +108,9 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   **Second thoughts**: a vote that ends when everyone's in stays open 5 s (`hold` in `play/_kit.js`, `g.closing`/`g.voteEnd`: Werewords, Insider, Spyfall). In Werewords and Insider the
   word stays hidden for 6 s after the Mayor/Master says who got it (`found`), with a way back; when time or answers run out, `late` asks whether somebody just got it.
   **Global** words (`opts.deck`): `play/articulate-global.js`, `insider-global.js`, `spyfall-global.js`. Both names where they differ ("torch / flashlight"), swaps only for what nobody else would know.
+  **Clues** (Wavelength, Hues & Clues): while people guess, the clue giver can fix the text (`reword`) or throw it out (`toss`; hosts: `scrap`): the same person starts again, nobody scores (`K.fixClue`, `d.fixed`, `d.tossed`).
+  A locked Hues token can be moved while others are still placing. Wavelength teams: two of the team have to agree before the dial locks (`g.agreed`; moving it asks again; one is enough when nobody else is guessing).
+  **Two Rooms, what the stream hears**: `g.listen` `auto` (default: one room at a time, turns of about 30 s, `g.ear`/`g.hop`), a room or `both`, switched by hosts under the game. `data.listen` is what's heard now.
   Articulate's **Feels Bad** (`review` phase): `g.snap` is the turn as it was when the clock stopped; a host sets the words that count (`count`, `done`) and the turn is landed again from there.
 - `secrethitler.js`: Secret Hitler on our copy of Secret Hitler Online (`secret-hitler/`, its own container). `newLobby()` (`GET /new-lobby`),
   `watch(code)` follows `/spectate?lobby=` (public data only, see below) → `info.sh` = `{state, last, president, chancellor, lastPresident,

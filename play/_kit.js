@@ -95,7 +95,7 @@ function game(def) {
     return { status: g.phase === 'setup' ? 'recruiting' : over ? 'finished' : 'playing', match: String(g.match), cancelled: over && !result,
       players: g.players.map((p, i) => ({ id: p.id, name: p.name, order: i + 1, team: p.team || null })), active: live(g) ? (def.active ? def.active(g) : []).filter(id => inIt(g, id)) : [], result,
       data: { phase: g.phase, opts: g.opts, options: g.phase === 'setup' ? options(g).map(({ key, label, help, values, stream }) => ({ key, label, help, values, stream })) : undefined, min: min(g), max: max(g), short: short(g), teams: teams(g),
-        out: g.players.filter(p => p.out).map(p => p.id), endsAt: due(g), ...(g.phase === 'setup' ? {} : def.data(g)), result: result || undefined, winner: win } };
+        out: g.players.filter(p => p.out).map(p => p.id), endsAt: due(g) && g.endsAt, ...(g.phase === 'setup' ? {} : def.data(g)), result: result || undefined, winner: win } };
   }
   return { ...(def.extra || {}), kind: def.kind, name: def.name, hint: def.hint, sort: def.sort || 50, native: true, quiet: def.quiet || [], create, act, drop, due, tick, view, short,
     mine: (g, id) => (live(g) || g.phase === 'over') && def.mine ? def.mine(g, id) || null : null, // one person's own page only

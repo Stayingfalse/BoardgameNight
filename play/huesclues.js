@@ -4,7 +4,7 @@
 'use strict';
 const { game, shuffle, text, playing, inIt, rank } = require('./_kit');
 const ROWS = 16, COLS = 30, CELLS = ROWS * COLS, CARD = 4, SPREAD = 3; // a square is one number: row * 30 + column, from the top left
-const AIM_MS = 120e3, SECOND_MS = 60e3, REVEAL_MS = 12e3, NEXT_MS = 12e3;
+const AIM_MS = 120e3, SECOND_MS = 60e3, REVEAL_MS = 12e3, NEXT_MS = 12e3, FIX_MS = 30e3;
 const rand = n => Math.floor(Math.random() * n), isCell = v => Number.isInteger(v) && v >= 0 && v < CELLS;
 const far = (a, b) => Math.max(Math.abs(Math.floor(a / COLS) - Math.floor(b / COLS)), Math.abs(a % COLS - b % COLS)); // diagonals count as one
 // four colours that don't look alike
@@ -45,7 +45,7 @@ function done(g) {
 
 // ---- rounds. phase: picking | guessing (n: first or second token) | followup | reveal | scores
 // tokens: {id: {cells: one per finished token (null = none placed), aim: the square being lined up, gone: left the game}}
-const blank = () => ({ giver: null, card: [], pick: null, clues: [], n: 1, tokens: {}, found: null, dropped: false, endsAt: null });
+const blank = () => ({ giver: null, card: [], pick: null, fixed: false, tossed: null, clues: [], n: 1, tokens: {}, found: null, dropped: false, endsAt: null });
 const target = g => g.pick === null ? null : g.card[g.pick];
 const few = g => playing(g).length < 2;
 // in turn, in the order shuffled at the start. With "X clues each", only people who still owe one (someone who joined late catches up).
@@ -55,6 +55,8 @@ function nextGiver(g, not) {
   return pool[0];
 }
 function deal(g, not) { Object.assign(g, blank(), { phase: 'picking', giver: nextGiver(g, not), card: drawCard() }); g.turns[g.giver] = (g.turns[g.giver] || 0) + 1; }
+// the clue is thrown out: nobody scores, and the same person gets four new colours (someone else, if they've left)
+function toss(g) { const was = g.giver; if (inIt(g, was)) Object.assign(g, blank(), { phase: 'picking', giver: was, card: drawCard() }); else deal(g, was); g.tossed = was; }
 const round = g => { g.round++; deal(g); };
 // the round can't go on (too few people): nobody scores, and the host starts the next one when there are enough again
 function abandon(g) { Object.assign(g, blank(), { phase: 'scores', dropped: true }); g.round--; }
@@ -62,7 +64,7 @@ const autoNext = (g, now) => { g.endsAt = g.opts.auto && g.history.length && !fe
 
 const waiting = g => g.phase === 'guessing' ? Object.keys(g.tokens).filter(id => !g.tokens[id].gone && g.tokens[id].cells.length < g.n) : [];
 const taken = (g, c) => g.n === 2 && Object.values(g.tokens).some(t => t.cells[0] === c); // by anyone's first token, your own too
-function openGuess(g, now) { g.phase = 'guessing'; for (const t of Object.values(g.tokens)) t.aim = null; g.endsAt = g.opts.timer ? now + AIM_MS : null; }
+function openGuess(g, now) { g.phase = 'guessing'; g.fixed = false; for (const t of Object.values(g.tokens)) t.aim = null; g.endsAt = g.opts.timer ? now + AIM_MS : null; }
 function second(g, clue, now) { g.clues.push(clue); g.n = 2; openGuess(g, now); } // clue null: nothing more to say
 // this token is done for everyone. late: time's up or a host closed it, so a square that was lined up counts, and no square is no token
 function close(g, now, late) {
@@ -105,6 +107,13 @@ module.exports = game({
       openGuess(g, now);
     },
     nomore(g, me, b, now) { if (g.phase !== 'followup' || g.giver !== me.id) return CG; second(g, null, now); },
+    reword(g, me, b, now) { // only the clue people are placing for right now
+      if (g.phase !== 'guessing' || g.giver !== me.id || g.clues[g.n - 1] == null) return 'You can only fix a clue while people are placing for it';
+      const c = text(b.clue, 40), bad = badClue(c, g.n); if (bad) return bad; if (c === g.clues[g.n - 1]) return;
+      g.clues[g.n - 1] = c; g.fixed = true; if (g.endsAt) g.endsAt = Math.max(g.endsAt, now + FIX_MS);
+    },
+    toss(g, me) { if (g.phase !== 'guessing' || g.giver !== me.id) return 'You can only throw out a clue while people are placing tokens'; toss(g); },
+    unlock(g, me) { const t = mineToPlace(g, me); if (typeof t === 'string') return t; if (t.cells.length < g.n) return; t.aim = t.cells.pop(); }, // changed their mind, while others are still placing
     aim(g, me, b) { const t = mineToPlace(g, me); if (typeof t === 'string') return t; if (!isCell(b.cell)) return 'That\'s not on the board'; if (t.cells.length < g.n) t.aim = b.cell; }, // one that arrives just after locking in changes nothing
     lock(g, me, b, now) {
       const t = mineToPlace(g, me); if (typeof t === 'string') return t; if (t.cells.length >= g.n) return 'You\'re already locked in';
@@ -116,6 +125,7 @@ module.exports = game({
     next(g) { if (g.phase !== 'scores') return 'The round isn\'t over yet'; if (done(g)) { g.phase = 'over'; g.endsAt = null; return; } const e = module.exports.short(g); if (e) return e; round(g); }, // done: the last one who owed a clue dropped out
     skip(g, b, now) { // a cue giver who has gone quiet. Before the first clue the turn passes on (and still counts as theirs)
       if (g.phase === 'followup') return second(g, null, now); if (g.phase !== 'picking') return 'Nobody is giving a clue right now'; deal(g, g.giver); },
+    scrap(g) { if (g.phase !== 'guessing' && g.phase !== 'followup') return 'There\'s no clue to throw out'; toss(g); },
     close(g, b, now) { if (g.phase !== 'guessing') return 'Nobody is placing a token right now'; close(g, now, true); },
     auto(g, b, now) { g.opts.auto = !!b.on; if (g.phase === 'scores') autoNext(g, now); },
   },
@@ -140,7 +150,7 @@ module.exports = game({
   active: g => g.phase === 'picking' || g.phase === 'followup' ? [g.giver] : waiting(g),
   data(g) {
     const open = g.phase === 'guessing' || g.phase === 'followup', shown = g.phase === 'followup' || open && g.n === 2;
-    return { round: g.round, giver: g.giver, clues: open ? g.clues : [], n: g.n, guessers: Object.keys(g.tokens).filter(id => !g.tokens[id].gone), locked: g.phase === 'guessing' ? Object.keys(g.tokens).filter(id => !g.tokens[id].gone && g.tokens[id].cells.length >= g.n) : [],
+    return { round: g.round, giver: g.giver, clues: open ? g.clues : [], fixed: g.phase === 'guessing' && !!g.fixed, tossed: g.tossed || null, n: g.n, guessers: Object.keys(g.tokens).filter(id => !g.tokens[id].gone), locked: g.phase === 'guessing' ? Object.keys(g.tokens).filter(id => !g.tokens[id].gone && g.tokens[id].cells.length >= g.n) : [],
       first: shown ? Object.fromEntries(Object.entries(g.tokens).filter(([, t]) => t.cells[0] !== null).map(([id, t]) => [id, t.cells[0]])) : {}, // everyone's first tokens, once all are in
       totals: totals(g), turns: g.turns, found: g.found, last: g.history.at(-1) || null, dropped: g.dropped };
   },

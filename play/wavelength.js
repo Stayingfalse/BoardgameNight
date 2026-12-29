@@ -3,7 +3,7 @@
 'use strict';
 const { game, pick, text, playing, inIt, player, team, draw, rank, winners } = require('./_kit');
 const SPECTRA = require('./wavelength-spectra');
-const GUESS_MS = 180e3, SIDE_MS = 60e3, REVEAL_MS = 9e3, NEXT_MS = 12e3, MIN_SOLO = 3;
+const GUESS_MS = 180e3, SIDE_MS = 60e3, REVEAL_MS = 9e3, NEXT_MS = 12e3, FIX_MS = 30e3, MIN_SOLO = 3;
 const TEAMS = ['red', 'blue'], other = t => t === 'red' ? 'blue' : 'red', isTeams = g => g.opts.mode === 'teams';
 
 // ---- scoring
@@ -34,7 +34,7 @@ function done(g) {
 }
 
 // ---- rounds. phase: cluing | guessing | side (teams: left or right?) | reveal | scores
-const blank = () => ({ giver: null, options: [], spectrum: null, target: null, clue: '', guesses: {}, dial: 50, sides: {}, found: null, endsAt: null });
+const blank = () => ({ giver: null, options: [], spectrum: null, target: null, clue: '', fixed: false, tossed: null, guesses: {}, dial: 50, agreed: [], sides: {}, found: null, endsAt: null });
 // The next clue giver. The order runs over everyone who has ever joined, so people dropping in and out don't shift it.
 function nextGiver(g, not) {
   const n = g.players.length, all = playing(g).filter(p => p.id !== not); if (!all.length) return null;
@@ -58,6 +58,11 @@ function nextGiver(g, not) {
 function deal(g, not) {
   Object.assign(g, blank(), { phase: 'cluing', giver: nextGiver(g, not), options: draw(g, 'spectra', SPECTRA, 2), target: Math.floor(Math.random() * 101) });
   g.turns[g.giver] = (g.turns[g.giver] || 0) + 1;
+}
+// the clue is thrown out: nobody scores, and the same person gets a new target (someone else, if they've left)
+function toss(g) {
+  if (inIt(g, g.giver)) Object.assign(g, blank(), { phase: 'cluing', giver: g.giver, options: draw(g, 'spectra', SPECTRA, 2), target: Math.floor(Math.random() * 101), tossed: g.giver });
+  else { const was = g.giver; deal(g, was); g.tossed = was; }
 }
 const round = g => { g.round++; deal(g); };
 const short = g => isTeams(g) ? TEAMS.some(t => team(g, t).length < 2) : playing(g).length < MIN_SOLO;
@@ -85,6 +90,9 @@ function settle(g, now) {
 const allIn = (g, now) => { const l = Object.values(g.guesses); if (!l.length) abandon(g); else if (l.every(x => x.locked)) reveal(g, now); };
 const sidesIn = (g, now) => { if (team(g, other(g.turn)).every(p => g.sides[p.id])) reveal(g, now); };
 function toSide(g, now) { if (!team(g, other(g.turn)).length) return reveal(g, now); g.phase = 'side'; g.sides = {}; g.endsAt = g.opts.timer ? now + SIDE_MS : null; }
+// teams: the dial is locked when two of them agree on where it is (one is enough if there's nobody else)
+const turning = g => team(g, g.turn).filter(p => p.id !== g.giver);
+const agreedIn = (g, now) => { if (g.agreed && g.agreed.length && g.agreed.length >= Math.min(2, turning(g).length)) toSide(g, now); };
 const position = v => typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : null;
 const NO = 'You\'re not guessing right now', CG = 'Only the clue giver can do that';
 const guesserOf = (g, me) => g.phase === 'guessing' && isTeams(g) && me.team === g.turn && me.id !== g.giver;
@@ -115,18 +123,24 @@ module.exports = game({
     },
     move: (g, me, b) => aim(g, me, b, false),
     lock: (g, me, b, now) => aim(g, me, b, true, now),
-    unlock(g, me) { const x = !isTeams(g) && g.phase === 'guessing' && Object.hasOwn(g.guesses, me.id) && g.guesses[me.id]; if (!x) return NO; x.locked = false; }, // changed their mind, while others are still guessing
+    unlock(g, me) { if (isTeams(g)) { if (!guesserOf(g, me)) return NO; g.agreed = (g.agreed || []).filter(id => id !== me.id); return; } const x = !isTeams(g) && g.phase === 'guessing' && Object.hasOwn(g.guesses, me.id) && g.guesses[me.id]; if (!x) return NO; x.locked = false; }, // changed their mind, while others are still guessing
+    reword(g, me, b, now) {
+      if (g.phase !== 'guessing' || g.giver !== me.id) return 'You can only fix a clue while people are guessing'; const c = text(b.clue, 120); if (!c) return 'Type a clue'; if (c === g.clue) return;
+      g.clue = c; g.fixed = true; g.agreed = []; if (g.endsAt) g.endsAt = Math.max(g.endsAt, now + FIX_MS); // time to think again
+    },
+    toss(g, me) { if (g.phase !== 'guessing' || g.giver !== me.id) return 'You can only throw out a clue while people are guessing'; toss(g); },
     side(g, me, b, now) { if (g.phase !== 'side' || me.team === g.turn) return 'It\'s not your call'; if (b.side !== 'left' && b.side !== 'right') return 'Left or right?'; delete g.sides[me.id]; g.sides[me.id] = b.side; sidesIn(g, now); },
   },
   host: {
     next(g, b, now) { if (g.phase !== 'scores') return 'The round isn\'t over yet'; if (done(g)) { g.phase = 'over'; return; } const e = module.exports.short(g); if (e) return e; round(g); }, // done: the last one who owed a clue dropped out
     skip(g) { if (g.phase !== 'cluing') return 'Nobody is giving a clue right now'; deal(g, g.giver); }, // nobody scores; the turn still counts
+    scrap(g) { if (g.phase !== 'guessing' && g.phase !== 'side') return 'There\'s no clue to throw out'; toss(g); },
     auto(g, b, now) { g.opts.auto = !!b.on; if (g.phase === 'scores') autoNext(g, now); },
   },
   joined(g, p, now) { if (g.phase === 'scores' && !g.endsAt) autoNext(g, now); }, // once the clue is out, solo players start from the next round
   left(g, p, now) {
     if (g.phase === 'cluing') { if (short(g)) abandon(g); else if (g.giver === p.id) deal(g, p.id); }
-    else if (g.phase === 'guessing' && isTeams(g)) { if (!team(g, g.turn).some(q => q.id !== g.giver)) abandon(g); }
+    else if (g.phase === 'guessing' && isTeams(g)) { if (!turning(g).length) abandon(g); else { g.agreed = (g.agreed || []).filter(id => id !== p.id); agreedIn(g, now); } }
     else if (g.phase === 'side') { delete g.sides[p.id]; sidesIn(g, now); }
     else if (g.phase === 'guessing') { if (g.guesses[p.id] && !g.guesses[p.id].locked) { delete g.guesses[p.id]; allIn(g, now); } } // a locked guess stays; without its clue giver the round carries on
     else if (g.phase === 'scores' && short(g)) g.endsAt = null;
@@ -139,8 +153,8 @@ module.exports = game({
     : g.phase === 'guessing' ? (isTeams(g) ? team(g, g.turn).filter(p => p.id !== g.giver).map(p => p.id) : Object.keys(g.guesses).filter(id => !g.guesses[id].locked)) : [],
   data(g) {
     const open = g.phase === 'guessing' || g.phase === 'side', tm = isTeams(g);
-    return { round: g.round, giver: g.giver, spectrum: open ? g.spectrum : null, clue: open ? g.clue : '', totals: totals(g), turns: g.turns, found: g.found, last: g.history.at(-1) || null,
-      ...(tm ? { turn: g.turn, first: g.first, dial: open ? g.dial : null, sides: g.sides } : { guessers: Object.keys(g.guesses), locked: Object.keys(g.guesses).filter(id => g.guesses[id].locked) }) };
+    return { round: g.round, giver: g.giver, spectrum: open ? g.spectrum : null, clue: open ? g.clue : '', fixed: open && !!g.fixed, tossed: g.tossed || null, totals: totals(g), turns: g.turns, found: g.found, last: g.history.at(-1) || null,
+      ...(tm ? { turn: g.turn, first: g.first, dial: open ? g.dial : null, sides: g.sides, agreed: g.agreed || [], need: Math.min(2, turning(g).length) } : { guessers: Object.keys(g.guesses), locked: Object.keys(g.guesses).filter(id => g.guesses[id].locked) }) };
   },
   stream: g => g.opts.air === 'target' && g.phase === 'cluing' && g.spectrum ? { spectrum: g.spectrum, target: g.target } : null,
   mine(g, id) {
@@ -150,14 +164,17 @@ module.exports = game({
     }
     return g.phase === 'guessing' && Object.hasOwn(g.guesses, id) ? { giver: false, ...g.guesses[id] } : null;
   },
-  quiet: ['move'], live: (g, me, b) => isTeams(g) && b.move === 'move' ? { dial: g.dial, by: me.id } : null, // a team's dial is on the table for everyone
+  quiet: ['move'], live: (g, me, b) => isTeams(g) && b.move === 'move' ? { dial: g.dial, by: me.id, agreed: g.agreed || [] } : null, // a team's dial is on the table for everyone
   result(g) { if (!g.history || !g.history.length) return null; const t = totals(g); return isTeams(g) ? winners(g, g.players.filter(p => t[p.team] >= t[other(p.team)]).map(p => p.id)).map(r => ({ ...r, score: t[r.team] })) : rank(g, t); },
   winner(g) { if (!isTeams(g)) return null; const t = totals(g); return t.red === t.blue ? null : t.red > t.blue ? 'red' : 'blue'; },
   extra: { score, wedge, totals },
 });
 function aim(g, me, b, lock, now) {
   const p = position(b.pos), bad = p === null && (!lock || b.pos !== undefined);
-  if (isTeams(g)) { if (!guesserOf(g, me)) return NO; if (bad) return 'Bad position'; if (p !== null) g.dial = p; if (lock) toSide(g, now); return; }
+  if (isTeams(g)) { if (!guesserOf(g, me)) return NO; if (bad) return 'Bad position'; 
+    if (p !== null && p !== g.dial) { g.dial = p; g.agreed = []; } // it moved: whoever had agreed to the old place is asked again
+    if (lock) { g.agreed = [...(g.agreed || []).filter(id => id !== me.id), me.id]; agreedIn(g, now); } return;
+  }
   const x = g.phase === 'guessing' && Object.hasOwn(g.guesses, me.id) && g.guesses[me.id]; if (!x) return NO;
   if (x.locked) return 'You\'re already locked in'; if (bad) return 'Bad position';
   if (p !== null) { x.pos = p; x.moved = true; }
