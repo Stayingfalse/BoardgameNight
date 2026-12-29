@@ -110,23 +110,31 @@
   // 'Round 2 of 8' when the end is known: this round and the clues still owed
   const roundOf = c => { const d = c.d, o = d.opts, left = o.mode === 'solo' && o.goal === 'clues' ? c.ids.reduce((n, id) => n + Math.max(0, o.clues - ((d.turns || {})[id] || 0)), 0) : null;
     return `Round ${d.round}${left != null ? ' of ' + (d.round + left) : ''}`; };
+  // teams: one says 'here', a second one agrees. Turning the dial after that asks everyone again
+  const agreed = c => c.d.agreed || [], asked = c => agreed(c).length > 0 && L.pos === c.d.dial;
+  const lockBtn = c => { if (c.d.opts.mode !== 'teams') return c.btn('Lock in', 'lock', { pos: L.pos }, 'pri big');
+    return asked(c) && agreed(c).includes(c.id) ? c.btn('Take it back', 'unlock', null, 'big') : c.btn(asked(c) ? 'Agree: lock it in' : c.d.need === 1 ? 'Lock in for the team' : 'Lock it here?', 'lock', { pos: L.pos }, 'big ' + (asked(c) ? 'green' : 'pri')); };
+  const agreeLine = c => { const who = agreed(c).filter(id => id !== c.id); return `<p class="gkh gkc" data-k=ag>${!asked(c) ? c.d.need === 1 ? 'You\'re turning the dial for your team.' : 'Talk it over: your whole team moves the same dial. Two of you have to agree before it locks.' : agreed(c).includes(c.id) ? 'Waiting for a teammate to agree. Turning the dial starts again.' : `<b>${c.names(who)}</b> would lock it here. Agree, or turn the dial.`}</p>`; };
+  const tossed = c => c.d.tossed ? `<p class="gkh gkc" data-k=ts>${c.d.tossed === c.id ? 'Your clue was thrown out. Here\'s a new one to try.' : `${c.n(c.d.tossed)}'s clue was thrown out. Nobody scores for it.`}</p>` : '';
   function main(c) {
     const d = c.d, tm = d.opts.mode === 'teams', giver = d.giver === c.id && c.inGame, clock = d.endsAt && d.phase !== 'reveal' ? c.clock(d.endsAt) : '';
     const says = d.phase === 'guessing' || d.phase === 'side' ? `<span class="gkh wlwho">${c.n(d.giver)}'s clue</span>` : '';
     const head = `<div class=gkrow data-k=hd><span class=pill>${roundOf(c)}</span>${tm ? '' : says}${tm ? teamTag(c, d.turn) + '<span class=gkh>' + (d.phase === 'scores' ? 'is up next' : 'has the dial') + '</span>' : ''}<span style="flex:1"></span>${clock && d.phase !== 'scores' ? clock : ''}</div>`;
     let h = head;
     if (d.phase === 'cluing') {
+      h += tossed(c);
       if (giver && c.my && !c.my.spectrum) h += `<h3>You're the clue giver. Pick a spectrum:</h3>${c.my.options.map((s, i) => c.btn(`${esc(s[0])} ↔ ${esc(s[1])}`, 'pick', { i }, 'big')).join('')}`;
       else if (giver && c.my) h += `<p class="gkc">Only you see the target. Give a clue for it.</p>${face({ target: c.my.target, teams: tm, cover: 'off', fit: true }, c.my.spectrum)}<form class=wlact data-m=clue data-k=cf><input class=field name=clue maxlength=120 placeholder="Your clue" autocomplete=off required><button class="btn pri">Give the clue</button></form>`;
       else h += `<div class="gkbig gkc" data-k=think>${c.n(d.giver)} is thinking of a clue<span class=dots></span></div>${face({ cover: 'on' }, null)}`;
     } else if (d.phase === 'guessing') {
       const aim = canAim(c);
       h += (tm ? giverLine(c, `${c.n(d.giver)}'s clue`) : '') + `<div class="gkbig gkc" data-k=clue>“${esc(d.clue)}”</div>${guessDial(c)}`;
-      if (aim) h += `<div class="gkrow gkc wlact" data-k=aim><button type=button class="btn" data-step=-1 aria-label="One left">−1</button><b class=wlnum>${L.pos}</b><button type=button class="btn" data-step=1 aria-label="One right">+1</button>${c.btn(tm ? 'Lock in for the team' : 'Lock in', 'lock', { pos: L.pos }, 'pri big')}</div>${tm ? '<p class="gkh gkc">Talk it over: your whole team moves the same dial.</p>' : ''}`;
-      else if (giver) h += '<p class="gkh gkc">You can see everyone\'s dial. Keep a straight face!</p>';
+      if (aim) h += `<div class="gkrow gkc wlact" data-k=aim><button type=button class="btn" data-step=-1 aria-label="One left">−1</button><b class=wlnum>${L.pos}</b><button type=button class="btn" data-step=1 aria-label="One right">+1</button>${lockBtn(c)}</div>${tm ? agreeLine(c) : ''}`;
+      else if (giver) h += `<p class="gkh gkc" data-k=gv>${tm ? 'You can see their dial move.' : 'You can see everyone\'s dial.'} Keep a straight face!</p>` + K.fixClue(d.clue, 120);
       else if (tm && c.inGame) h += `<p class="gkh gkc">${c.team(c.id) === d.turn ? '' : 'When they lock in, your team says if the target is left or right of the needle.'}</p>`;
       else if (!tm && c.my && c.my.locked) h += `<div class="gkrow gkc wlact" data-k=un><span>Locked in at <b>${c.my.pos}</b></span>${c.btn('Change it', 'unlock', null, 'sm')}</div>`;
       else if (!tm && c.inGame) h += '<p class="gkc" data-k=late><b>You\'re in from the next round.</b></p>';
+      if (!giver) h += K.fixed(d);
       if (!tm) h += lockedLine(c);
     } else if (d.phase === 'side') {
       h += giverLine(c, `${c.n(d.giver)}'s clue`) + `<div class="gkbig gkc" data-k=clue>“${esc(d.clue)}”</div>${guessDial(c)}`;
@@ -162,14 +170,14 @@
       const teams = c.d.opts && c.d.opts.mode === 'teams';
       return [[dial(true, []), 'One player sees the target', 'The clue giver sees where the target is on a dial between two opposites, like Cold and Hot. Nobody else does.'],
         [D.talk('Which clue sits right there?', ['“A cup of coffee”', 1]), 'They give one clue', 'Something that belongs at exactly that spot: here fairly hot, but not the hottest thing there is.'],
-        teams ? [dial(false, [[69, '#ffd23f']]), 'Their team turns one dial', 'The clue giver\'s team shares a dial. Talk it over, turn it to where the clue belongs, and lock it in.'] : [dial(false, [[69, '#ffd23f']]), 'You turn your dial', 'Drag it to where you think the clue belongs, then tap Lock in. You can change it until everyone has locked in.'],
+        teams ? [dial(false, [[69, '#ffd23f']]), 'Their team turns one dial', 'The clue giver\'s team shares a dial. Talk it over, turn it to where the clue belongs. When two of you agree, it locks.'] : [dial(false, [[69, '#ffd23f']]), 'You turn your dial', 'Drag it to where you think the clue belongs, then tap Lock in. You can change it until everyone has locked in.'],
         teams ? [D.keys('◀ Left', 'Right ▶'), 'The other team: left or right?', 'They say on which side of the needle the target is. Right is worth 1 point.'] : null,
         teams ? [dial(true, [[69, '#d5341f']]), 'Closer is better', 'Your team gets 4, 3 or 2 points for landing in the target\'s wedges. First to the number set at the start wins.']
           : [D.pts(['Exact hit', 4], ['Within 5', 3], ['Within 10', 2], ['Within 20', 1]), 'Closer is better', 'The average of all guesses scores too, for every guesser. The clue giver gets what your own guesses scored, so a good clue pays off for everyone. Playing in two teams? See the rules on the next page.']].filter(Boolean);
     },
-    rules: ['One player is the clue giver. They see a hidden target on a dial from 0 to 100 between two opposites, like Cold ↔ Hot, and give one clue that sits right there.', 'Everyone else turns their dial to where they think the clue belongs, and locks it in. You can change it until everyone has.',
+    rules: ['One player is the clue giver. They see a hidden target on a dial from 0 to 100 between two opposites, like Cold ↔ Hot, and give one clue that sits right there.', 'Everyone else turns their dial to where they think the clue belongs, and locks it in. You can change it until everyone has. A clue giver who made a typo can fix the clue, or throw it out and get a new one.',
       '<b>Everyone for themselves:</b> 4 points for an exact hit, 3 within 5, 2 within 10, 1 within 20. The average of all guesses scores the same way for every guesser. The clue giver gets everything the guessers scored with their own guesses (not the average), plus up to 5 when the guesses are close together.',
-      '<b>Two teams:</b> the clue giver\'s team shares one dial and scores 4, 3 or 2 for landing in the target\'s wedges. The other team then says whether the target is left or right of the needle, for 1 point. First to 10 wins; the team that goes second starts with 1. A team that scores 4 and is still behind goes again.'],
+      '<b>Two teams:</b> the clue giver\'s team shares one dial, which locks when two of them agree (or one, if only one is guessing), and scores 4, 3 or 2 for landing in the target\'s wedges. The other team then says whether the target is left or right of the needle, for 1 point. First to 10 wins; the team that goes second starts with 1. A team that scores 4 and is still behind goes again.'],
     css: `.wlface{width:min(100%,620px);margin:0 auto}.wldial{display:block;width:100%;height:auto;overflow:visible}.wldial.mine{touch-action:none;cursor:grab;outline:0}.wldial.mine:focus-visible .rim{stroke:var(--amber)}
 .wldial .rim{fill:#2a1040}.wldial .face{fill:#fff3df}.wldial .b1{fill:#ffe08a}.wldial .b2{fill:#ffc31f}.wldial .b3{fill:#ff7a3d}.wldial .b4{fill:#e0245e}.wldial .wn{fill:#2a1040;font:13px var(--disp);text-anchor:middle;dominant-baseline:middle}
 .wldial .cv{fill:#4a2475}.wldial .cs{fill:none;stroke:#5c3190;stroke-width:14}.wldial .tk{stroke:#2a1040;stroke-width:1.5;opacity:.5}.wldial .hub{fill:#e0245e;stroke:#2a1040;stroke-width:5}
@@ -188,10 +196,10 @@
     main, board,
     after(el, c) { if (c.room) { wire(el, c); el.querySelectorAll('[data-step]').forEach(b => { b.onclick = () => setPos(L.pos + +b.dataset.step); }); } },
     live(el, o, c) { // a team's dial being turned
-      c.d.dial = o.dial; if (o.by === c.id) return;
+      const was = String(c.d.agreed || []); c.d.dial = o.dial; if (o.agreed) c.d.agreed = o.agreed; if (o.by === c.id) { if (was !== String(c.d.agreed || [])) GAME_UI.wavelength.redraw(c.S); return; }
       const n = el.querySelector('.wlnd.team'); if (n && !(c.room && canAim(c))) n.style.setProperty('--r', deg(o.dial) + 'deg'); else if (c.room) GAME_UI.wavelength.redraw(c.S);
     },
-    hostTools: c => (c.d.phase === 'cluing' ? c.btn('Skip this clue giver', 'skip', null, 'sm ghost', 'data-sure="Skip?"') : '') + c.btn(c.d.opts.auto ? 'Next rounds: by themselves' : 'Next rounds: by hand', 'auto', { on: !c.d.opts.auto }, 'sm ghost'),
+    hostTools: c => (c.d.phase === 'cluing' ? c.btn('Skip this clue giver', 'skip', null, 'sm ghost', 'data-sure="Skip?"') : ['guessing', 'side'].includes(c.d.phase) ? c.btn('Throw out this clue', 'scrap', null, 'sm ghost', 'data-sure="Sure? Nobody scores"') : '') + c.btn(c.d.opts.auto ? 'Next rounds: by themselves' : 'Next rounds: by hand', 'auto', { on: !c.d.opts.auto }, 'sm ghost'),
     status: c => ({ cluing: `${c.name(c.d.giver)} is thinking of a clue`, guessing: 'Guessing', side: 'Left or right?', reveal: 'The reveal…', scores: 'Scores' })[c.d.phase],
     turn: c => ({ cluing: 'Your turn: give a clue', guessing: 'Turn the dial and lock in', side: 'Left or right?' })[c.d.phase],
     tile: (c, id) => { const d = c.d, tot = d.totals && d.totals[id]; return { tags: [...(d.giver === id && d.phase !== 'scores' ? ['Clue giver'] : []), ...(d.opts.mode !== 'teams' && tot ? [tot + ' pts'] : [])], card: d.phase === 'guessing' && d.locked && d.locked.includes(id) ? { back: true, label: 'Locked', color: '#3a1a5e', ink: '#ffd23f' } : null }; },

@@ -110,12 +110,13 @@
     const d = c.d, my = c.my || {}, giver = d.giver === c.id && c.inGame, clock = d.endsAt && (d.phase === 'guessing' || d.phase === 'followup') ? c.clock(d.endsAt) : '';
     const top = x => `<div class=hutop data-k=hd><span class=pill>Round ${d.round}</span><div class="gkbig huclue">${x}</div><span class=huck>${clock}</span></div>`;
     let h = '';
+    const ts = d.phase === 'picking' && d.tossed ? `<p class="gkh gkc" data-k=ts>${d.tossed === c.id ? 'Your clue was thrown out. Here are four new colours.' : `${c.n(d.tossed)}'s clue was thrown out. Nobody scores for it.`}</p>` : '';
     if (d.phase === 'picking') {
       if (giver && my.card) {
         h += top(my.pick == null ? 'Pick a colour' : 'Describe it') + `<div class=hucard data-k=card role=group aria-label="Your four colours">${my.card.map((x, i) => `<button type=button data-m=pick data-a='{"i":${i}}' data-k="b${i}" class="${my.pick === i ? 'on' : my.pick != null ? 'off' : ''}" aria-pressed=${my.pick === i} aria-label="Colour ${i + 1}: ${say(x)}" style="background:${color(x)};color:${ink(x)}">${ref(x)}</button>`).join('')}</div>`;
         if (my.pick != null) h += `<form data-m=clue data-k=cf1><input class=field name=clue maxlength=40 aria-label="Your clue, one word" placeholder="One word" autocomplete=off required><button class="btn pri">Give the clue</button></form><p class="gkh" data-k=no>No basic colour names (red, blue, pink…) and no squares like F12. Don't say it out loud, and mind who can see your screen.</p>`;
-        h += grid(c, { marks: my.card, picked: my.pick });
-      } else h += top(`${c.n(d.giver)} is choosing a colour<span class=dots></span>`) + grid(c);
+        h += ts + grid(c, { marks: my.card, picked: my.pick });
+      } else h += top(`${c.n(d.giver)} is choosing a colour<span class=dots></span>`) + ts + grid(c);
     } else if (d.phase === 'guessing') {
       h += top(clueHtml(d.clues));
       if (canAim(c)) {
@@ -126,8 +127,9 @@
           ${c.btn(cell == null ? 'Tap the board' : who ? `${ref(cell)} is taken` : `${swatch(cell)} Lock in`, 'lock', { cell }, 'pri', `data-k=lock${cell == null || who ? ' disabled' : ''}`)}</div>
           <span id=husay class=husay aria-live=polite data-k=say>${cell == null ? '' : say(cell) + (who ? ', taken' : '')}</span>`;
         if (d.n === 2) h += '<p class="gkh gkc" data-k=tip>These are everyone\'s first tokens. Your second goes on a free square.</p>';
-      } else if (giver) h += grid(c, { target: my.target, tokens: my.tokens ? watching(my) : firsts(c) }) + '<p class="gkh gkc" data-k=tip>Only you can see where they\'re heading. Keep a straight face!</p>';
-      else h += grid(c, { tokens: [...firsts(c), ...(my.locked && my.cells[d.n - 1] != null ? [{ id: c.id, k: d.n - 1, cell: my.cells[d.n - 1] }] : [])] }) + (my.locked ? `<p class=gkc data-k=tip>${my.cells[d.n - 1] == null ? 'No token from you this time' : 'You\'re on ' + ref(my.cells[d.n - 1])}. Waiting for ${c.names(d.guessers.filter(i => !d.locked.includes(i)))}.</p>` : '');
+      } else if (giver) h += grid(c, { target: my.target, tokens: my.tokens ? watching(my) : firsts(c) }) + '<p class="gkh gkc" data-k=tip>Only you can see where they\'re heading. Keep a straight face!</p>' + (d.clues[d.n - 1] != null ? K.fixClue(d.clues[d.n - 1], 40) : '');
+      else h += grid(c, { tokens: [...firsts(c), ...(my.locked && my.cells[d.n - 1] != null ? [{ id: c.id, k: d.n - 1, cell: my.cells[d.n - 1] }] : [])] }) + (my.locked ? `<p class=gkc data-k=tip>${my.cells[d.n - 1] == null ? 'No token from you this time' : 'You\'re on ' + ref(my.cells[d.n - 1])}. Waiting for ${c.names(d.guessers.filter(i => !d.locked.includes(i)))}.</p>${my.cells[d.n - 1] == null ? '' : `<div class=gkc data-k=un>${c.btn('Move it', 'unlock', null, 'sm')}</div>`}` : '');
+      if (!giver) h += K.fixed(d);
     } else if (d.phase === 'followup') {
       h += top(clueHtml(d.clues));
       if (giver) h += `<form data-m=clue data-k=cf2><input class=field name=clue maxlength=40 aria-label="A second clue, up to two words" placeholder="Second clue: 1 or 2 words" autocomplete=off required><button class="btn pri">Give it</button></form>${c.btn('No second clue', 'nomore', null, 'sm ghost', 'data-k=nm')}`;
@@ -171,7 +173,7 @@
         [grid(box + at(3, 1) + at(5, 0, '#ff8fab')), 'Closer is better', '3 points for the exact colour, 2 in the frame round it, 1 just outside. The cue giver gets 1 for every token inside the frame.']];
     },
     rules: ['One player is the cue giver. They get four colours, pick one in secret, and give a <b>one-word</b> clue for it. Basic colour names and squares like F12 aren\'t allowed.',
-      'Everyone else puts a token on the colour they think it is. Nobody sees the tokens until all are in.', 'The cue giver may then add a second clue of up to two words, and everyone places a second token, on a square without a first token.',
+      'Everyone else puts a token on the colour they think it is. Nobody sees the tokens until all are in, and until then you can still move yours. A cue giver who made a typo can fix the clue, or throw it out and get new colours.', 'The cue giver may then add a second clue of up to two words, and everyone places a second token, on a square without a first token.',
       '<b>Each token scores</b> 3 on the exact colour, 2 in the frame of 3 × 3 squares round it, and 1 just outside that frame.', '<b>The cue giver scores</b> 1 for every token inside the frame, the exact colour included.'],
     css: `.hufit{width:100%;display:flex;justify-content:center;padding:4% 0 0 3.6%}.hubd{position:relative;width:min(100%,max(300px,96cqh));max-width:100%;aspect-ratio:300/160;background:${PIC} 0 0/100% 100%;outline:0;-webkit-user-select:none;user-select:none}
 .hubd.on{touch-action:none;cursor:crosshair;-webkit-touch-callout:none}.hubd.on:focus-visible{box-shadow:0 0 0 3px var(--amber)}.hubd svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
@@ -198,6 +200,7 @@
     after(el, c) { if (c.room) { wire(el, c); const k = [c.t.t, c.t.match, c.d.round, c.d.phase === 'scores' ? 'reveal' : c.d.phase, c.d.n].join(); // each new step starts at the top: on a phone the last button was further down
       if (L.step !== k) { L.step = k; const h = el.querySelector('.hutop'); if (h && document.activeElement?.nodeName !== 'INPUT') h.scrollIntoView({ block: 'start' }); } el.querySelectorAll('[data-mv]').forEach(b => { b.onclick = () => nudge(...b.dataset.mv.split(',').map(Number)); }); } },
     hostTools: c => (c.d.phase === 'picking' ? c.btn('Skip this cue giver', 'skip', null, 'sm ghost', 'data-k=h1 data-sure="Skip?"') : c.d.phase === 'followup' ? c.btn('Go on without a second clue', 'skip', null, 'sm ghost', 'data-k=h2 data-sure="Go on?"') : c.d.phase === 'guessing' ? c.btn('Don\'t wait any longer', 'close', null, 'sm ghost', 'data-k=h3 data-sure="Close this guess?"') : '')
+      + (c.d.phase === 'guessing' || c.d.phase === 'followup' ? c.btn('Throw out this clue', 'scrap', null, 'sm ghost', 'data-k=h5 data-sure="Sure? Nobody scores"') : '')
       + c.btn(c.d.opts.auto ? 'Next rounds: by themselves' : 'Next rounds: by hand', 'auto', { on: !c.d.opts.auto }, 'sm ghost', 'data-k=h4'),
     status: c => ({ picking: `${c.name(c.d.giver)} is choosing a colour`, guessing: c.d.n === 2 ? 'Second tokens' : 'First tokens', followup: `A second clue from ${c.name(c.d.giver)}?`, reveal: 'The reveal…', scores: 'Scores' })[c.d.phase],
     turn: c => ({ picking: 'Your turn: pick a colour', guessing: c.d.n === 2 ? 'Place your second token' : 'Place your token', followup: 'A second clue?' })[c.d.phase],

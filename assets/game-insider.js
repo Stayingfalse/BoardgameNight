@@ -79,6 +79,9 @@
     } else if (p === 'ask') h += `<div class=inlast data-k=la>${answer(c) || `<div class="gkbig gkc" data-k=a0>Ask ${M} yes or no questions, out loud</div>`}</div>${d.ans ? `<p class="gkh gkc" data-k=ct>${M}'s answer to question ${d.ans.n}. Keep asking, and shout the word when you know it!</p>` : ''}${peek(c)}`;
     else if (p === 'late') {
       h += boss ? `<h3 data-k=w>Time's up! Did somebody just get it?</h3>${names('got', pickWho)}${c.btn('No, nobody got it', 'nobody', null, 'big red')}` : `<div class="gkbig gkc" data-k=t>Time's up!</div><p class=gkc data-k=t2>Did anyone get it in time? ${M} decides.</p>`;
+    } else if (p === 'found') {
+      L.got = '';
+      h += `<div class="gkbig gkc" data-k=t>${d.guesser === c.id ? 'You' : G} got it!</div>` + (boss ? `<p class="gkh gkc" data-k=t2>The word comes out in a few seconds. Wrong name? Tap the right one.</p>${names('got', pickWho, d.guesser)}${c.btn('Back, it\'s not found yet', 'back', null, 'ghost', 'data-k=bk2')}` : `<p class="gkh gkc" data-k=t2>The word comes out in a moment<span class=dots></span></p>`);
     } else if (p === 'talk') {
       h += word(c, d.word, `${d.guesser === c.id ? 'You' : G} guessed it in ${min(d.took)}`) + `<div class="gkbig gkc" data-k=t>Who knew the word all along?</div><p class="gkh gkc" data-k=t2>Talk it over. Who asked the clever questions? First you vote on ${d.guesser === c.id ? 'yourself: well, the others do' : G}.</p>`;
       if (boss) h += c.btn('We\'re ready to vote', 'go', null, 'pri big') + (L.got === roundKey(c) + c.d.phase ? `<h3 data-k=w>Who said the word?</h3>${names('got', pickWho, d.guesser)}` : `<button type=button class=link data-got=1 data-k=fx>It wasn't ${G} who guessed it</button>`);
@@ -86,12 +89,12 @@
     } else if (p === 'accuse') {
       h += `<div class="gkbig gkc" data-k=t>Is ${d.guesser === c.id ? 'it you' : G + ' the Insider'}?</div>`;
       if (dealt && d.guesser === c.id) h += '<p class=gkc data-k=t2>The others are voting on you. Look innocent!</p>';
-      else if (dealt) h += `<div class="inbtn two" data-k=ab>${c.btn('Yes, it\'s them', 'vote', { v: 'yes' }, 'big ' + (c.my.vote === 'yes' ? 'pri' : ''))}${c.btn('No', 'vote', { v: 'no' }, 'big ' + (c.my.vote === 'no' ? 'pri' : ''))}</div><p class="gkh gkc" data-k=t2>${c.my.vote ? 'You can still change your mind.' : `Secret until everyone has voted. If most say no, ${G} is in the clear for the next vote.`}</p>`;
+      else if (dealt) h += `<div class="inbtn two" data-k=ab>${c.btn('Yes, it\'s them', 'vote', { v: 'yes' }, 'big ' + (c.my.vote === 'yes' ? 'pri' : ''))}${c.btn('No', 'vote', { v: 'no' }, 'big ' + (c.my.vote === 'no' ? 'pri' : ''))}</div><p class="gkh gkc" data-k=t2>${d.closing ? '<b>Everyone has voted. Last chance to change your mind!</b>' : c.my.vote ? 'You can still change your mind.' : `Secret until everyone has voted. If most say no, ${G} is in the clear for the next vote.`}</p>`;
       h += pills(c, voting(c), d.voted);
     } else if (p === 'cleared') h += `<div class="gkbig gkc" data-k=t>Is ${G} the Insider?</div>${tally(c, d.first || {})}<div class="gkbig gkc" data-k=t2>Not enough. So who is?</div>`;
     else if (p === 'suspect') {
       h += '<div class="gkbig gkc" data-k=t>Who is the Insider?</div>';
-      if (dealt) h += names('vote', d.suspects.filter(id => id !== c.id), c.my.vote) + (d.suspects.includes(c.id) ? '<p class="gkh gkc" data-k=t2>You\'re a suspect too.</p>' : '');
+      if (dealt) h += names('vote', d.suspects.filter(id => id !== c.id), c.my.vote) + (c.my.vote ? `<p class="gkh gkc" data-k=t3>${d.closing ? '<b>Everyone has voted. Last chance to change your mind!</b>' : 'You can still change your mind.'}</p>` : '') + (d.suspects.includes(c.id) ? '<p class="gkh gkc" data-k=t2>You\'re a suspect too.</p>' : '');
       h += pills(c, voting(c), d.voted);
     } else if (p === 'tie') h += `<div class="gkbig gkc" data-k=t>${d.judge === c.id ? 'It\'s a tie. You decide!' : `It's a tie. ${c.n(d.judge)} decides`}</div>${d.judge === c.id && c.inGame ? names('decide', d.tied) : `<p class=gkc data-k=t2>${c.names(d.tied)}: one of them is about to be accused.</p>`}${ranking(c, d.votes || {})}`;
     else if (p === 'reveal') h += reveal(c);
@@ -113,10 +116,11 @@
     if (p === 'look') return rd + big('Who is the Insider?') + secret(c) + pills(c, d.cast.filter(id => id !== d.master && c.playing(id)), d.looked) + small('Everyone is looking at their card');
     if (p === 'ask') return secret(c) + `<div class=inlast data-k=la>${answer(c) || `<h1 data-k=a0>Ask ${M} anything</h1>`}</div>` + small(d.ans ? `Question ${d.ans.n}` : 'Yes or no questions only') + clk(c);
     if (p === 'late') return secret(c) + big('Time\'s up!') + small(`Did anyone get it in time? ${M} decides`);
+    if (p === 'found') return secret(c) + big(`${G} got it!`) + small('The word is out in a moment');
     if (p === 'talk') return word(c, d.word, `${G} guessed it in ${min(d.took)}`) + big('But who knew it all along?') + clk(c);
-    if (p === 'accuse') return big(`Is ${G} the Insider?`) + pills(c, voting(c), d.voted) + small('Voting in secret') + clk(c);
+    if (p === 'accuse') return big(`Is ${G} the Insider?`) + pills(c, voting(c), d.voted) + small(d.closing ? 'Last chance to change your vote' : 'Voting in secret') + clk(c);
     if (p === 'cleared') return big(`Is ${G} the Insider?`) + tally(c, d.first || {}) + `<div class=inhd data-k=nb>Not enough. So who is?</div>`;
-    if (p === 'suspect') return big('Who is the Insider?') + `<div class=insus data-k=su>${d.suspects.map(id => `<div data-k="x${K.esc(id)}">${shut}<b>${c.n(id)}</b></div>`).join('')}</div>` + `<div class=insv data-k=sv><span class=gkh>${d.voted.length} of ${voting(c).length} have voted</span>${clk(c)}</div>`;
+    if (p === 'suspect') return big('Who is the Insider?') + `<div class=insus data-k=su>${d.suspects.map(id => `<div data-k="x${K.esc(id)}">${shut}<b>${c.n(id)}</b></div>`).join('')}</div>` + `<div class=insv data-k=sv><span class=gkh>${d.closing ? 'Last chance to change your vote' : `${d.voted.length} of ${voting(c).length} have voted`}</span>${clk(c)}</div>`;
     if (p === 'tie') return big('It\'s a tie!') + ranking(c, d.votes || {}) + `<div class=inhd data-k=nb>${c.n(d.judge)} decides</div>` + clk(c);
     if (p === 'reveal') return reveal(c);
     return d.last ? `<div class=insplit data-k=sp>${reveal(c)}<div class=insc data-k=sc>${scores(c)}</div></div>` : big('Next round coming up') + small(K.esc(d.dropped));
@@ -134,7 +138,7 @@
     else if (d.phase === 'scores' && d.last && d.last.insider === id) card = face('INSIDER', RED, '#fff');
     return { tags, card };
   }
-  const next = { look: 'Start the questions', ask: 'Stop the questions', late: 'Nobody got it', talk: 'Vote now', accuse: 'Count the votes', cleared: 'Go on', suspect: 'Count the votes', tie: 'Stop waiting' };
+  const next = { look: 'Start the questions', ask: 'Stop the questions', late: 'Nobody got it', found: 'Show the word', talk: 'Vote now', accuse: 'Count the votes', cleared: 'Go on', suspect: 'Count the votes', tie: 'Stop waiting' };
   K.play({
     kind: 'insider', name: 'Insider', 
     pitch: 'Find the secret word with yes or no questions. One of you already knows it, and mustn\'t be noticed.',
@@ -183,7 +187,7 @@
       L.c = c; el.querySelectorAll('[data-got]').forEach(b => { b.onclick = () => { L.got = b.dataset.got === '1' ? roundKey(c) + c.d.phase : ''; redraw(c); }; });
     },
     hostTools: c => c.d.phase === 'word' ? c.btn('Another Master', 'master', null, 'sm ghost', 'data-sure="Someone else?"') : next[c.d.phase] ? c.btn(next[c.d.phase], 'skip', { from: c.d.phase }, 'sm ghost', 'data-sure="Sure?"') : '',
-    status: c => ({ word: `${c.name(c.d.master)} is picking a word`, look: 'Look at your card', ask: 'Ask yes or no questions', late: 'Time\'s up!', talk: 'Who is the Insider?', accuse: 'Voting', cleared: 'Not them…', suspect: 'Voting', tie: `${c.name(c.d.judge)} decides`, reveal: 'The reveal…', scores: 'Scores' })[c.d.phase],
+    status: c => ({ word: `${c.name(c.d.master)} is picking a word`, look: 'Look at your card', ask: 'Ask yes or no questions', late: 'Time\'s up!', found: 'Somebody got it!', talk: 'Who is the Insider?', accuse: 'Voting', cleared: 'Not them…', suspect: 'Voting', tie: `${c.name(c.d.judge)} decides`, reveal: 'The reveal…', scores: 'Scores' })[c.d.phase],
     turn: c => ({ word: 'You\'re the Master: pick the word', look: 'Look at your card', ask: 'You\'re the Master: answer', late: 'Did anyone get it?', accuse: 'Vote now', suspect: 'Vote now', tie: 'It\'s a tie: you decide' })[c.d.phase],
     over: c => recap(c, 8), overBoard: c => (c.d.rounds || []).length + (c.d.result || []).length > 12 ? '' : recap(c, 8), // only if it all fits above the scores
     stop() { clearTimeout(L.t); L.open = false; L.got = ''; L.key = L.rkey = ''; },

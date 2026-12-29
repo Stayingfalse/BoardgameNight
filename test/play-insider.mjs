@@ -7,17 +7,17 @@ const P = id => ({ id, name: id.toUpperCase() }), T0 = 1e12;
 // a game with a fixed cast: a is the Master, b the Insider, unless a test says otherwise
 function game(ids = ['a', 'b', 'c', 'd', 'e'], opts = {}) {
   const g = I.create(), x = { g, now: T0 };
-  x.ok = (id, move, b = {}, host = true) => { assert.equal(I.act(g, P(id), { move, ...b }, host, x.now), null, move + ' by ' + id); x.safe(); };
+  x.ok = (id, move, b = {}, host = true) => { assert.equal(I.act(g, P(id), { move, ...b }, host, x.now), null, move + ' by ' + id); x.safe(); if (!x.slow && (g.phase === 'found' || g.closing && ['accuse', 'suspect'].includes(g.phase))) x.tick(); }; // slow: stop at the few seconds to take something back
   x.no = (id, move, b = {}, host = true) => { const was = JSON.stringify(g); assert.equal(typeof I.act(g, P(id), { move, ...b }, host, x.now), 'string', move + ' by ' + id); assert.equal(JSON.stringify(g), was); };
   x.tick = () => { x.now = g.endsAt; assert.equal(I.tick(g, x.now), true); x.safe(); };
   // after every move: nothing public says who the Insider is, or the word before it's guessed; it saves and loads
   x.safe = () => {
     assert.deepEqual(JSON.parse(JSON.stringify(g)), g); const v = I.view(g), d = v.data, live = !['setup', 'reveal', 'scores', 'over'].includes(g.phase); if (!live) return;
     assert.ok(!/insider|common/.test(JSON.stringify(v))); assert.equal(d.found, null); assert.equal(d.last, null); assert.equal(d.rounds, null);
-    const early = ['word', 'look', 'ask', 'late'].includes(g.phase), str = JSON.stringify(v), st = JSON.stringify(I.stream(g));
+    const early = ['word', 'look', 'ask', 'late', 'found'].includes(g.phase), str = JSON.stringify(v), st = JSON.stringify(I.stream(g));
     if (early) { assert.ok(!str.includes('ZEBRA')); assert.deepEqual(I.stream(g), { word: g.word }); } else assert.equal(I.stream(g), null);
     g.opts.air = 'all'; assert.deepEqual(I.stream(g), early || g.insider && !['reveal', 'scores', 'over'].includes(g.phase) ? { ...(early ? { word: g.word } : {}), ...(g.insider ? { insider: g.insider } : {}) } : null); g.opts.air = 'none'; assert.equal(I.stream(g), null); g.opts.air = 'word';
-    if (g.phase !== 'ask' && g.phase !== 'late' && g.insider && v.active.length && g.phase !== 'tie') assert.ok(g.phase === 'look' || v.active.every(i => !Object.hasOwn(g.votes, i)));
+    if (g.phase !== 'ask' && g.phase !== 'late' && g.phase !== 'found' && g.insider && v.active.length && g.phase !== 'tie') assert.ok(g.phase === 'look' || v.active.every(i => !Object.hasOwn(g.votes, i)));
     assert.ok(!st.includes('insider'));
     for (const p of g.players) { const m = I.mine(g, p.id), s = JSON.stringify(m); if (p.id !== g.insider) { assert.ok(!s.includes('insider')); if (p.id !== g.master) assert.ok(!s.includes('ZEBRA') && !(m && 'word' in m)); } if (p.out || !g.cast.includes(p.id)) assert.equal(m, null); }
   };
@@ -46,6 +46,20 @@ test('answers and the guess: only the Master, only real players', () => {
   const x = game(undefined, { min: 3 }), { g, ok, no } = x; x.fix(); no('a', 'answer', { a: 'yes' }); no('a', 'got', { id: 'c' }); x.look(); assert.equal(g.endsAt - g.asked, 180e3); no('b', 'answer', { a: 'yes' }); no('a', 'answer', { a: 'maybe' }); ok('a', 'answer', { a: 'yes' }); ok('a', 'answer', { a: 'dunno' });
   assert.deepEqual(I.view(g).data.ans, { a: 'dunno', n: 2 }); no('c', 'got', { id: 'c' }); for (const id of ['a', 'zz', undefined, '__proto__']) no('a', 'got', { id }); no('a', 'nobody'); no('c', 'vote', { v: 'yes' });
   x.now += 100e3; ok('a', 'got', { id: 'c' }); assert.equal(g.took, 100e3); assert.equal(g.endsAt, x.now + 100e3); assert.equal(I.view(g).data.word, 'ZEBRA'); ok('a', 'got', { id: 'd' }); assert.equal(g.guesser, 'd'); assert.equal(g.took, 100e3); no('c', 'go'); ok('a', 'go'); assert.equal(g.phase, 'accuse'); no('a', 'got', { id: 'c' });
+});
+test('who got it: a few seconds to put it right or take it back, before the word comes out', () => {
+  const x = game(), { g, ok, no } = x; x.slow = true; x.fix(); x.look(); const end = g.endsAt; no('a', 'back'); x.now += 100e3; ok('a', 'got', { id: 'c' }); assert.equal(g.phase, 'found'); assert.equal(I.view(g).data.word, ''); assert.equal(I.view(g).data.guesser, 'c');
+  no('a', 'answer', { a: 'yes' }); no('c', 'back'); x.now += 4e3; ok('a', 'got', { id: 'c' }); assert.equal(g.endsAt, x.now + 2e3); ok('a', 'got', { id: 'd' }); assert.equal(g.endsAt, x.now + 6e3); assert.equal(g.took, 100e3);
+  ok('a', 'back'); assert.equal(g.phase, 'ask'); assert.equal(g.guesser, null); assert.equal(g.endsAt, end + 4e3); x.now += 50e3; ok('a', 'got', { id: 'e' }); assert.equal(g.took, 150e3); x.tick(); assert.equal(g.phase, 'talk'); assert.equal(g.endsAt, x.now + 150e3); no('a', 'back');
+  const y = game(); y.slow = true; y.fix(); y.look(); y.tick(); y.ok('a', 'got', { id: 'c' }); y.ok('a', 'back'); assert.equal(y.g.phase, 'late'); assert.equal(y.g.endsAt, y.now + 20e3); y.ok('a', 'got', { id: 'c' }); y.ok('a', 'out'); y.tick(); assert.equal(y.g.phase, 'talk'); assert.equal(y.g.took, 300e3);
+});
+test('votes can be changed for a few seconds after the last one', () => {
+  const x = game(), { g, ok } = x; x.found('b'); x.slow = true; ok('a', 'go'); const end = g.endsAt; x.votes({ a: 'yes', c: 'yes', d: 'yes', e: 'yes' }); assert.equal(g.phase, 'accuse'); assert.equal(I.view(g).data.closing, true); assert.equal(g.endsAt, x.now + 5e3); x.now += 4e3; ok('d', 'vote', { v: 'yes' }); assert.equal(g.endsAt, x.now + 1e3); ok('d', 'vote', { v: 'no' }); assert.equal(g.endsAt, x.now + 5e3); x.now = end - 1e3; ok('e', 'vote', { v: 'no' }); assert.equal(g.endsAt, end);
+  x.tick(); assert.equal(g.phase, 'cleared'); x.tick(); assert.equal(g.closing, false); x.votes({ a: 'c', b: 'c', c: 'd', d: 'c', e: 'c' }); assert.equal(g.phase, 'suspect'); ok('e', 'vote', { v: 'd' }); x.tick(); assert.equal(g.phase, 'reveal'); assert.equal(g.found.accused, 'c');
+});
+test('Global words: both names, nothing twice, none too long', () => {
+  const G = require('../play/insider-global.js'); assert.ok(G.BOTH.every(w => WORDS.includes(w.split(' / ')[0])) && G.OUT.every(w => WORDS.includes(w))); assert.equal(new Set(G.GLOBAL.map(w => w.toLowerCase())).size, G.GLOBAL.length); assert.ok(G.GLOBAL.length >= 250 && G.GLOBAL.every(w => w.length <= 34));
+  for (let i = 0; i < 20; i++) assert.ok(G.GLOBAL.includes(game(undefined, { deck: 'global' }).g.word)); assert.ok(WORDS.includes(game().g.word));
 });
 test('the talk lasts at least a minute', () => { const x = game(); x.found('c', 5e3); assert.equal(x.g.endsAt, x.now + 60e3); });
 test('time runs out: a last chance, then everybody loses', () => {
@@ -115,7 +129,7 @@ test('every player count, random play with people coming and going', () => {
   for (let k = 0; k < 400; k++) {
     const ids = 'abcdefghij'.slice(0, 4 + k % 7).split(''), x = game(ids, { rounds: 3 }), { g } = x, r = l => l[Math.floor(Math.random() * l.length)];
     for (let s = 0; s < 250 && g.phase !== 'over'; s++) {
-      const id = r(ids), f = r([['swap'], ['use'], ['look'], ['look'], ['answer', { a: 'no' }], ['got', { id: r(ids) }], ['go'], ['vote', { v: r(['yes', 'no']) }], ['vote', { v: r(ids) }], ['decide', { id: r(ids) }], ['next'], ['out'], ['join'], ['join'], ['nobody']]);
+      const id = r(ids), f = r([['swap'], ['use'], ['look'], ['look'], ['answer', { a: 'no' }], ['got', { id: r(ids) }], ['back'], ['go'], ['vote', { v: r(['yes', 'no']) }], ['vote', { v: r(ids) }], ['decide', { id: r(ids) }], ['next'], ['out'], ['join'], ['join'], ['nobody']]);
       I.act(g, P(id), { move: f[0], ...f[1] }, id === 'a', x.now); x.safe(); if (Math.random() < .1 && I.due(g)) x.tick();
       const act = I.view(g).active; if (!I.due(g) && g.phase !== 'scores' && g.phase !== 'over') assert.equal(act.length, 1, g.phase); // somebody can always move it on
     }

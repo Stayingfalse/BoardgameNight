@@ -11,7 +11,7 @@ function game(k = 6, opts = {}) {
     // a is the Mayor; roles by letter: f wolf, o seer, . townsfolk
     set(s) { ok('a', { move: 'start' }); g.mayor = 'a'; g.roles = Object.fromEntries([...s].map((x, i) => [IDS[i], { f: 'werewolf', o: 'seer', '.': 'townsfolk' }[x]])); return this; },
     ask(s) { this.set(s); ok('a', { move: 'own', word: 'Zebra' }); for (const id of Object.keys(g.roles)) if (g.phase === 'look') ok(id, { move: 'ready' }); assert.equal(g.phase, 'ask'); return this; },
-    found(by) { ok('a', { move: 'answer', a: 'correct', by }); return this; }, tick() { assert.equal(W.tick(g, g.endsAt), true); return this; }, vote(...l) { for (const [v, id] of l) ok(v, { move: 'vote', id }); if (g.closing) this.tick(); return this; } }; // closing: everyone has voted, a few seconds left
+    found(by) { ok('a', { move: 'answer', a: 'correct', by }); assert.equal(g.phase, 'found'); return this.tick(); }, tick(stay) { assert.equal(W.tick(g, g.endsAt), true); return g.phase === 'late' && !stay ? this.tick() : this; } /* late: nobody got it */, vote(...l) { for (const [v, id] of l) ok(v, { move: 'vote', id }); if (g.closing) this.tick(); return this; } }; // closing: everyone has voted, a few seconds left
 }
 const won = g => W.view(g).result.filter(r => r.rank === 1).map(r => r.id).join('');
 
@@ -34,7 +34,8 @@ test('answers: only the Mayor, each from its own pile, undo gives it back', () =
   const x = game(4).ask('.f..'), { g, ok, no } = x; no('b', { move: 'answer', a: 'yes' }); for (const a of ['nope', 'toString', null, ['yes']]) no('a', { move: 'answer', a });
   ok('a', { move: 'answer', a: 'yes' }); ok('a', { move: 'answer', a: 'no' }); assert.equal(g.tokens.yn, 34); ok('a', { move: 'answer', a: 'close' }); ok('a', { move: 'answer', a: 'off' }); no('a', { move: 'answer', a: 'close' }); assert.equal(g.tokens.near, 0);
   no('b', { move: 'undo' }); ok('a', { move: 'undo' }); assert.equal(g.tokens.near, 1); for (let i = 0; i < 12; i++) ok('a', { move: 'answer', a: 'maybe' }); no('a', { move: 'answer', a: 'maybe' }); assert.equal(g.phase, 'ask');
-  for (let i = 0; i < 34; i++) ok('a', { move: 'answer', a: 'no' }); assert.equal(g.phase, 'vote'); no('a', { move: 'answer', a: 'yes' }); no('a', { move: 'undo' }); // the last Yes / No ends it
+  for (let i = 0; i < 34; i++) ok('a', { move: 'answer', a: 'no' }); assert.equal(g.phase, 'late'); no('a', { move: 'answer', a: 'yes' }); no('b', { move: 'undo' }); // the last Yes / No ends it, unless that was a slip
+  g.left = 90e3; ok('a', { move: 'undo' }); assert.equal(g.phase, 'ask'); assert.equal(g.tokens.yn, 1); assert.equal(g.endsAt, T0 + 90e3); ok('a', { move: 'answer', a: 'yes' }); assert.equal(W.view(g).data.end, 'answers'); ok('a', { move: 'nobody' }); assert.equal(g.phase, 'vote'); no('a', { move: 'undo' });
   const y = game(4).ask('.f..'); y.no('a', { move: 'undo' });
 });
 test('answers say who they were for, and one taken back is announced', () => {
@@ -47,9 +48,16 @@ test('Correct! stops the clock; the Mayor says who, takes it back, or leaves it'
   const x = game(5).ask('.fo..'), { g, ok, no } = x; g.opts.air = 'word'; no('a', { move: 'back' }); ok('a', { move: 'correct', to: 'd' }, true, g.endsAt - 7000); assert.equal(g.phase, 'found'); assert.equal(W.view(g).data.word, undefined); assert.ok(!JSON.stringify(W.view(g)).includes('Zebra')); assert.equal(W.stream(g).word, 'Zebra'); assert.deepEqual(W.view(g).active, ['a']);
   no('a', { move: 'answer', a: 'yes' }); no('b', { move: 'back' }); no('b', { move: 'answer', a: 'correct', by: 'b' }); ok('a', { move: 'back' }, true, T0); assert.equal(g.phase, 'ask'); assert.equal(g.endsAt, T0 + 7000); assert.deepEqual(W.view(g).data.news, { k: 'false', at: T0, n: 1 }); // everybody hears it was a false alarm
   assert.equal(g.log.length, 0);
-  ok('a', { move: 'correct' }, true, T0 + 6999); ok('a', { move: 'answer', a: 'correct', by: 'e' }); assert.equal(g.by, 'e'); assert.equal(g.phase, 'hunt'); assert.equal(g.log.length, 1);
+  ok('a', { move: 'correct' }, true, T0 + 6999); ok('a', { move: 'answer', a: 'correct', by: 'e' }); assert.equal(g.by, 'e'); assert.equal(g.phase, 'found'); x.tick(); assert.equal(g.phase, 'hunt'); assert.equal(g.log.length, 1);
   const y = game(4).ask('.f..'); y.ok('a', { move: 'correct' }); y.tick(); assert.equal(y.g.side, 'town'); assert.equal(y.g.by, null); // nobody picked: still found
   const z = game(4).ask('.f..'); z.ok('a', { move: 'correct' }); z.ok('a', { move: 'out' }); assert.equal(z.g.side, 'town'); const w = game(4).ask('.f..'); w.ok('a', { move: 'correct' }); w.ok('b', { move: 'out' }); assert.equal(w.g.how, 'gone');
+});
+test('time runs out: did somebody just get it? And a name can be put right or taken back before the word comes out', () => {
+  const x = game(5).ask('.fo..'), { g, ok, no } = x, pub = () => JSON.stringify(W.view(g)); g.opts.air = 'word'; x.tick(true); assert.equal(g.phase, 'late'); assert.equal(W.view(g).data.end, 'time'); assert.ok(!pub().includes('Zebra')); assert.equal(W.stream(g).word, 'Zebra'); assert.deepEqual(W.view(g).active, ['a']);
+  no('a', { move: 'answer', a: 'yes' }); no('a', { move: 'undo' }); no('b', { move: 'nobody' }); no('b', { move: 'vote', id: 'a' }); ok('a', { move: 'answer', a: 'correct', by: 'd' }); assert.equal(g.phase, 'found'); assert.equal(W.view(g).data.sure, true); assert.equal(g.by, 'd'); assert.ok(!pub().includes('Zebra')); assert.deepEqual(W.view(g).active, []);
+  ok('a', { move: 'answer', a: 'correct', by: 'e' }, true, T0 + 1000); assert.equal(g.by, 'e'); assert.equal(g.endsAt, T0 + 7000); ok('a', { move: 'answer', a: 'correct', by: 'e' }, true, T0 + 3000); assert.equal(g.endsAt, T0 + 7000); no('b', { move: 'back' }); ok('a', { move: 'back' }); assert.equal(g.phase, 'late'); assert.equal(g.by, null); assert.equal(g.log.length, 0); ok('a', { move: 'nobody' }); assert.equal(g.phase, 'vote');
+  const y = game(4).ask('.f..'); y.ok('a', { move: 'answer', a: 'correct', by: 'c' }, true, y.g.endsAt - 8000); y.ok('a', { move: 'back' }); assert.equal(y.g.phase, 'ask'); assert.equal(y.g.endsAt, T0 + 8000);
+  const z = game(4).ask('.f..'); z.tick(true); z.ok('a', { move: 'out' }); assert.equal(z.g.phase, 'vote'); const w = game(4).ask('.f..'); w.tick(true); w.ok('b', { move: 'out' }); assert.equal(w.g.how, 'gone');
 });
 test('the vote stays open a few seconds after the last one, and starts them again when someone changes', () => {
   const x = game(3).ask('.f.'), { g, ok } = x; x.tick(); const end = g.endsAt, at = end - 30e3; ok('a', { move: 'vote', id: 'b' }, true, at); ok('b', { move: 'vote', id: 'a' }, true, at); assert.equal(g.endsAt, end); ok('c', { move: 'vote', id: 'a' }, true, at); assert.equal(g.phase, 'vote'); assert.equal(W.view(g).data.closing, true); assert.equal(g.endsAt, at + 5000);
@@ -57,7 +65,7 @@ test('the vote stays open a few seconds after the last one, and starts them agai
   const y = game(4).ask('.f..'); y.tick(); const e = y.g.endsAt; for (const v of 'bcd') y.ok(v, { move: 'vote', id: 'a' }); assert.equal(y.g.closing, false); y.ok('a', { move: 'out' }); assert.equal(y.g.closing, true); y.ok('a', { move: 'join' }); assert.equal(y.g.closing, false); assert.equal(y.g.endsAt, e);
 });
 test('everybody is Mayor once before anyone is again, over several games; rounds are counted', () => {
-  const x = game(4), { g, ok } = x, was = []; for (let i = 1; i <= 12; i++) { ok('a', { move: 'start' }); assert.equal(g.round, i); if (i % 3 === 0) ok('a', { move: 'redeal' }); was.push(g.mayor); ok(g.mayor, { move: 'pick', i: 0 }); for (const id of 'abcd') ok(id, { move: 'ready' }); ok(g.mayor, { move: 'answer', a: 'correct' }); ok('a', { move: 'end' }); ok('a', { move: 'again' }); }
+  const x = game(4), { g, ok } = x, was = []; for (let i = 1; i <= 12; i++) { ok('a', { move: 'start' }); assert.equal(g.round, i); if (i % 3 === 0) ok('a', { move: 'redeal' }); was.push(g.mayor); ok(g.mayor, { move: 'pick', i: 0 }); for (const id of 'abcd') ok(id, { move: 'ready' }); ok(g.mayor, { move: 'answer', a: 'correct' }); x.tick(); ok('a', { move: 'end' }); ok('a', { move: 'again' }); }
   for (let i = 0; i < 12; i += 4) assert.equal(new Set(was.slice(i, i + 4)).size, 4); for (let i = 1; i < 12; i++) assert.notEqual(was[i], was[i - 1]);
 });
 test('the Mayor is told when the game picked the word, and looks at their card like everyone else', () => {
@@ -76,7 +84,7 @@ test('two Werewolves must agree; when time runs out the last name counts', () =>
 test('the vote: a Werewolf caught, the wrong one, a tie, nobody', () => {
   const v = (...l) => { const x = game(4).ask('.f..'); x.tick(); assert.equal(x.g.phase, 'vote'); x.vote(...l); if (x.g.phase === 'vote') x.tick(); assert.equal(x.g.phase, 'tally'); x.tick(); return [x.g.side, x.g.how].join(); };
   assert.equal(v(['a', 'b'], ['b', 'a'], ['c', 'b'], ['d', 'b']), 'town,caught'); assert.equal(v(['a', 'c'], ['b', 'c']), 'werewolf,wrong'); assert.equal(v(['a', 'b'], ['b', 'a']), 'werewolf,tie'); assert.equal(v(), 'werewolf,none');
-  const x = game(4).ask('.f..'), { ok, no, g } = x; no('b', { move: 'vote', id: 'a' }); ok('a', { move: 'on', at: 'ask' }); no('b', { move: 'vote', id: 'b' }); no('b', { move: 'vote', id: 'zz' }); no('b', { move: 'vote', id: '__proto__' }); ok('b', { move: 'vote', id: 'a' }); ok('b', { move: 'vote', id: 'c' }); assert.equal(g.votes.b, 'c');
+  const x = game(4).ask('.f..'), { ok, no, g } = x; no('b', { move: 'vote', id: 'a' }); ok('a', { move: 'on', at: 'ask' }); ok('a', { move: 'on', at: 'late' }); no('b', { move: 'vote', id: 'b' }); no('b', { move: 'vote', id: 'zz' }); no('b', { move: 'vote', id: '__proto__' }); ok('b', { move: 'vote', id: 'a' }); ok('b', { move: 'vote', id: 'c' }); assert.equal(g.votes.b, 'c');
 });
 test('secrets: roles, the word, choices, votes and the hunt', () => {
   const x = game(6).set('.ffo..'), { g, ok } = x, pub = () => JSON.stringify(W.view(g)), S = /wolf"|"seer"|townsfolk|Zebra|Quokka/; g.choices = ['Quokka1', 'Quokka2', 'Quokka3'];
@@ -92,7 +100,7 @@ test('leaving or joining before the clock starts: new cards for everyone', () =>
 });
 test('leaving while the clock runs', () => {
   const x = game(6).ask('.ffo..'), { g, ok, no } = x; ok('d', { move: 'out' }); ok('b', { move: 'out' }); assert.equal(g.phase, 'ask'); ok('b', { move: 'join' }); assert.equal(W.mine(g, 'b').role, 'werewolf'); // back with the same card
-  ok('g', { move: 'join' }); assert.equal(W.mine(g, 'g'), null); ok('a', { move: 'on', at: 'ask' }); no('g', { move: 'vote', id: 'b' }); no('a', { move: 'vote', id: 'g' }); x.vote(['a', 'b'], ['b', 'a'], ['c', 'b'], ['e', 'b'], ['f', 'b']); assert.equal(g.phase, 'tally'); x.tick().tick(); assert.ok(!W.view(g).result.some(r => r.id === 'g')); assert.equal(won(g), 'adef');
+  ok('g', { move: 'join' }); assert.equal(W.mine(g, 'g'), null); ok('a', { move: 'on', at: 'ask' }); ok('a', { move: 'on', at: 'late' }); no('g', { move: 'vote', id: 'b' }); no('a', { move: 'vote', id: 'g' }); x.vote(['a', 'b'], ['b', 'a'], ['c', 'b'], ['e', 'b'], ['f', 'b']); assert.equal(g.phase, 'tally'); x.tick().tick(); assert.ok(!W.view(g).result.some(r => r.id === 'g')); assert.equal(won(g), 'adef');
   const y = game(6).ask('.ffo..'); y.ok('a', { move: 'out' }); assert.equal(y.g.phase, 'word'); assert.equal(y.g.why, 'mayor'); assert.equal(Object.keys(y.g.roles).length, 5);
   const z = game(5).ask('.fo..'); z.ok('b', { move: 'out' }); assert.equal(z.g.how, 'gone'); assert.equal(z.g.side, 'town'); const s = game(3).ask('.f.'); s.ok('c', { move: 'out' }); assert.equal(W.view(s.g).cancelled, true);
 });

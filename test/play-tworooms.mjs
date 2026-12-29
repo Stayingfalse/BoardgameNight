@@ -112,4 +112,13 @@ test('chaos: anyone doing anything, coming and going, saved and loaded, never ge
     eq(g.phase, 'over'); W.view(g);
   }
 });
+test('the stream takes turns between the rooms, or stays where a host puts it', () => {
+  const x = game(), { g, ok } = x, L = () => W.view(g).data.listen; eq(g.listen, 'auto'); x.to('talk', 1); const end = g.endsAt, on = { a: 0, b: 0 }; let t = end - 180e3, hops = 0;
+  for (;;) { const d = W.due(g); on[L()] += d - t; t = d; eq(W.view(g).data.endsAt, end); if (d === end) break; const was = L(); eq(W.tick(g, d), true); eq(L(), was === 'a' ? 'b' : 'a'); eq(g.phase, 'talk'); hops++; } eq(hops, 5); eq(on.a, 90e3); eq(on.b, 90e3); // six turns of 30 s
+  const last = L(); x.tick(); eq(g.phase, 'pick'); assert.notEqual(L(), last); x.to('talk', 2);
+  ok('pa', 'listen', { room: 'a' }); eq(L(), 'a'); eq(W.view(g).data.auto, false); eq(W.due(g), g.endsAt); x.tick(); eq(L(), 'a'); x.to('talk', 3); eq(L(), 'a'); ok('pa', 'listen', { room: 'both' }); eq(L(), 'both');
+  ok('pa', 'listen', { room: 'auto' }, true, g.endsAt - 40e3); eq(L(), 'a'); eq(W.due(g), g.endsAt - 20e3); W.tick(g, W.due(g)); eq(L(), 'b'); eq(W.due(g), g.endsAt);
+  const y = game(); y.fix(); y.to('talk', 1); y.g.ear = 'a'; for (const id of y.room('b').slice(1)) y.g.where[id] = 'a'; W.tick(y.g, W.due(y.g)); eq(y.g.ear, 'a'); // nobody talks in a room of one
+  const z = game(); z.to('talk', 1); z.g.listen = 'both'; for (const k of ['ear', 'hop', 'step']) delete z.g[k]; z.to('talk', 2); eq(W.view(z.g).data.listen, 'both'); z.ok('pa', 'listen', { room: 'auto' }, true, z.g.endsAt - 60e3); eq(W.view(z.g).data.listen, 'a'); // a game from before this existed
+});
 console.log(n + ' passed');

@@ -95,7 +95,7 @@ function game(def) {
     return { status: g.phase === 'setup' ? 'recruiting' : over ? 'finished' : 'playing', match: String(g.match), cancelled: over && !result,
       players: g.players.map((p, i) => ({ id: p.id, name: p.name, order: i + 1, team: p.team || null })), active: live(g) ? (def.active ? def.active(g) : []).filter(id => inIt(g, id)) : [], result,
       data: { phase: g.phase, opts: g.opts, options: g.phase === 'setup' ? options(g).map(({ key, label, help, values, stream }) => ({ key, label, help, values, stream })) : undefined, min: min(g), max: max(g), short: short(g), teams: teams(g),
-        out: g.players.filter(p => p.out).map(p => p.id), endsAt: due(g), ...(g.phase === 'setup' ? {} : def.data(g)), result: result || undefined, winner: win } };
+        out: g.players.filter(p => p.out).map(p => p.id), endsAt: due(g) && g.endsAt, ...(g.phase === 'setup' ? {} : def.data(g)), result: result || undefined, winner: win } };
   }
   return { ...(def.extra || {}), kind: def.kind, name: def.name, hint: def.hint, sort: def.sort || 50, native: true, quiet: def.quiet || [], create, act, drop, due, tick, view, short,
     mine: (g, id) => (live(g) || g.phase === 'over') && def.mine ? def.mine(g, id) || null : null, // one person's own page only
@@ -103,4 +103,7 @@ function game(def) {
     live: (g, me, b) => def.live && live(g) ? def.live(g, me, b) || null : null, // sent to everyone at once after a quiet move
     keep: g => ({ opts: g.opts, memo: g.memo }) }; // for the next game of this kind in the room
 }
-module.exports = { game, pick, shuffle, text, playing, inIt, player, team, draw, rank, winners };
+// a vote that ends when everyone's in stays open a few seconds, to change your mind; each change starts them again, never past the vote's own end (g.voteEnd)
+const HOLD_MS = 5e3;
+function hold(g, all, now) { const was = g.closing, end = g.voteEnd || g.endsAt; g.closing = all; if (all) g.endsAt = Math.min(end, now + HOLD_MS); else if (was) g.endsAt = end; }
+module.exports = { hold, game, pick, shuffle, text, playing, inIt, player, team, draw, rank, winners };
