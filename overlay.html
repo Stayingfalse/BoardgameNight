@@ -549,7 +549,7 @@ async function noRoom(){
 function listen(){
   const es=new EventSource(API+'/events?overlay=1'); // S.my: what the game shows viewers and not the players (chosen when the game is set up)
   es.onerror=()=>{if(es.readyState===EventSource.CLOSED)noRoom()}; // the server answered 404: no room (yet, or any more)
-  es.addEventListener('state',e=>{S=JSON.parse(e.data);GAME_KIT.sync(S);vid.config(S);render()});
+  es.addEventListener('state',e=>{S=JSON.parse(e.data);GAME_KIT.sync(S);GAME_KIT.hear(S,S.scene==='game'&&!Q.has('mute')&&(S.music||{}).games!==false);vid.config(S);render()});
   es.addEventListener('my',e=>{if(S){S.my=JSON.parse(e.data);render()}});
   es.addEventListener('live',e=>{const g=S&&GUI();if(g&&g.live&&S.scene==='game')g.live(S,JSON.parse(e.data),$('#gmb'))});
   es.addEventListener('fx',e=>{const o=JSON.parse(e.data);if(o.kind==='banner')banner(o);if(o.kind==='obs'&&o.cmd==='reload'&&obsOk)obsCall('PressInputPropertiesButton',{inputName:OBS_SRC,propertyName:'refreshnocache'}).catch(()=>{});if(o.kind==='obs'&&o.cmd==='sync'){obsLast='';obsSync()}});

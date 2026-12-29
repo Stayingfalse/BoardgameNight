@@ -91,6 +91,29 @@
   };
   function style(id, text) { if (!text || document.getElementById(id)) return; const s = document.createElement('style'); s.id = id; s.textContent = text; document.head.append(s); }
 
+  // ---- sounds, made here (no files). K.sound(name, team number); a module's sound(c, was) says which one a change makes (K.hear, called for every new state).
+  // Each device can turn them off (localStorage bgn.sfx = '0'); the overlay has the host's own setting (music.games).
+  let AC = null, heardAt = null; const VOL = .3, wake = () => { try { AC = AC || new AudioContext(); return AC.state === 'running' ? Promise.resolve() : AC.resume(); } catch { return Promise.reject(); } };
+  K.soundOn = () => { try { return localStorage.getItem('bgn.sfx') !== '0'; } catch { return true; } };
+  K.soundSet = on => { try { localStorage.setItem('bgn.sfx', on ? '1' : '0'); } catch {} };
+  for (const ev of ['pointerup', 'keydown']) addEventListener(ev, () => { if (!AC || AC.state !== 'running') wake().catch(() => {}); }, true); // phones only let a page make sound after a tap
+  function tone(type, hz, at, len, vol, cut) {
+    const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + .01 + at; o.type = type; o.frequency.value = hz; let out = o;
+    if (cut) { const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; o.connect(f); out = f; }
+    out.connect(g).connect(AC.destination); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol * VOL, t + .008);
+    if (cut) { g.gain.setValueAtTime(vol * VOL, t + len - .05); } g.gain.exponentialRampToValueAtTime(.0001, t + len); o.start(t); o.stop(t + len + .02);
+  }
+  const SOUNDS = {
+    buzz: i => { const hz = [262, 392, 330, 494][i % 4] || 262; tone('sawtooth', hz, 0, .5, .5, 2400); tone('sawtooth', hz * 1.012, 0, .5, .5, 2400); }, // each team its own pitch
+    yes: () => { tone('sine', 1175, 0, .25, .8); tone('sine', 1568, .1, .8, 1); tone('sine', 3136, .1, .4, .25); },
+    no: () => { for (const at of [0, .17]) { tone('square', 131, at, .13, .6, 1100); tone('square', 139, at, .13, .6, 1100); } },
+  };
+  K.sound = (name, i) => { const t = Date.now(); if (SOUNDS[name]) wake().then(() => { if (Date.now() - t < 700) { SOUNDS[name](i || 0); K.sounded = (K.sounded || []).concat(name + (i || 0)).slice(-20); } }).catch(() => {}); }; // one that had to wait for a tap is too late
+  K.hear = (S, on) => {
+    const t = S && S.table, g = t && G[t.kind], was = heardAt; heardAt = t && t.play ? { id: t.t + '/' + t.match, d: t.play } : null;
+    if (!on || !g || !g.sound || !heardAt || !was || was.id !== heardAt.id) return; const s = g.sound(S, was.d); if (s) K.sound(...s);
+  };
+
   // ---- the quick tutorial: a few cards with a picture, then all the rules. Opens by itself the first time someone is in a game on this device
   // (localStorage bgn.tours {kind: 1}), and from "Quick tutorial" under the game any time.
   // x: {kind, name, look, steps: [[picture html, heading, text]…], rules: [html…]}. Everything in it is our own html: no names of people.
@@ -177,7 +200,7 @@
       return verdict(c) + (def.over ? def.over(c) : '') + (pts ? K.scores(c, Object.fromEntries(r.map(x => [x.id, x.score]))) : '') + (c.host ? K.btn('Play again', 'again', null, 'pri big') : '<p class=gkh>A host can start another game.</p>');
     }
     const tour = c => K.tour({ kind: def.kind, name: def.name, look: def.look, steps: typeof def.tour === 'function' ? def.tour(c) : def.tour, rules: def.rules || [] });
-    const rules = `${def.tour ? '<button type=button class="btn sm gktourb" data-gt=1>Quick tutorial</button>' : ''}<details class=gkrules><summary>How to play</summary><ul>${(def.rules || []).map(x => `<li>${x}</li>`).join('')}</ul></details>`;
+    const rules = `${def.tour ? '<button type=button class="btn sm gktourb" data-gt=1>Quick tutorial</button>' : ''}${def.sound ? '<button type=button class="btn sm gktourb" data-gs=1></button>' : ''}<details class=gkrules><summary>How to play</summary><ul>${(def.rules || []).map(x => `<li>${x}</li>`).join('')}</ul></details>`;
     function draw() {
       const x = T.ctx; if (!T.el || !x) return; const c = T.c = ctx(x.S, x), d = c.d;
       let h = d.phase === 'setup' ? setup(c) : d.phase === 'over' ? over(c) : inPlay(d) ? def.main(c) : '<p class=muted>Loading…</p>';
@@ -204,9 +227,9 @@
     function panel(x) {
       style('gk-play', PCSS); style('css-' + def.kind, def.css); T.ctx = x;
       if (!T.el) {
-        T.el = document.createElement('div'); T.el.className = `card gkp gk-${def.kind}`; T.el.innerHTML = `<div class=gkp></div>${rules}`; K.dress(T.el, def.look); T.body = T.el.firstChild;
+        T.el = document.createElement('div'); T.el.className = `card gkp gk-${def.kind}`; T.el.innerHTML = `<div class=gkp></div>${rules}`; K.dress(T.el, def.look); T.body = T.el.firstChild; const sb = T.el.querySelector('[data-gs]'), sl = () => { if (sb) sb.textContent = K.soundOn() ? 'Sounds are on' : 'Sounds are off'; }; sl();
         T.el.onclick = e => {
-          if (e.target.closest('[data-gt]')) return tour(T.c); const b = e.target.closest('[data-m]'); if (!b || b.disabled || b.nodeName === 'FORM' || !T.el.contains(b)) return;
+          if (e.target.closest('[data-gt]')) return tour(T.c); if (sb && sb.contains(e.target)) { K.soundSet(!K.soundOn()); sl(); if (K.soundOn()) K.sound('yes'); return; } const b = e.target.closest('[data-m]'); if (!b || b.disabled || b.nodeName === 'FORM' || !T.el.contains(b)) return;
           if (b.dataset.sure && !b._armed) { const old = b.textContent, n = b._armed = Date.now(); b.dataset.armed = 1; b.textContent = b.dataset.sure; setTimeout(() => { if (b._armed !== n) return; b._armed = 0; delete b.dataset.armed; b.textContent = old; }, 7000); return; }
           b._armed = 0; if (b.dataset.armed) { delete b.dataset.armed; T.body._html = ''; draw(); }
           let a = {}; try { a = JSON.parse(b.dataset.a || '{}'); } catch {} send(b.dataset.m, a, b);
@@ -237,6 +260,7 @@
       hears: def.hears ? (S, me, other) => !S.table || !inPlay(S.table.play) || def.hears(ctx(S, { me: { id: me } }), other) !== false : null,
       silent: def.silent ? (S, me, other) => !!S.table && inPlay(S.table.play) && !!def.silent(ctx(S, { me: { id: me } }), other) : null,
       onAir: def.onAir ? (S, id) => !inPlay(S.table.play) || def.onAir(ctx(S), id) !== false : null,
+      sound: def.sound ? (S, was) => def.sound(ctx(S), was) : null,
       look: def.look, panel, board, redraw: S => { if (T.ctx) { T.ctx.S = S; draw(); } }, live(S, o, boardEl) { const el = boardEl || T.el; if (el && def.live && inPlay(S.table && S.table.play)) def.live(el, o, T.c); },
       stop() { K.tourClose(def.kind); T.tour = false; T.was = undefined; if (def.stop) def.stop(); if (T.el) T.el.remove(); T.el = T.ctx = null; },
     };

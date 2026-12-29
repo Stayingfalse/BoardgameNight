@@ -215,7 +215,7 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
   }
   function musicHTML() {
     const m = Object.assign({}, MUSIC0, S.music), pr = MUSIC_PRESETS.find(p => p.id === m.src);
-    return `<div class=sec><h3>Music</h3>
+    return `<div class=sec><h3>Sounds from games</h3><label class=chk><input type=checkbox data-mu=games ${m.games !== false ? 'checked' : ''}> Play them on the stream (Articulate\'s buzzers)</label></div><div class=sec><h3>Music</h3>
       <select class=field id=muSrc><option value="">Off</option>${MUSIC_PRESETS.map(p => `<option value="${p.id}"${m.src === p.id ? ' selected' : ''}>${esc(p.name)} · ${esc(p.genre)}</option>`).join('')}<option value=custom${m.src === 'custom' ? ' selected' : ''}>Custom link…</option></select>
       ${pr ? `<p class="small muted" style="margin:6px 0 0">${esc(pr.terms)} <a href="${esc(pr.more)}" target=_blank rel=noopener>More</a></p>` : ''}
       ${m.src === 'custom' ? `<label class=lb>YouTube video, playlist or /channel/UC… link, or a direct audio URL</label><input class=field id=muUrl maxlength=300 value="${esc(m.url)}" placeholder="https://…">

@@ -103,6 +103,8 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   module's `tour` has its cards; Secret Hitler calls `K.tour` after Join. The tests mark every tutorial as seen (`TOURS=1` in `shots` doesn't).
   **Who hears whom**: a module's `silent(c, id)` (seen, not heard: `.cam.shh`), `hears` (nor seen) and `onAir` (the stream); done on each device by `heard(p)` in room.html.
   Articulate uses it for Zoo Keeper mode (`opts.zoo`: `all` = everyone but the team describing is muted, `team` = that team only hear each other) and buzzers (`opts.buzz`).
+  **Sounds**: a module's `sound(c, was)` → `K.hear` (each new state) → `K.sound`, made with Web Audio, no files (Articulate's buzzers: a pitch per team, ding for Yes, low double buzz for No).
+  Off per device (`localStorage bgn.sfx`, button under the game) or on the stream (`music.games`, Stream tab); only plays on the overlay in the Game scene. Test: `test/play-sound.mjs`.
   Articulate's **Feels Bad** (`review` phase): `g.snap` is the turn as it was when the clock stopped; a host sets the words that count (`count`, `done`) and the turn is landed again from there.
 - `secrethitler.js`: Secret Hitler on our copy of Secret Hitler Online (`secret-hitler/`, its own container). `newLobby()` (`GET /new-lobby`),
   `watch(code)` follows `/spectate?lobby=` (public data only, see below) → `info.sh` = `{state, last, president, chancellor, lastPresident,
@@ -186,7 +188,7 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   (`noRoom()`) and connects when the room opens; when a room closes under it (`closed` event or SSE gone) it goes back to the placeholder.
 - Storage: `DATA_DIR/rooms/<CODE>/room.json` (+ `.bak`) and `av/` pictures. Written with `saveSoon` (debounced, atomic, flushed on SIGTERM).
 - State: `{code,named?,slug?,name,created,ownerId,lastSeen,vdo,people[],table,seats[],active[],games[],known{},scene,prevScene,start,end,auto{brk,game},obs,music,bg}`.
-  `music` = `{src:''|preset id|'custom',url,credit,vol,starting,hosts,brk,ending,shuffle,show,paused}`.
+  `music` = `{src:''|preset id|'custom',url,credit,vol,starting,hosts,brk,ending,shuffle,show,paused,games}` (`games`: sounds from games on the stream).
   `bg` = `{mode:default|gradient|custom,url,zoom 1–2.5,x,y 0–100,dim 0–0.85,blur 0–20,game}`: the overlay's background behind Starting/Break/Ending
   (`default` = the amber/blue glow); `game` also shows it round the table in Game (bands go transparent, `#bgl` gets a clip-path with the hole cut out).
   Uploaded pictures are `av/bg-*.jpg|png|webp` in the room folder (one at a time: the old one is deleted when replaced, unused ones at startup).
@@ -214,7 +216,7 @@ person's unique name in the game, ≤12 chars, kept in `table.names`; only for p
 Hosts: `POST /r/CODE/host {key, action}`: `admit|deny {id}`, `table {url}` (BGA table or Codenames room), `nextGame`, `refresh`, `finish {winners?|team?}` (Codenames: `team` red|blue), `delGame {i}`, `winner {i,bgaId}`,
 `assign {bgaId, personId|null}`, `role {id, role}`, `owner {id}` (owner only), `remove {id}`, `away {id,away}`, `mute {id,muted}`, `scene {scene}` (`hosts` keeps `start.at` and stores `prevScene`),
 `countdown {min|add|clear, auto?}`, `room {name}`, `stream {title,sub,endTitle,endSub,brk,game}`, `vdo {mode,res,kbps,liteKbps,mcBase}`,
-`obs {cmd:reload|sync|login, on}` (login: OBS's BGA source shows BGA's sign-in page for up to 20 min), `bg {mode,url,zoom,x,y,dim,blur,game}` (url: http(s) or the room's own upload), `music {src,url,credit,vol,starting,brk,ending,shuffle,show,paused}`,
+`obs {cmd:reload|sync|login, on}` (login: OBS's BGA source shows BGA's sign-in page for up to 20 min), `bg {mode,url,zoom,x,y,dim,blur,game}` (url: http(s) or the room's own upload), `music {src,url,credit,vol,starting,brk,ending,shuffle,show,paused,games}`,
 `shNew` (opens a new Secret Hitler lobby as the table), `playNew {kind}` (a game played in the room), `banner {title,sub,color:blue|amber|green|red,sec}` (fx `banner`: big on the overlay, a toast on room pages; the 🏳 button in the host bar), `summary` (returns tonight's JSON), `close` (owner only). Operator: `/admin` (rooms, and whether the server's BGA account is signed in), `POST /admin/close {code}` (Basic auth, `ADMIN_PASSWORD`).
 
 ## Hosts scene

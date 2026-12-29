@@ -248,7 +248,7 @@ function msg(h,p,btn){$('#mk').hidden=true;$('#mH').textContent=h;$('#mP').textC
 function listen(){
   if(es)es.close();
   es=new EventSource(API+'/events'+(mineR.key?'?back=1&k='+encodeURIComponent(mineR.key):''));
-  es.addEventListener('state',e=>{S=JSON.parse(e.data);GAME_KIT.sync(S);onState()});
+  es.addEventListener('state',e=>{S=JSON.parse(e.data);GAME_KIT.sync(S);GAME_KIT.hear(S,phase==='game'&&GAME_KIT.soundOn());onState()});
   // a game played in the room: our own private part changed (my), or something everyone sees moved (live: a dial being dragged)
   es.addEventListener('my',e=>{if(!S)return;S.my=JSON.parse(e.data);const g=GUI();if(phase==='game'&&g&&g.redraw)g.redraw(S)});
   es.addEventListener('live',e=>{const g=S&&GUI();if(phase==='game'&&g&&g.live)g.live(S,JSON.parse(e.data))});

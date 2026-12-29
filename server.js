@@ -74,7 +74,7 @@ const defaults = (code, name) => ({
   people: [], table: null, seats: [], active: [], games: [], known: {},
   scene: 'starting', start: { at: null, auto: true, title: '', sub: '' }, end: { title: '', sub: '' },
   auto: { brk: true, game: true }, obs: { ok: false, msg: '', t: 0 },
-  music: { src: '', url: '', credit: '', vol: 35, starting: true, hosts: true, brk: true, ending: true, shuffle: true, show: true, paused: false },
+  music: { src: '', url: '', credit: '', vol: 35, starting: true, hosts: true, brk: true, ending: true, shuffle: true, show: true, paused: false, games: true },
   bg: { mode: 'default', url: '', zoom: 1, x: 50, y: 50, dim: 0, blur: 0, game: false },
   priv: null, kept: {}, // a game played in the room: its whole state, secrets included, and what's kept for the next one. Never sent to a page (see pub)
 });
@@ -403,7 +403,7 @@ function hostAct(R, me, b) {
       if (b.url !== undefined) { const u = clean(b.url, 300); m.url = /^https?:\/\//i.test(u) || /^UC[\w-]{22}$/.test(u) ? u : ''; }
       if (b.credit !== undefined) m.credit = clean(b.credit, 120);
       if (b.vol !== undefined) m.vol = Math.max(0, Math.min(100, Math.round(+b.vol) || 0));
-      for (const k of ['starting', 'hosts', 'brk', 'ending', 'shuffle', 'show', 'paused']) if (b[k] !== undefined) m[k] = !!b[k];
+      for (const k of ['starting', 'hosts', 'brk', 'ending', 'shuffle', 'show', 'paused', 'games']) if (b[k] !== undefined) m[k] = !!b[k];
       break;
     }
     case 'bg': { // background picture of the starting/break/ending scenes (and round the table in Game when bg.game)

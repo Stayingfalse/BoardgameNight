@@ -72,6 +72,7 @@ Wrap the file in `(function () { … })();`. The kit draws the setup screen, hos
 | `order(c, id)` | Number to sort the cameras by, in the room and on the stream |
 | `hears(c, id)` | false: this person doesn't hear or see that camera now (split rooms) |
 | `silent(c, id)` | true: this person sees that camera but doesn't hear it now (somebody else's turn to talk) |
+| `sound(c, was)` | the sound this change makes, or null: `['buzz', team number]`, `['yes']`, `['no']` (`SOUNDS` in game-ui.js). `was` = the public data before; `c.id` is empty and it runs on every page and the overlay, so go by public data only. Adds a "Sounds are on" button under the game |
 | `onAir(c, id)` | false: not heard on stream now |
 | `live(el, o, c)`, `stop()` | A `live` message arrived; the game was closed |
 
