@@ -102,7 +102,7 @@ module.exports = game({
     { key: 'size', label: 'Track', def: 48, values: [[24, 'Short (24 squares)'], [48, 'Full (48 squares)']] },
     { key: 'pair', label: 'Describers', help: 'Two describers see the same word and share the talking.', def: true, values: [[true, 'Two in teams of 3 or more'], [false, 'Always one']] },
     { key: 'see', label: 'Other teams can see the word', help: 'So they can call fouls. The team that\'s guessing never sees it.', def: true, values: [[true, 'Yes'], [false, 'No']] },
-    { key: 'deck', label: 'Words', help: 'Global leaves out words you\'d have to know Britain for, and mixes in American and European ones.', def: 'base', values: [['base', 'Original'], ['global', 'Global']] },
+    { key: 'deck', label: 'Words', help: 'Global shows both names where they differ (Nappy / Diaper: either one counts), swaps very British words for ones known everywhere, and mixes in American and European ones.', def: 'base', values: [['base', 'Original'], ['global', 'Global']] },
     { key: 'zoo', label: 'Zoo Keeper mode', help: 'While a team is describing. Between turns everyone can talk.', def: 'off', values: [['off', 'Off'], ['all', 'Everyone else is muted'], ['team', 'The team only hear each other']] },
     { key: 'buzz', label: 'Buzzers', help: 'For words every team guesses. Only the describer is heard; buzz to get one guess.', def: false, values: [[false, 'Off'], [true, 'On']] },
     { key: 'air', stream: true, label: 'Viewers see', help: 'Or they can guess along.', def: 'word', values: [['word', 'The word being described'], ['none', 'Only the category']] },

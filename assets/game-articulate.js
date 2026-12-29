@@ -71,7 +71,9 @@
   // ---- words
   // font size for a word in w units across: on one line if that's the larger way, else two smaller ones, so the buttons under it stay put
   const fit = (s, w, max) => { const one = Math.min(max, w / (.62 * s.length)), two = / /.test(s) ? Math.min(max * .62, w / (.62 * Math.max(...s.split(' ').map(x => x.length))), 2 * w * .75 / (.6 * s.length)) : 0; return Math.max(one, two); };
-  const card = (word, k, cls = '', w = 78, unit = 'cqw', max = 17) => `<div class="arcard ${cls}" data-k="w-${esc(word)}" style="--c:${cat(k)[1]}">${chip(k)}<b style="font-size:${unit === 'cqw' ? `min(100px,${fit(word, w, max).toFixed(2)}cqw)` : fit(word, w, max).toFixed(2) + 'em'}">${esc(word)}</b></div>`;
+  // a word with several names (Nappy / Diaper): a line each when that's larger
+  const names = (s, w, max) => { const l = s.split(' / '), one = fit(s, w, max), each = l.length > 1 ? Math.min(max * 1.24 / l.length, w / (.62 * Math.max(...l.map(x => x.length + 2)))) : 0; return each > one ? [each, l.map(esc).join(' /<br>')] : [one, esc(s)]; };
+  const card = (word, k, cls = '', w = 78, unit = 'cqw', max = 17, [z, t] = names(word, w, max)) => `<div class="arcard ${cls}" data-k="w-${esc(word)}" style="--c:${cat(k)[1]}">${chip(k)}<b style="font-size:${unit === 'cqw' ? `min(100px,${z.toFixed(2)}cqw)` : z.toFixed(2) + 'em'}">${t}</b></div>`;
   const won = (l, max = 99) => l.length ? `<div class=arwords data-k=got>${l.length > max ? `<span data-k=more>+${l.length - max}</span>` : ''}${l.map((w, i) => `<span class=ok data-k="g${i}">✓ ${esc(w)}</span>`).slice(-max).join('')}</div>` : '';
   const who = (c, l = c.d.describers) => c.names(l);
   const squares = n => `${n} square${n === 1 ? '' : 's'}`, words = n => `${n} word${n === 1 ? '' : 's'}`;
