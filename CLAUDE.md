@@ -101,6 +101,9 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   **Quick tutorial**: `K.tour({kind, name, look, steps, rules})`, a window (`.gktour`, z-index 97) with a few illustrated cards and then all the rules. Opens by itself the first
   time someone is in a game on this device (`localStorage bgn.tours`), and from "Quick tutorial" under the game; says so when the game starts meanwhile (`tourNote`). Each page
   module's `tour` has its cards; Secret Hitler calls `K.tour` after Join. The tests mark every tutorial as seen (`TOURS=1` in `shots` doesn't).
+  **Who hears whom**: a module's `silent(c, id)` (seen, not heard: `.cam.shh`), `hears` (nor seen) and `onAir` (the stream); done on each device by `heard(p)` in room.html.
+  Articulate uses it for Zoo Keeper mode (`opts.zoo`: `all` = everyone but the team describing is muted, `team` = that team only hear each other) and buzzers (`opts.buzz`).
+  Articulate's **Feels Bad** (`review` phase): `g.snap` is the turn as it was when the clock stopped; a host sets the words that count (`count`, `done`) and the turn is landed again from there.
 - `secrethitler.js`: Secret Hitler on our copy of Secret Hitler Online (`secret-hitler/`, its own container). `newLobby()` (`GET /new-lobby`),
   `watch(code)` follows `/spectate?lobby=` (public data only, see below) → `info.sh` = `{state, last, president, chancellor, lastPresident,
   lastChancellor, target, liberal, fascist, tracker, trackerUp, draw, discard, lastPolicy, veto, votes (after a vote), voted, dead[],

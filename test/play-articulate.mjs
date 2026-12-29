@@ -16,7 +16,7 @@ function game(N = 4, opts = {}, started = true) {
   function clean() {
     A.view(g); const w = g.card && g.card.word; if (!w) { for (const id of [...ids, 'zz']) assert.equal(A.mine(g, id), null); assert.equal(A.stream(g), null); return; }
     assert.ok(!JSON.stringify(A.view(g)).includes(JSON.stringify(w)), 'no word in view'); assert.equal(A.stream(g).word, w);
-    for (const id of [...ids, 'zz']) { const p = g.players.find(q => q.id === id), m = A.mine(g, id), may = p && !p.out && (g.describers.includes(id) || p.team !== g.at && g.phase !== 'control' && (g.opts.see || g.phase === 'foul')); assert.equal(!!m, !!may, `${id} ${g.phase}`); if (m) assert.equal(m.word, w); }
+    for (const id of [...ids, 'zz']) { const p = g.players.find(q => q.id === id), m = A.mine(g, id), may = p && !p.out && (g.describers.includes(id) || p.team !== g.at && !['control', 'review'].includes(g.phase) && (g.opts.see || g.phase === 'foul')); assert.equal(!!m, !!may, `${id} ${g.phase}`); if (m) assert.equal(m.word, w); }
   }
   G.ok('a', 'join'); G.ok('a', 'opts', opts); for (const id of ids.slice(1)) G.ok(id, 'join');
   if (started) { do { if (g.phase !== 'setup') { G.ok('a', 'end'); G.ok('a', 'again'); } G.ok('a', 'start'); } while (g.at !== 'red'); assert.equal(g.phase, 'ready'); }
@@ -103,16 +103,51 @@ test('leaving: every phase carries on', () => {
   G = game(4); for (const id of G.ids) G.ok(id, 'out'); assert.equal(G.g.phase, 'wait'); G.ok('a', 'end');
 });
 test('joining late: into the smaller team, no more turns than the others', () => { const G = game(4), { g, ok } = G; for (let i = 0; i < 4; i++) { G.turn(0); G.time(); G.time(); } ok('e', 'join', {}, false); assert.equal(g.turns.e, 1); const p = g.players.at(-1); assert.ok(p.team); G.turn(1); G.clean(); });
+test('pass, then back to the passed word: the pass stays used, and the new word is the one that was passed', () => {
+  const G = game(4), { g, ok, no } = G; G.turn(0); const w = g.card.word; no(G.d, 'back', { n: g.n }); ok(G.d, 'pass', { n: g.n }); const w2 = g.card.word; assert.equal(A.mine(g, G.d).back, w); assert.ok(!JSON.stringify([A.view(g), A.mine(g, G.mate), A.mine(g, G.opp)]).includes(JSON.stringify(w)));
+  no(G.mate, 'back', { n: g.n }); ok(G.d, 'back', { n: g.n - 1 }); assert.equal(g.card.word, w2, 'a stale tap'); ok(G.d, 'back', { n: g.n }); assert.equal(g.card.word, w); assert.deepEqual(g.passed, [w2]); no(G.d, 'pass', { n: g.n }); no(G.d, 'back', { n: g.n }); ok(G.d, 'got', { n: g.n }); assert.deepEqual(g.got, [w]);
+  const H = game(4); H.turn(0); H.ok(H.d, 'pass', { n: H.g.n }); H.ok(H.d, 'got', { n: H.g.n }); H.no(H.d, 'back', { n: H.g.n });
+});
+test('Feels Bad during a turn: a host sets the score before the piece moves', () => {
+  const G = game(4), { g, ok, no } = G; no('b', 'bad'); G.turn(3); ok(G.mate, 'bad', {}, false); no(G.mate, 'bad'); ok(G.opp, 'bad', {}, false); assert.equal(g.phase, 'describing', 'the clock runs on'); assert.equal(g.bad.by, G.mate); G.time(); assert.equal(g.phase, 'review'); assert.equal(g.pos.red, 0); assert.equal(A.view(g).data.pos.red, 3);
+  no('b', 'count', { n: 2 }, false); no('b', 'done', {}, false); for (const n of [-1, 1.5, '2', 99]) ok('a', 'count', { n }); assert.equal(g.review.n, 3); ok('a', 'count', { n: 2 }); assert.equal(A.view(g).data.pos.red, 2); ok('a', 'done'); assert.equal(g.pos.red, 2); assert.equal(g.phase, 'spin', 'the square it really landed on'); G.time(); G.time(); if (g.phase === 'bonus') G.time(); assert.equal(g.last.n, 2); assert.equal(g.last.was, 3);
+  const H = game(4); H.turn(1); H.ok(H.opp, 'bad'); H.time(); H.time(); assert.equal(H.g.phase, 'recap', 'no host: play goes on'); assert.equal(H.g.pos.red, 1); assert.equal(H.g.last.was, null);
+});
+test('Feels Bad afterwards: the turn is scored again, up to the next team\'s start', () => {
+  const G = game(4), { g, ok, no } = G; G.turn(2); G.time(); ok(G.mate, 'spin'); g.spin.steps = 2; G.no('a', 'bad'); G.time(); G.time(); assert.equal(g.pos.red, 4); assert.equal(g.phase, 'recap'); const left = g.endsAt;
+  ok('b', 'bad', {}, false, left - 5000); assert.equal(g.phase, 'review'); ok('a', 'done', {}, true, left); assert.equal(g.phase, 'recap'); assert.equal(g.pos.red, 4, 'nothing changed: spin and all'); assert.equal(g.endsAt, left + 5000);
+  no('b', 'bad'); ok('a', 'bad'); ok('a', 'count', { n: 1 }); ok('a', 'done'); assert.equal(g.pos.red, 1); assert.equal(g.phase, 'recap'); assert.equal(g.spin, null); G.time(); assert.equal(g.at, 'blue'); assert.equal(g.no, 2);
+  ok('c', 'bad'); ok('a', 'count', { n: 2 }); ok('a', 'done'); assert.equal(g.phase, 'spin'); assert.equal(g.at, 'red'); assert.equal(g.no, 1); ok('a', 'skip'); G.time(); assert.equal(g.at, 'blue'); assert.equal(g.no, 2); assert.equal(g.pos.red, 2); G.turn(0); assert.equal(g.phase, 'describing');
+  const F = game(4); F.turn(2); F.ok(F.opp, 'foul'); F.ok('a', 'rule', { foul: true }); assert.equal(F.g.last.n, 0); F.ok(F.d, 'bad'); F.ok('a', 'count', { n: 1 }); F.ok('a', 'done'); assert.equal(F.g.pos.red, 1); assert.equal(F.g.last.foul, null);
+  const H = game(4); H.turn(1); H.time(); H.ok('a', 'check'); H.ok('a', 'count', { n: 4 }); H.ok('a', 'skip'); assert.equal(H.g.pos.red, 1, 'skip leaves it alone'); H.no('b', 'check', {}, false); H.ok('b', 'bad'); H.ok(H.d, 'out'); H.ok('a', 'done'); assert.equal(H.g.phase, 'recap');
+});
+test('Feels Bad: who won a Control round, the winning one too', () => {
+  const G = game(4), { g, ok } = G; g.from = g.pos.red = 7; G.turn(1); G.time(); ok(G.d, 'won', { n: g.n, team: 'red' }); assert.equal(g.next, 'red'); const w = g.last.control.word; ok('b', 'bad'); ok('a', 'count', { team: 'green' }); assert.equal(g.review.team, 'red'); ok('a', 'count', { team: 'blue' }); ok('a', 'done'); assert.equal(g.next, 'blue'); assert.equal(g.pos.red, 8); assert.equal(g.last.control.word, w); G.time(); assert.equal(g.at, 'blue');
+  const H = game(4, { size: 24 }); H.g.from = H.g.pos.red = 22; H.turn(2); H.ok(H.d, 'won', { n: H.g.n, team: 'red' }); assert.equal(H.g.win, 'red'); H.ok('b', 'bad'); H.ok('a', 'count', { team: 'blue' }); H.ok('a', 'done'); assert.equal(H.g.win, null); assert.equal(H.g.next, 'blue'); assert.equal(H.g.pos.red, 24);
+  H.time(); H.turn(0); H.time(); H.time(); assert.equal(H.g.phase, 'control'); H.ok(H.d, 'won', { n: H.g.n, team: 'blue' }); H.ok('c', 'bad'); assert.ok(A.view(H.g).data.review.stuck); H.ok('a', 'count', { team: 'red' }); H.ok('a', 'done'); assert.equal(H.g.win, 'red'); H.time(); assert.equal(H.g.phase, 'over');
+  const I = game(4); I.g.from = I.g.pos.red = 7; I.turn(1); I.time(); const c = I.g.card.word; I.ok('b', 'bad'); I.ok('a', 'done'); assert.equal(I.g.phase, 'control'); assert.equal(I.g.card.word, c); assert.equal(I.g.endsAt, null); I.ok('b', 'check'); I.ok('a', 'count', { n: 0 }); I.ok('a', 'done'); assert.equal(I.g.pos.red, 7); assert.equal(I.g.phase, 'recap');
+});
+test('buzzers: first one in gets one guess, then the describer says', () => {
+  const G = game(6, { buzz: true, pair: false }), { g, ok, no } = G; no('b', 'buzz'); g.from = g.pos.red = 7; G.turn(1); G.time(); const [x, y] = G.of('blue'); no(G.d, 'buzz'); no(G.d, 'won', { n: g.n, team: 'blue' }); no(G.d, 'wrong'); ok(x, 'buzz', {}, false); no(G.mate, 'buzz'); ok(x, 'buzz'); assert.deepEqual(A.view(g).data.buzz, { by: x, team: 'blue' }); G.clean();
+  no(G.mate, 'wrong', { by: x }); no(G.d, 'won', { n: g.n, team: 'red' }); ok(G.d, 'wrong', { by: y }); assert.ok(g.buzz); ok(G.d, 'wrong', { by: x }); no(y, 'buzz'); ok(G.mate, 'buzz'); assert.equal(g.endsAt, null); ok(G.d, 'wrong', { by: G.mate }); G.time(); assert.equal(g.hold, null); assert.equal(g.phase, 'control'); ok(G.mate, 'buzz');
+  ok(G.mate, 'out'); assert.equal(g.buzz, null, 'left: open again'); ok(y, 'buzz'); ok(G.d, 'tie', { n: g.n }); assert.equal(g.buzz, null); ok(y, 'buzz'); ok(G.d, 'won', { n: g.n, team: 'blue' }); assert.equal(g.next, 'blue'); const H = game(4); H.g.from = H.g.pos.red = 7; H.turn(1); H.time(); H.no(H.opp, 'buzz');
+});
+test('the Global deck: without the very British words, with others', () => {
+  const { BOTH, OUT, IN } = createRequire(import.meta.url)('../play/articulate-global.js'); for (const k of Object.keys(A.WORDS)) { for (const w of OUT[k]) assert.ok(A.WORDS[k].includes(w), 'not in the list: ' + w); for (const w of BOTH[k]) { const n = w.split(' / '); assert.ok(n.length > 1 && A.WORDS[k].includes(n[0]) && !OUT[k].includes(n[0]), w); assert.ok(A.GLOBAL[k].includes(w)); for (const x of n) assert.ok(!A.GLOBAL[k].includes(x), 'also on its own: ' + x); } for (const w of IN[k]) assert.ok(!A.WORDS[k].includes(w), 'twice: ' + w); assert.equal(new Set(OUT[k]).size, OUT[k].length, k); assert.equal(new Set(A.GLOBAL[k]).size, A.GLOBAL[k].length, k); assert.ok(A.GLOBAL[k].length >= 120, k + A.GLOBAL[k].length); }
+  assert.ok(!A.GLOBAL.random.includes('Punch and Judy')); assert.ok(A.GLOBAL.object.includes('Nappy / Diaper')); const all = deck => { const G = game(4, { deck, size: 48 }), s = new Set(); for (let i = 0; i < 12; i++) { G.turn(0); for (let k = 0; k < 40; k++) { s.add(G.g.card.word); G.g.got = []; G.g.from = 0; G.ok(G.d, 'got', { n: G.g.n }); } G.ok('a', 'skip'); G.ok('a', 'skip'); } return s; };
+  const gl = all('global'), base = all('base'); assert.ok(OUT.object.every(w => !gl.has(w))); assert.ok(IN.object.some(w => gl.has(w))); assert.ok(IN.object.every(w => !base.has(w)));
+});
 test('whole random games, saved and loaded, people coming and going', () => {
   for (let k = 0; k < 150; k++) {
-    const G = game(4 + k % 9, { teams: 2 + k % Math.min(3, Math.floor((4 + k % 9) / 2) - 1), size: 24, see: k % 2 === 0 }); let { g } = G, now = T0, i = 0; const R = l => l[Math.floor(Math.random() * l.length)];
+    const G = game(4 + k % 9, { teams: 2 + k % Math.min(3, Math.floor((4 + k % 9) / 2) - 1), size: 24, see: k % 2 === 0, buzz: k % 3 === 0, deck: k % 5 ? 'base' : 'global' }); let { g } = G, now = T0, i = 0; const R = l => l[Math.floor(Math.random() * l.length)];
     while (g.phase !== 'over' && i++ < 4000) {
       if (i % 50 === 0) assert.deepEqual(JSON.parse(JSON.stringify(g)), g);
       const t = g.at, d = g.describers[0], act = (id, move, b) => A.act(g, P(id), { move, ...b }, true, now), r = Math.random(); G.clean();
-      if (r < .01) act(R(G.ids), 'out'); else if (r < .04) act(R(G.ids), 'join');
-      else if (g.phase === 'ready') act(d, 'go'); else if (g.phase === 'describing') { if (r < .1 && G.opp) act(G.opp, 'foul'); else if (r < .7) act(d, 'got', { n: g.n }); else if (r < .8) act(d, 'pass', { n: g.n }); else A.tick(g, now = g.endsAt); }
+      if (r < .01) act(R(G.ids), 'out'); else if (r < .04) act(R(G.ids), 'join'); else if (r < .06) act(R(G.ids), 'bad'); else if (g.phase === 'review') { act('a', 'count', { n: Math.max(0, g.review.was + R([-1, 0, 0, 1])), team: R(['red', 'blue']) }); act('a', 'done'); }
+      else if (g.phase === 'ready') act(d, 'go'); else if (g.phase === 'describing') { if (r < .1 && G.opp) act(G.opp, 'foul'); else if (r < .7) act(d, 'got', { n: g.n }); else if (r < .8) { act(d, 'pass', { n: g.n }); if (r < .75) act(d, 'back', { n: g.n }); } else A.tick(g, now = g.endsAt); }
+      else if (g.phase === 'control' && g.opts.buzz) { act(R(G.ids), 'buzz'); if (g.buzz) act(d, r < .4 ? 'wrong' : 'won', { n: g.n, by: g.buzz.by, team: g.buzz.team }); }
       else if (g.phase === 'control') act(d, 'won', { n: g.n, team: R([t, t, G.opp && g.players.find(p => p.id === G.opp).team]) }); else if (g.phase === 'bonus') act(R(G.of(t)), 'bonus', { team: R(Object.keys(g.pos)) }); else if (g.phase === 'wait') act(R(G.ids), 'join'); else A.tick(g, now = g.endsAt);
-      for (const p of Object.values(g.pos)) assert.ok(p >= 0 && p <= 24); if (g.phase !== 'wait' && g.phase !== 'over' && !['recap'].includes(g.phase)) assert.ok(G.of(g.at).length, g.phase); if (['ready', 'describing', 'control'].includes(g.phase)) assert.ok(g.describers.length);
+      for (const p of Object.values(g.pos)) assert.ok(p >= 0 && p <= 24); if (g.phase !== 'wait' && g.phase !== 'over' && !['recap', 'review'].includes(g.phase)) assert.ok(G.of(g.at).length, g.phase); if (['ready', 'describing', 'control'].includes(g.phase)) assert.ok(g.describers.length);
     }
     assert.equal(g.phase, 'over'); assert.ok(A.view(g).data.winner); assert.equal(g.pos[g.win], 24);
   }
