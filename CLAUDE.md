@@ -29,7 +29,7 @@ BGA_USERNAME=botacct BGA_PASSWORD=pw SH_BASE=http://127.0.0.1:4040 SH_POLL_SCALE
 node test/api.mjs        # rooms, roles, lobby, table, claims, live turns over the fake websocket, finish, login wall, owner, close, admin
 node test/browser.mjs    # Playwright: start page, host, phone join, let in, table, claim, your turn, overlay scenes (SHOTS=dir for screenshots)
 node test/gamecity.mjs      # Game.City, over its own server, with a stand-in for its site
-node test/jackbox.mjs       # Jackbox: sharing a screen, over its own server, with stand-ins for jackbox.tv and the window picker
+node test/party.mjs         # Jackbox, Big Potato and others: sharing a screen, over its own server, with stand-ins for their sites and the window picker
 node test/play-server.mjs   # games played in the room, over its own server: secrets, restart, timers, leaving
 for f in test/play-*.mjs; do node $f; done   # every game's rules (play-lib.mjs is only helpers)
 ```
@@ -150,10 +150,14 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   sent). OBS runs a source once however many scenes it's in, so both overlays share one Connect place. Inside OBS (`window.obsstudio`) it connects with `&tv=1` → `table.gc.tv`, and the overlays leave a window over it
   (`.gcwin`; portrait always 16,840 1048×590). With `#obs=` the overlay sets the source to that address at 1920×1080, fitted with bounds. No such source after 6 s: each overlay frames Connect itself (one place each,
   and it stays loaded on the other scenes: `keep: true`). Not yet tried: a real game in the frame, and the source in a real OBS.
-- `jackbox.js` + `assets/game-jackbox.js`: **Jackbox** (and the way to share a screen), test `test/jackbox.mjs`. The game runs on one host's computer; they press Share the game (`getDisplayMedia`, Chrome or Edge) and their page
+- `party.js` + `assets/game-party.js`: **party games shared from a host's screen**, test `test/party.mjs`. Three kinds with one code: `jackbox`, `bigpotato` and `party` (any other: a host types its name and join link, `psInfo {name, url}`;
+  a site that may be framed shows beside the game). `GAMES` in the page module says where players join, whether that site may be framed (`frame`), where the host opens it, and what the host reads first. Another well-known one = a line in `GAMES`, in `party.js`'s
+  list and in `PICK`. **Big Potato** (bigpotato.tv, Big Screen Games) refuses frames (`X-Frame-Options: DENY`): the host signs in on their own tab and shares that tab; Join opens `/join/` in a small window (a tab on phones). A pasted link is
+  checked by `joinLink` (https, a real host name), private (`my.join`: it may hold the room code), and framed with `sandbox` (it can't navigate our page), with a link to open it in its own window in case that site refuses frames.
+  In the picker they're under "Party games" with Game.City (`party: true` in `PICK`). The game runs on one host's computer; they press Share the game (`getDisplayMedia`, Chrome or Edge) and their page
   sends that window and its sound with a second `nmjVideo` (`QUALITY`: OBS 1080p 3500 kbps, players 720p 1000 kbps, sound 96 kbps, whatever the cameras use; Meshcast if the room uses it). Everybody else gets it through the page's own
-  `vid`: a module's `want(S)` = extra stream ids to watch, `media()` = one started or stopped, `unmute()`. `table.jb` = `{host, shared, sound, air, vol}`; the stream id (`bgs…`, new for each share) is only in `my.sid`: people in the room, and
-  the overlay once `air` is on (the lobby shows its code). `/act`: `jbShare {on, sid, sound}`, `jbAir {on}`, `jbVol {vol}` (on the stream), `jbResult {name, winners[]}` (hosts). Join opens jackbox.tv in a frame beside the screen
+  `vid`: a module's `want(S)` = extra stream ids to watch, `media()` = one started or stopped, `unmute()`. `table.ps` = `{host, shared, sound, air, vol}`; the stream id (`bgs…`, new for each share) is only in `my.sid`: people in the room, and
+  the overlay once `air` is on (the lobby shows its code). `/act`: `psShare {on, sid, sound}`, `psAir {on}`, `psVol {vol}` (on the stream), `psResult {name, winners[]}` (hosts). Join opens jackbox.tv in a frame beside the screen
   (it allows frames, December 2026); players type the code from the screen (addresses with a made-up code didn't fill it in). The overlay draws the video in the hole, heard only in Game (`gameMuted`); no OBS source involved, two overlays = two copies.
   **Echo**: a whole screen's sound would carry everyone's voices back, so `restrictOwnAudio` is asked for, and without it a whole screen is sent silent. A reload stops the sharing. Tried over the real VDO.Ninja: camera and screen from
   one page, seen by a player and an overlay viewer. Not yet tried: a real Jackbox game, window sound on Windows/Mac.
@@ -195,7 +199,7 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   `icon(team)` for the score pills, `mini(cn, over)`: a small read-only board for the room page's Game tab (public cards only).
   `logHTML(cn, team)`: one team's clue history (overlay and room page); `logs(cn)`: both side by side, under the mini board in the Game tab.
   Fonts in `assets/cn/` (served by `/assets/cn/*`): Oswald (SIL OFL) for words and scores, Special Elite (Apache 2.0) for the clue and labels; licences beside them.
-- `assets/logo-bga.webp`, `assets/logo-codenames.png`, `assets/logo-gamecity.png`: Board Game Arena's, Codenames' and Game.City's own app icons (from their sites; their trademarks), used only in the picker
+- `assets/logo-bga.webp`, `assets/logo-codenames.png`, `assets/logo-gamecity.png`, `assets/logo-jackbox.png`, `assets/logo-bigpotato.png`: Board Game Arena's, Codenames', Game.City's, Jackbox's and Big Potato's own icons (from their sites; their trademarks), used only in the picker
   to say where a game is played. `assets/<kind>.svg`: our own icons.
 - `assets/codenames.svg`: box art for Codenames tables (made from `CN_ART`'s figures). `assets/og.png`: the link-preview picture (1200×630, our own design, made once with Playwright).
 - `assets/app.css`: shared look (ground `#12141a`, amber `#f2b84b`).

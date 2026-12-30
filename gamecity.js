@@ -49,6 +49,6 @@ function act({ t, s, me, isHost, on }, b) {
   }
   return 'Unknown action';
 }
-module.exports = { ...meta, SCREENS, codeIn, addResult, fresh, act, parseLink: () => null, roomUrl: () => '', watch: () => () => {}, refresh() {},
+module.exports = { ...meta, SCREENS, codeIn, addResult, clean, fresh, act, parseLink: () => null, roomUrl: () => '', watch: () => () => {}, refresh() {},
   pub: (g, tv) => ({ tv: !!tv, host: g.host, tab: g.tab, shared: !!g.code, air: g.air, screens: g.screens, max: SCREENS }),
   mine: g => ({ code: g.code }), stream: g => ({ code: g.air ? g.code : '' }) };

@@ -174,7 +174,7 @@ html.portrait #banner{top:470px;min-width:0;width:900px;padding:22px 30px}html.p
 <script src=/assets/cn-art.js></script>
 <script src=/assets/game-secrethitler.js></script>
 <script src=/assets/game-gamecity.js></script>
-<script src=/assets/game-jackbox.js></script>
+<script src=/assets/game-party.js></script>
 <script src=/assets/play.js></script>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -200,7 +200,7 @@ function attach(d,ms){
 }
 function face(d,p){const f=faceHTML(p);if(d._f!==f){d._f=f;d.querySelector('.face').innerHTML=f}d.classList.toggle('has',!p.camOff&&!!d._ms&&d._ms.getVideoTracks().length>0)}
 $('#sound').onclick=()=>{blocked=false;$('#sound').hidden=true;applySound();music.unlock()};onGesture(()=>{if(blocked)$('#sound').click()});
-// a game's own picture (Jackbox: the shared screen) is only heard in the Game scene
+// a game's own picture (party games: the shared screen) is only heard in the Game scene
 const gameMuted=()=>!S||S.scene!=='game'||Q.has('mute')||blocked;
 function gameSound(v,ms){playInto(v,ms,gameMuted(),()=>{blocked=true;$('#sound').hidden=false})}
 function applySound(){if(!S)return;{const v=$('#gmb video');if(v&&v.srcObject){v.muted=gameMuted();if(!v.muted)v.play().catch(()=>{})}}for(const p of S.people){const d=tiles[p.id];if(!d)continue;const v=d.querySelector('video');v.muted=!soundOn(p)||!!p.muted||blocked;if(!v.muted)v.play().catch(()=>{})}}

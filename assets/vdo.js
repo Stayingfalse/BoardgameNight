@@ -4,7 +4,7 @@
 //    and ~360p; OBS still gets full quality. Viewers say who they are with a view label ('bgnplayer' / 'bgnobs').
 //  - 'meshcast': each player uploads ONE copy to VDO.Ninja's free Meshcast relay over WHIP and everyone pulls it over WHEP
 //    (S.vdo.mcBase, default https://cae1.meshcast.io). Needs whip-client.js / whep-client.js from the same SDK package.
-// Sharing a screen (game-jackbox.js): the page that shares makes a second nmjVideo just to send it, with its own quality in config: players' copies capped
+// Sharing a screen (game-party.js): the page that shares makes a second nmjVideo just to send it, with its own quality in config: players' copies capped
 // at liteKbps and liteH lines, sound at audioKbps. Everyone else watches it with the instance that has the cameras (one more id in setWant).
 // The SDK scripts load from the CDN before this file. In the SDK routings every page joins the room's VDO.Ninja room (state.vdo.room), so a viewer
 // is told when a camera starts after it connected. salt 'vdo.ninja' + the default password keep streams viewable on vdo.ninja itself:
