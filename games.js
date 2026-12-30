@@ -16,7 +16,7 @@ const native = fs.readdirSync(path.join(__dirname, 'play')).filter(f => /^[a-z0-
   try { const g = require('./play/' + f); if (g.kind !== f.slice(0, -3)) throw new Error('kind is ' + g.kind); return g; } catch (e) { console.error('!! play/' + f + ' left out:', e.message); return null; } // one broken game doesn't stop the rest
 }).filter(Boolean).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name))
   .map(g => ({ kind: g.kind, prefix: g.kind, data: 'play', name: g.name, hint: g.hint, box: `/assets/${g.kind}.svg`, teams: [], enabled: true, inApp: true, native: true, rules: g, parseLink: () => null, roomUrl: () => '', refresh() {} }));
-const list = [require('./codenames'), require('./secrethitler'), ...native];
+const list = [require('./codenames'), require('./secrethitler'), require('./gamecity'), ...native];
 const byKind = k => list.find(g => g.kind === k) || null;
 const of = t => (t && t.kind && byKind(t.kind)) || null;
 module.exports = { list, byKind, of };

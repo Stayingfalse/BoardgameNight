@@ -173,6 +173,7 @@ html.portrait #banner{top:470px;min-width:0;width:900px;padding:22px 30px}html.p
 <script src=/assets/game-ui.js></script>
 <script src=/assets/cn-art.js></script>
 <script src=/assets/game-secrethitler.js></script>
+<script src=/assets/game-gamecity.js></script>
 <script src=/assets/play.js></script>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -320,8 +321,9 @@ function layout(list){
   if(cvLook!==lk){cvLook=lk;[$('#cv'),gb,$('#cams')].forEach((x,i)=>GAME_KIT.dress(x,i?lk:lk&&{gnd:lk.gnd}));$('#cams').style.setProperty('--frame',lk&&lk.frame||'');gb.classList.toggle('look',!!lk);$('#cams').classList.toggle('look',!!lk);if(lk&&lk.scene)sn.innerHTML=lk.scene(PORTRAIT)}
   sn.classList.toggle('on',!!(lk&&lk.scene));sn.style.clipPath=lk&&bgGame?`inset(${hole.y}px ${W-hole.x-hole.w}px ${H-hole.y-hole.h}px ${hole.x}px round 12px)`:'none';
   gb.classList.toggle('on',gOn);
-  {const k=gOn?S.table.kind:'';if(gb._kind!==k){gb._kind=k;gb._sig=gb._html='';gb._sh=null;gb.innerHTML=''}}
-  if(gOn){box(gb,hole.x,hole.y,hole.w,hole.h);if(gu.css&&!document.getElementById('css-'+S.table.kind)){const st=document.createElement('style');st.id='css-'+S.table.kind;st.textContent=gu.css;document.head.append(st)}gu.board(gb,S,S.table,hole)}
+  const kept=!gOn&&!!(gu&&gu.keep)&&gb._kind===S.table.kind; // Game.City: its page stays loaded on the other scenes, or the stream would drop out of the game
+  {const k=gOn||kept?S.table.kind:'';if(gb._kind!==k){gb._kind=k;gb._sig=gb._html='';gb._sh=null;gb.innerHTML=''}}
+  if(gOn){box(gb,hole.x,hole.y,hole.w,hole.h);if(gu.css&&!document.getElementById('css-'+S.table.kind)){const st=document.createElement('style');st.id='css-'+S.table.kind;st.textContent=gu.css;document.head.append(st)}gu.board(gb,S,S.table,hole)}else if(kept)gu.board(gb,S,S.table,null)
 }
 // ---- Codenames board in the hole: scores, the clue or what's happening, and the 25 cards as a spectator sees them
 // (colours appear as cards are revealed; when the game ends the whole key shows, the unrevealed ones as outlines)

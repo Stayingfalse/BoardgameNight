@@ -28,6 +28,7 @@ BGA_USERNAME=botacct BGA_PASSWORD=pw SH_BASE=http://127.0.0.1:4040 SH_POLL_SCALE
   MAX_ROOMS_PER_IP=100 ADMIN_PASSWORD=adm DATA_DIR=/tmp/bgn-data HOST=127.0.0.1 PORT=3100 node server.js &
 node test/api.mjs        # rooms, roles, lobby, table, claims, live turns over the fake websocket, finish, login wall, owner, close, admin
 node test/browser.mjs    # Playwright: start page, host, phone join, let in, table, claim, your turn, overlay scenes (SHOTS=dir for screenshots)
+node test/gamecity.mjs      # Game.City, over its own server, with a stand-in for its site
 node test/play-server.mjs   # games played in the room, over its own server: secrets, restart, timers, leaving
 for f in test/play-*.mjs; do node $f; done   # every game's rules (play-lib.mjs is only helpers)
 ```
@@ -137,6 +138,13 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   (= `seats[].order`). During a game (`inGame`) the room page and the overlay put the cameras in that order (`GAME_UI.order`; the overlay
   already sorts by seat) with a numbered badge (`tile().num` → `.ord`), and the Game tab shows "Turn order 1 A → 2 B … ↺" (President
   highlighted, executed struck through, computer players by name). BGA and Codenames keep their camera order.
+- `gamecity.js` + `assets/game-gamecity.js`: **Game.City** (TV party games, phones as controllers), test `test/gamecity.mjs` (own server, a stand-in for the site). A module with `manual: true`
+  (no watcher; `pub`/`mine`/`stream` say who gets what). `POST host gcNew` makes the table, `table.gc` = `{host, tab, shared, air, screens[], max}`; the code is only in `my.code` (people in the room; the
+  overlay once `air` is on, because the lobby shows its code and QR to viewers). `/act`: `gcScreen {on}` (anybody), `gcCode {code|link}`, `gcAir {on}`, `gcTab {on}`, `gcHost`, `gcResult {name, winners[]}` (hosts).
+  The host's page frames `game.city/lobby` (sign-in, then the lobby); everyone else frames `/connect?code=` (Game.City Connect: no account, 8 screens at most, so 7 people + the stream; the host's own lobby doesn't count; a
+  second open overlay takes another) and joins as a player with `/join?qrCode=` (8 players at most). Cross-origin: neither the frame's current address nor its scores can be read, so the host presses Copy Link there and
+  Paste and share here, and adds results by hand (several games per lobby). A frame that moves in the page or is redrawn reloads: each is made once (`setFrame`), and the overlay keeps it on the other scenes
+  (`keep: true`, so its sound goes on until a host takes it off the stream). Pages inside are drawn 1280×720 and scaled. Their terms: personal, non-commercial use. Not yet tried: a real game in the frame.
 - `index.html`: start page: your rooms (from `localStorage bgn.rooms`, checked against the server), Join a room (code), Host a room (→ code, links).
 - `room.html`: the app for everyone at `/r/CODE`: welcome → camera/mic setup → join → waiting room → the room (camera grid, Game tab: open the table,
   claim your seat, tonight's games; "Your turn" banner; status chip). Tapping someone else's camera gives your own volume for them
@@ -175,7 +183,7 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   `icon(team)` for the score pills, `mini(cn, over)`: a small read-only board for the room page's Game tab (public cards only).
   `logHTML(cn, team)`: one team's clue history (overlay and room page); `logs(cn)`: both side by side, under the mini board in the Game tab.
   Fonts in `assets/cn/` (served by `/assets/cn/*`): Oswald (SIL OFL) for words and scores, Special Elite (Apache 2.0) for the clue and labels; licences beside them.
-- `assets/logo-bga.webp`, `assets/logo-codenames.png`: Board Game Arena's and Codenames' own app icons (from their sites; their trademarks), used only in the picker
+- `assets/logo-bga.webp`, `assets/logo-codenames.png`, `assets/logo-gamecity.png`: Board Game Arena's, Codenames' and Game.City's own app icons (from their sites; their trademarks), used only in the picker
   to say where a game is played. `assets/<kind>.svg`: our own icons.
 - `assets/codenames.svg`: box art for Codenames tables (made from `CN_ART`'s figures). `assets/og.png`: the link-preview picture (1200×630, our own design, made once with Playwright).
 - `assets/app.css`: shared look (ground `#12141a`, amber `#f2b84b`).
