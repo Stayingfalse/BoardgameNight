@@ -60,6 +60,7 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
       how: 'Create a room on codenames.game, then paste its link here. A spectator called <b>🤖 Boardgame Night</b> joins to follow the game: leave it off the teams.' } },
     { kind: 'secrethitler', name: 'Secret Hitler', icon: '/assets/secrethitler.svg', hint: 'Played here · 5–10', start: 'shNew' },
     { kind: 'gamecity', name: 'Game.City', icon: '/assets/logo-gamecity.png', hint: 'Game shows · up to 8', start: 'gcNew' },
+    { kind: 'jackbox', name: 'Jackbox', icon: '/assets/jackbox.svg', hint: 'Share your screen · up to 8', start: 'jbNew' },
   ];
   // games played in the room (play/*.js on the server) come with the state: nothing to add here
   const picks = () => [...PICK.filter(offered), ...(S.gm || []).filter(m => m.native).map(m => ({ kind: m.kind, name: m.name, icon: `/assets/${m.kind}.svg`, hint: m.hint, start: 'playNew', args: { kind: m.kind } }))];

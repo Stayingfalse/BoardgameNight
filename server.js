@@ -107,7 +107,7 @@ const sendTo = (R, k, ev, data) => R.clients.forEach(r => { if (r.key === k) sse
 const native = R => { const m = R.s.table && modOf(R.s.table); return m && m.native && R.s.priv ? m.rules : null; };
 function myPart(R, r) {
   const g = native(R), t = R.s.table, mod = t && modOf(t);
-  if (mod && mod.manual) return r.stream ? mod.stream(t[mod.data]) : personBy(R, r.key) ? mod.mine(t[mod.data]) : null; // Game.City: the room code
+  if (mod && mod.manual) return r.stream ? mod.stream(t[mod.data]) : personBy(R, r.key) ? mod.mine(t[mod.data]) : null; // Game.City's room code, Jackbox's screen
   if (!g) return null;
   if (r.stream) return g.stream(R.s.priv);
   const p = personBy(R, r.key); return p ? g.mine(R.s.priv, p.id) : null;
@@ -451,10 +451,11 @@ async function newShGame(R) {
   if (!rooms.has(R.s.code)) return 'Room closed';
   moduleTable(R, mod, lobby); return null;
 }
-// Game.City: a host signs in on their own page and opens a lobby there (gamecity.js)
-function gcNew(R, me) { const mod = games.byKind('gamecity'); moduleTable(R, mod, Date.now().toString(36)); Object.assign(R.s.table, { status: 'recruiting', turns: 'off', gc: mod.fresh(me.id) }); }
-function gcAct(R, me, b) {
-  const s = R.s, t = s.table, mod = t && modOf(t); if (!mod || !mod.manual) return 'Game.City isn\'t open any more';
+// Game.City and Jackbox (gamecity.js, jackbox.js): run by one host's page, nothing to watch. Their actions start with their prefix (gc…, jb…)
+const manualOf = action => { const x = /^([a-z]{2})[A-Z]/.exec(action || ''); return x && games.list.find(g => g.manual && g.prefix === x[1]); };
+function manualNew(R, me, mod) { moduleTable(R, mod, Date.now().toString(36)); Object.assign(R.s.table, { status: 'recruiting', turns: 'off', [mod.data]: mod.fresh(me.id) }); }
+function manualAct(R, me, b, mod) {
+  const s = R.s, t = s.table; if (!t || modOf(t) !== mod) return mod.name + ' isn\'t open any more';
   const was = t.status, e = mod.act({ t, s, me, isHost: isHost(me), on: id => { const p = s.people.find(x => x.id === id); return !!p && isOn(R, p.key); } }, b); if (e) return e;
   if (t.status === 'playing' && was !== 'playing' && s.auto.game && s.scene === 'break') s.scene = 'game';
   commit(R); return null;
@@ -700,13 +701,13 @@ const server = http.createServer(async (req, res) => {
     if (!me) return fail(res, 'Not in this room', 403);
     if (rest === '/act' && b.action === 'shJoin') { const r = shJoin(R, me); return typeof r === 'string' ? fail(res, r, 409) : json(res, r); }
     if (rest === '/act' && b.action === 'play') { const e = playMove(R, me, b); return e ? fail(res, e, 409) : json(res, { ok: true }); }
-    if (rest === '/act' && /^gc[A-Z]/.test(b.action)) { const e = gcAct(R, me, b); return e ? fail(res, e, 409) : json(res, { ok: true }); }
+    if (rest === '/act' && manualOf(b.action)) { const e = manualAct(R, me, b, manualOf(b.action)); return e ? fail(res, e, 409) : json(res, { ok: true }); }
     if (rest === '/act') { const e = playerAct(R, me, b); return e ? fail(res, e, 409) : json(res, { ok: true }); }
     if (rest === '/host') {
       if (!isHost(me)) return fail(res, 'Only hosts can do that', 403);
       if (b.action === 'table') { const e = await setTable(R, String(b.url || '').slice(0, 500)); return e ? fail(res, e) : json(res, { ok: true }); }
       if (b.action === 'shNew') { const e = await newShGame(R); return e ? fail(res, e, 409) : json(res, { ok: true }); }
-      if (b.action === 'gcNew') { gcNew(R, me); return json(res, { ok: true }); }
+      if (b.action === 'gcNew' || b.action === 'jbNew') { manualNew(R, me, manualOf(b.action)); return json(res, { ok: true }); }
       if (b.action === 'playNew') { const e = playNew(R, String(b.kind), me); return e ? fail(res, e, 409) : json(res, { ok: true }); }
       if (b.action === 'summary') return json(res, { room: s.name, code: disp(s), created: s.created, people: s.people.map(p => p.name), games: s.games });
       const e = hostAct(R, me, b);

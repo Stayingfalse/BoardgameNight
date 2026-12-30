@@ -22,7 +22,7 @@
       setTimeout(() => ms.getTracks().forEach(track => this.dispatchEvent(new CustomEvent('track', { detail: { streamID: sid, uuid, track } }))), 100);
     }
     stopViewing(sid) { this.connections.delete('u' + sid); }
-    async publish() {} stopPublishing() {} async replaceTrack() {} async updatePublisherMedia() {} disconnect() {}
+    async publish(ms, o) { (window.__pub = window.__pub || []).push({ ...o, ms }); } stopPublishing() {} async replaceTrack() {} async updatePublisherMedia() {} disconnect() {}
   }
   class Stub extends EventTarget { constructor() { super(); } async publish() {} async view() {} async stop() {} }
   window.VDONinjaSDK = VDONinjaSDK; window.WHIPClient = Stub; window.WHEPClient = Stub;

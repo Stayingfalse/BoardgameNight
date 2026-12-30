@@ -4,6 +4,8 @@
 //    and ~360p; OBS still gets full quality. Viewers say who they are with a view label ('bgnplayer' / 'bgnobs').
 //  - 'meshcast': each player uploads ONE copy to VDO.Ninja's free Meshcast relay over WHIP and everyone pulls it over WHEP
 //    (S.vdo.mcBase, default https://cae1.meshcast.io). Needs whip-client.js / whep-client.js from the same SDK package.
+// Sharing a screen (game-jackbox.js): the page that shares makes a second nmjVideo just to send it, with its own quality in config: players' copies capped
+// at liteKbps and liteH lines, sound at audioKbps. Everyone else watches it with the instance that has the cameras (one more id in setWant).
 // The SDK scripts load from the CDN before this file. In the SDK routings every page joins the room's VDO.Ninja room (state.vdo.room), so a viewer
 // is told when a camera starts after it connected. salt 'vdo.ninja' + the default password keep streams viewable on vdo.ninja itself:
 // https://vdo.ninja/?view=SID&room=ROOM&solo
@@ -53,14 +55,14 @@ function nmjVideo({ onStream, onGone, role = 'obs' } = {}) {
         if (!snd.track || snd.track.kind !== 'video' || (!small && !capped.has(snd))) continue;
         const prm = snd.getParameters(); if (!prm.encodings || !prm.encodings.length) continue;
         const h = snd.track.getSettings().height || 720, e = prm.encodings[0];
-        const w = small ? { maxBitrate: bps, scaleResolutionDownBy: Math.max(1, h / 360) } : { maxBitrate: full, scaleResolutionDownBy: 1 }; // un-cap after leaving 'lighter'
+        const w = small ? { maxBitrate: bps, scaleResolutionDownBy: Math.max(1, h / (+cfg.liteH || 360)) } : { maxBitrate: full, scaleResolutionDownBy: 1 }; // un-cap after leaving 'lighter'
         if (small) capped.add(snd); else capped.delete(snd);
         if (e.maxBitrate === w.maxBitrate && Math.abs((e.scaleResolutionDownBy || 1) - w.scaleResolutionDownBy) < .01) continue;
         Object.assign(e, w); snd.setParameters(prm).catch(() => {});
       }
     }
   }
-  setInterval(capViewers, 5000);
+  const capT = setInterval(capViewers, 5000);
 
   // ---------- Meshcast (WHIP up, WHEP down)
   let mcPub = null, mcPubTimer = null; const mcViews = new Map();
@@ -68,7 +70,7 @@ function nmjVideo({ onStream, onGone, role = 'obs' } = {}) {
   function mcPublish() {
     clearTimeout(mcPubTimer); if (mcPub) { mcPub.stop().catch(() => {}); mcPub = null; }
     if (!pubArgs || mode !== 'meshcast') return;
-    const c = mcPub = new WHIPClient(mcURL('whip', pubArgs.sid), { videoBitrate: +cfg.kbps || 1500 });
+    const c = mcPub = new WHIPClient(mcURL('whip', pubArgs.sid), { videoBitrate: +cfg.kbps || 1500, ...(cfg.audioKbps ? { audioBitrate: +cfg.audioKbps } : {}) });
     const retry = () => { if (mcPub !== c) return; mcPub = null; c.stop().catch(() => {}); mcPubTimer = setTimeout(mcPublish, 4000); };
     c.addEventListener('connectionstate', ({ detail }) => { if (/failed|closed/.test(detail.state)) retry(); });
     c.addEventListener('error', retry);
@@ -133,6 +135,7 @@ function nmjVideo({ onStream, onGone, role = 'obs' } = {}) {
       await sdk.publish(stream, { streamID: sid, label: lbl, media }); pubSid = sid; setTimeout(capViewers, 1000);
     },
     get published() { return !!pubSid; },
+    stop() { clearInterval(capT); pubArgs = null; pubSid = ''; want.clear(); sdkStop(); mcStop(); }, // for good (a screen that isn't shared any more)
     async replaceTrack(oldT, newT) {
       if (p2p()) { await sdk.replaceTrack(oldT, newT); capViewers(); return; }
       const snd = mcPub && mcPub.pc && mcPub.pc.getSenders().find(x => x.track === oldT); if (snd) await snd.replaceTrack(newT);
@@ -142,7 +145,7 @@ function nmjVideo({ onStream, onGone, role = 'obs' } = {}) {
 }
 // camera quality from the control panel: S.vdo.res (video height) and S.vdo.kbps (max video bitrate per viewer)
 const vdoQ = S => { const v = S.vdo || {}, h = +v.res || 720; return { h, w: Math.round(h * 16 / 9), kbps: +v.kbps || 1500 }; };
-const vdoMedia = S => { const q = vdoQ(S); return { video: { maxBitrate: q.kbps, resolution: { width: q.w, height: q.h }, frameRate: 30 } }; };
+const vdoMedia = S => { const q = vdoQ(S); return { video: { maxBitrate: q.kbps, resolution: { width: q.w, height: q.h }, frameRate: 30 }, ...(S.vdo && S.vdo.audioKbps ? { audio: { maxBitrate: +S.vdo.audioKbps } } : {}) }; };
 // attach a stream to a <video>; if the browser blocks sound before a click, play muted and report it so the page can ask for a click
 // Browsers only allow sound once the page has had a click/tap/key; after that every stream may play with sound (sticky activation).
 // Only NotAllowedError means blocked: an AbortError just means a newer stream replaced this one (audio and video arrive one after

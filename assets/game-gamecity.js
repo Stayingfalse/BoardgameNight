@@ -128,7 +128,7 @@
   window.GAME_UI = window.GAME_UI || {};
   window.GAME_UI.gamecity = {
     native: true, inApp: true, wide: true, keep: true, name: 'Game.City', site: 'Game.City', picking: 'Setting up', go: 'Show me', label: 'Game.City', noSeats: '',
-    chip: () => ['Playing Game.City', ''], banner: () => '', line: () => '', panel, stop, board,
+    panelCss: css, chip: () => ['Playing Game.City', ''], banner: () => '', line: () => '', panel, stop, board,
     css: `#gmb.gcopen{background:none;overflow:hidden}#gmb .gcwin{position:absolute;box-shadow:0 0 0 2000px var(--bg)}#gmb iframe.gctv{position:absolute;border:0;transform-origin:0 0}#gmb .gcwait{margin:auto;display:flex;align-items:center;gap:34px;font-size:30px;color:#e6d9f5}#gmb .gcwait img{width:170px;border-radius:26px}#gmb .gcwait b{display:block;font-size:64px;line-height:1.15;color:#fff}#gmb .gcwait span{display:block}`,
   };
 })();

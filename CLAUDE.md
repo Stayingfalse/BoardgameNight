@@ -29,6 +29,7 @@ BGA_USERNAME=botacct BGA_PASSWORD=pw SH_BASE=http://127.0.0.1:4040 SH_POLL_SCALE
 node test/api.mjs        # rooms, roles, lobby, table, claims, live turns over the fake websocket, finish, login wall, owner, close, admin
 node test/browser.mjs    # Playwright: start page, host, phone join, let in, table, claim, your turn, overlay scenes (SHOTS=dir for screenshots)
 node test/gamecity.mjs      # Game.City, over its own server, with a stand-in for its site
+node test/jackbox.mjs       # Jackbox: sharing a screen, over its own server, with stand-ins for jackbox.tv and the window picker
 node test/play-server.mjs   # games played in the room, over its own server: secrets, restart, timers, leaving
 for f in test/play-*.mjs; do node $f; done   # every game's rules (play-lib.mjs is only helpers)
 ```
@@ -149,6 +150,13 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   sent). OBS runs a source once however many scenes it's in, so both overlays share one Connect place. Inside OBS (`window.obsstudio`) it connects with `&tv=1` → `table.gc.tv`, and the overlays leave a window over it
   (`.gcwin`; portrait always 16,840 1048×590). With `#obs=` the overlay sets the source to that address at 1920×1080, fitted with bounds. No such source after 6 s: each overlay frames Connect itself (one place each,
   and it stays loaded on the other scenes: `keep: true`). Not yet tried: a real game in the frame, and the source in a real OBS.
+- `jackbox.js` + `assets/game-jackbox.js`: **Jackbox** (and the way to share a screen), test `test/jackbox.mjs`. The game runs on one host's computer; they press Share the game (`getDisplayMedia`, Chrome or Edge) and their page
+  sends that window and its sound with a second `nmjVideo` (`QUALITY`: OBS 1080p 3500 kbps, players 720p 1000 kbps, sound 96 kbps, whatever the cameras use; Meshcast if the room uses it). Everybody else gets it through the page's own
+  `vid`: a module's `want(S)` = extra stream ids to watch, `media()` = one started or stopped, `unmute()`. `table.jb` = `{host, shared, sound, air, vol}`; the stream id (`bgs…`, new for each share) is only in `my.sid`: people in the room, and
+  the overlay once `air` is on (the lobby shows its code). `/act`: `jbShare {on, sid, sound}`, `jbAir {on}`, `jbVol {vol}` (on the stream), `jbResult {name, winners[]}` (hosts). Join opens jackbox.tv in a frame beside the screen
+  (it allows frames, December 2026); players type the code from the screen (addresses with a made-up code didn't fill it in). The overlay draws the video in the hole, heard only in Game (`gameMuted`); no OBS source involved, two overlays = two copies.
+  **Echo**: a whole screen's sound would carry everyone's voices back, so `restrictOwnAudio` is asked for, and without it a whole screen is sent silent. A reload stops the sharing. Tried over the real VDO.Ninja: camera and screen from
+  one page, seen by a player and an overlay viewer. Not yet tried: a real Jackbox game, window sound on Windows/Mac.
 - `index.html`: start page: your rooms (from `localStorage bgn.rooms`, checked against the server), Join a room (code), Host a room (→ code, links).
 - `room.html`: the app for everyone at `/r/CODE`: welcome → camera/mic setup → join → waiting room → the room (camera grid, Game tab: open the table,
   claim your seat, tonight's games; "Your turn" banner; status chip). Tapping someone else's camera gives your own volume for them
