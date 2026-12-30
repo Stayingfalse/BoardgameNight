@@ -93,14 +93,14 @@ Drawing is html strings, patched into the page: only what differs changes, so ty
 
 ## Round a table: `seats(c)` and `table(c, G)`
 
-For games where it matters who sits next to whom (Cheese Thief, That's Not a Hat). `seats(c)` = the ids at the table, clockwise: each one's left-hand neighbour comes next. The cameras then
+For games where it matters who sits next to whom (Cheese Thief, That's Not a Hat, Skull). `seats(c)` = the ids at the table, clockwise: each one's left-hand neighbour comes next. The cameras then
 stand round the table on the room page (you at the bottom) and on the overlay, and everybody else goes in a small row above. `table(c, G)` → html drawn **under** the cameras, so something can slide out from
 behind one; it's also the overlay's board (give `board: () => ''`). Its children are placed by `left`/`top` in px, sized in `em` (`G.u` px).
 
 `G`: `ids`, `at[id]` = `{x, y, cx, cy (the camera), sx, sy (the place in front of it), ux, uy (towards the middle), a (that in degrees)}`, `tw`, `th` (a camera), `box` (the table), `W`, `H`, `cx`, `cy`, `tall`,
 `small` (little room: leave out what isn't needed), `mid` (where the thing in the middle goes), `say` (`{x, y, y2, w}`: where words go; class `cap`). Captions are hidden on phones, where the Game tab is right under the table.
 Give moving things a `data-k` and a css transition on `left, top`: they slide when their place changes. `data-m` buttons on the table work (`pointer-events` are on for buttons).
-What a page may draw follows what it knows: on the room page use `my`, never more. Sounds for tables: `['slide']`, `['grab']`, `['chime', strikes]`, `['knock']`, `['morning']`. Both files have a test together in `test/play-table.mjs`.
+What a page may draw follows what it knows: on the room page use `my`, never more. Sounds for tables: `['slide']`, `['grab']`, `['chime', strikes]`, `['knock']`, `['morning']`, `['flip']`, `['skull']`. Both files have a test together in `test/play-table.mjs`.
 
 ## The look: `look: {...}`
 

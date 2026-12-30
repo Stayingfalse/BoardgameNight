@@ -37,7 +37,7 @@ html,body{height:100%;overflow:hidden}
 @media(max-width:520px){#bar .rn{display:none}}
 /* a game played here that asks for room (module.wide: Secret Hitler): the game gets two thirds, the cameras one third */
 /* a game round a table (module.seated): the table and its cameras get most of the screen, the controls a column beside it (phones: under it) */
-#tbl{position:absolute;inset:10px;pointer-events:none;isolation:isolate}body.round #turnBan{display:none!important}#tbl button{pointer-events:auto}#tbl:empty{display:none}body.round #stage{background:var(--gnd)}body.round #side{width:clamp(330px,30vw,440px)}
+#tbl{position:absolute;inset:10px;pointer-events:none;isolation:isolate}body.round #turnBan{display:none!important}#tbl button,body.round .cam{pointer-events:auto}body.round #cams{pointer-events:none}#tbl:empty{display:none}body.round #stage{background:var(--gnd)}body.round #side{width:clamp(330px,30vw,440px)}
 body.wide #side{width:66.667%}body.wide #pGame{container-type:inline-size}
 @media(max-width:820px){body.wide #side{width:auto}body.wide #stage{height:38vh;height:38dvh}body.round #side{width:auto}body.round #stage{height:54vh;height:54dvh}#tbl .cap{display:none}#tbl{inset:4px}body.round:not(.host) #tabs{display:none}body.round #toast{bottom:auto;top:calc(52px + env(safe-area-inset-top))}body.wide:not(.host) #tabs{display:none}body.wide #toast{bottom:auto;top:calc(52px + env(safe-area-inset-top))}} /* players have only the one tab: no need to show it */
 .tabs{display:flex;gap:4px;padding:8px 10px 0;border-bottom:1px solid var(--line)}
