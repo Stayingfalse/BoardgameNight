@@ -12,7 +12,7 @@ let fails = 0; const ok = (c, m) => { console.log(c ? 'PASS' : 'FAIL', m); if (!
 const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
 async function ctx(opts) {
   const c = await browser.newContext({ permissions: ['camera', 'microphone'], ...opts });
-  await c.addInitScript(() => { if (!localStorage.getItem('bgn.tours')) localStorage.setItem('bgn.tours', '{"wavelength":1,"werewords":1,"justone":1,"spyfall":1,"skull":1,"liarsdice":1,"insider":1,"nmj":1,"tworooms":1,"articulate":1,"fakeartist":1,"huesclues":1,"cheesethief":1,"thatsnotahat":1}'); }); // their tutorials: test/play-tour.mjs
+  await c.addInitScript(() => { if (!localStorage.getItem('bgn.tours')) localStorage.setItem('bgn.tours', '{"wavelength":1,"werewords":1,"justone":1,"spyfall":1,"skull":1,"liarsdice":1,"onenight":1,"insider":1,"nmj":1,"tworooms":1,"articulate":1,"fakeartist":1,"huesclues":1,"cheesethief":1,"thatsnotahat":1}'); }); // their tutorials: test/play-tour.mjs
   await c.route(/cdn\.jsdelivr\.net\/npm\/@vdoninja\/sdk/, r => r.fulfill({ contentType: 'application/javascript', body: r.request().url().includes('vdoninja-sdk') ? stub : '' }));
   await c.route(/youtube\.com|youtube-nocookie\.com/, r => r.fulfill({ contentType: 'text/html', body: '<html></html>' }));
   await c.route(/x\.boardgamearena\.net/, r => r.fulfill({ status: 404, body: '' }));

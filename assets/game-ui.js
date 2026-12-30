@@ -306,7 +306,7 @@
     // ---- a game round a table (def.table): who sits where, and everything that lies on it. x: null on the overlay
     const seated = S => def.table && S.table && inPlay(S.table.play) ? def.seats(ctx(S)) : null;
     function table(el, S, x, geo) {
-      style('gk-play', PCSS); style('css-' + def.kind, def.css); const c = ctx(S, x || {}); c.portrait = geo.tall; if (!x) T.c = c;
+      style('gk-play', PCSS); style('css-' + def.kind, def.css); const c = ctx(S, x || {}); c.portrait = geo.tall; if (!x) T.c = c; else T.tb = [el, x, geo];
       el.style.fontSize = geo.u + 'px'; el.classList.toggle('tall', geo.tall); K.patch(el, `<div class="gkt gk-${def.kind}" data-k=table>${def.table(c, geo)}</div>`);
       if (x && !el._gk) { el._gk = 1; el.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b || b.disabled) return; let a = {}; try { a = JSON.parse(b.dataset.a || '{}'); } catch {} T.ctx && send(b.dataset.m, a, b); }); }
     }
@@ -321,8 +321,8 @@
       silent: def.silent ? (S, me, other) => !!S.table && inPlay(S.table.play) && !!def.silent(ctx(S, { me: { id: me } }), other) : null,
       onAir: def.onAir ? (S, id) => !inPlay(S.table.play) || def.onAir(ctx(S), id) !== false : null,
       sound: def.sound ? (S, was, spoken) => def.sound(ctx(S), was, spoken) : null, voice: def.voice || [], say: def.say ? (S, was) => def.say(ctx(S), was) : null,
-      look: def.look, panel, board, redraw: S => { if (T.ctx) { T.ctx.S = S; draw(); } }, live(S, o, boardEl) { const el = boardEl || T.el; if (el && def.live && inPlay(S.table && S.table.play)) def.live(el, o, T.c); },
-      stop() { K.tourClose(def.kind); T.tour = false; T.was = undefined; if (def.stop) def.stop(); if (T.el) T.el.remove(); T.el = T.ctx = null; },
+      look: def.look, panel, board, redraw: S => { if (T.ctx) { T.ctx.S = S; draw(); if (T.tb && seated(S)) table(T.tb[0], S, T.tb[1], T.tb[2]); } }, live(S, o, boardEl) { const el = boardEl || T.el; if (el && def.live && inPlay(S.table && S.table.play)) def.live(el, o, T.c); },
+      stop() { K.tourClose(def.kind); T.tour = false; T.was = undefined; if (def.stop) def.stop(); if (T.el) T.el.remove(); T.el = T.ctx = T.tb = null; },
     };
   };
 })();

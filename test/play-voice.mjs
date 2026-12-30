@@ -1,7 +1,7 @@
-// The narrator of Cheese Thief's night (K.hear, say in assets/game-cheesethief.js), on real pages: what is said, when, who hears it, and what happens without it.
+// The narrator of Cheese Thief's night (K.hear, say in assets/game-cheesethief.js), on real pages: what is said, when, who hears it, and what happens without it. (One Night Werewolf's lines: test/play-night.mjs.)
 import assert from 'node:assert'; import fs from 'node:fs'; import { server, room, shots, sleep } from './play-lib.mjs';
 const sv = await server(); let n = 0; const ok = m => { n++; console.log('ok', m); };
-const files = ['dusk-dark', 'dusk-eyes', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'sleep', 'thief', 'thief-sleep', 'morning'].map(x => 'ct-' + x).sort();
+const files = ['dusk-dark', 'dusk-eyes', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'sleep', 'thief', 'thief-sleep', 'morning'].map(x => 'ct-' + x).concat(['werewolf', 'minion', 'mason', 'seer', 'robber', 'troublemaker', 'drunk', 'insomniac', 'morning'].map(x => 'on-' + x)).sort();
 assert.deepEqual(fs.readdirSync(new URL('../assets/voice', import.meta.url)).filter(f => f.endsWith('.mp3')).map(f => f.slice(0, -4)).sort(), files);
 for (const f of files) { const r = await fetch(sv.base + '/assets/voice/' + f + '.mp3'); assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'audio/mpeg'); } ok('every line is there');
 const said = p => p.evaluate(() => (GAME_KIT.said || []).map(x => ({ ...x }))), names = l => l.map(x => x.n.slice(3)), sounds = p => p.evaluate(() => (GAME_KIT.sounded || []).slice());

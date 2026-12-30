@@ -7,7 +7,7 @@ Play Board Game Arena together on camera, and stream it.
 - **Pick the game:** Board Game Arena and Codenames ask for a link; everything else is played right in the room, on each person's own page.
 - **Party games in the room**, nothing to install or sign up for: Wavelength (everyone for themselves, or teams), Werewords, Insider, Two Rooms and a Boom
   (the call really splits in two), Spyfall, Just One, Articulate, Hues & Clues, No More Jockeys, A Fake Artist Goes to New York,
-  Cheese Thief, That's Not a Hat, Skull and Liar's Dice (in these four your cameras sit round one table). People can join
+  Cheese Thief, That's Not a Hat, Skull, Liar's Dice and One Night Werewolf (in these five your cameras sit round one table). People can join
   and leave as they like, secrets go only to the page they belong to, and each game has its own board on the stream.
 - **Post the BGA table link.** Everyone gets an "Open table on BGA" button (BGA can't be embedded, so it opens in a tab).
 - **Claim your seat.** Each player taps their BGA name, so everyone can see whose turn it is: a ring on their camera, "Your turn" on their phone.

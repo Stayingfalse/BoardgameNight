@@ -8,3 +8,15 @@ sleep        Back to sleep. Close your eyes.
 thief        Everyone, stay asleep. Cheese Thief, wake up, and choose who helps you.
 thief-sleep  Cheese Thief, close your eyes.
 morning      Good morning! Wake up, everyone. The cheese is gone... so, who took it?
+
+on-*.mp3: One Night Werewolf's night, the same voice, model and treatment. It also uses ct-dusk-dark, ct-dusk-eyes and ct-sleep.
+
+werewolf      Werewolves, wake up, and look for each other.
+minion        Minion, wake up, and see who the Werewolves are.
+mason         Masons, wake up, and find each other.
+seer          Seer, wake up. Look at one player's card, or at two in the middle.
+robber        Robber, wake up. You may steal a card, and see what you've become.
+troublemaker  Troublemaker, wake up. You may swap the cards of two other players.
+drunk         Drunk, wake up, and swap your card for one in the middle.
+insomniac     Insomniac, wake up, and look at your own card.
+morning       Good morning! Wake up, everyone. Are you still who you were last night?

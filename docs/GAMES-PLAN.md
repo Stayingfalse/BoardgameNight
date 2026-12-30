@@ -18,6 +18,7 @@ All played in the room (`docs/GAMES.md`), picked from tiles by the host. Names a
 | **That's Not a Hat** | 3–8 | Asked for | Cameras round a table; face-down gifts slide from neighbour to neighbour while you bluff |
 | **Skull** | 3–8 | Asked for | Cameras round a table; discs pile up face down in front of everyone, and the highest bidder turns them over one by one |
 | **Liar's Dice** | 2–8 | Asked for | Cameras round a table; everybody's dice under a cup, and when somebody says “liar” the cups go up and the dice are counted one by one |
+| **One Night Werewolf** | 3–10 | Asked for | Cameras round a full moon; a voice calls the roles one by one, cards are looked at and swapped, one vote in the morning, and then every swap is shown again |
 
 All twelve are built (December 2026).
 
