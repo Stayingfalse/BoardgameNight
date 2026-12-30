@@ -1,0 +1,62 @@
+// That's Not a Hat on the page (rules: play/thatsnotahat.js, kit: assets/game-ui.js, guide: docs/GAMES.md). The cameras sit round a table (def.table).
+(function () {
+  const K = GAME_KIT, pic = g => `<svg viewBox="0 0 32 32" aria-hidden=true><use href="/assets/thatsnotahat-cards.svg#${g[0]}"/></svg>`;
+  const arrow = '<svg viewBox="0 0 60 40" aria-hidden=true><path d="M2 13H32V2L58 20 32 38V27H2Z" fill="#ffd23f"/></svg>';
+  const w1 = x => K.esc(x[1]), a1 = x => (/s$/.test(x[1]) && !/Glass|Dress|Cactus/i.test(x[1]) || /^(Soap|Newspaper)$/.test(x[1]) && x[1] === 'Soap' ? '' : /^[aeiou]/i.test(x[1]) && !/^U/i.test(x[1]) || /^Umb/.test(x[1]) ? 'an ' : 'a ') + (/^T-/.test(x[1]) ? x[1] : x[1].toLowerCase());
+  function table(c, G) {
+    const d = c.d, real = c.my && c.my.real || {}, B = G.box, out = [`<div class=thtop data-k=top style="left:${B.x}px;top:${B.y}px;width:${B.w}px;height:${B.h}px"></div>`], u = G.u;
+    const spot = id => { const s = G.at[id]; return s ? [s.sx, s.sy] : [G.cx, G.cy]; }, beside = (id, by) => { const [x, y] = spot(id), [X, Y] = spot(by), l = Math.hypot(X - x, Y - y) || 1, k = Math.min(5 * u / l * (Math.abs(Y - y) > Math.abs(X - x) ? 1.120 : 1), .5); return [x + (X - x) * k, y + (Y - y) * k]; }; // a gift on the move lies beside the one you keep, on the side of the neighbour it goes to or comes from
+    const card = (x, [px, py], cls = '', dir = 0) => `<div class="thc ${cls}" data-k="${x.k}" style="left:${px.toFixed(1)}px;top:${py.toFixed(1)}px"><i class="${x.up ? 'up' : ''}"><b class=f>${x.g ? `${pic(x.g)}<span>${w1(x.g)}</span>` : ''}</b><b class=r><em style="transform:rotate(${dir.toFixed(0)}deg)">${arrow}</em>${!x.up && real[x.k] ? `<s>${pic(real[x.k])}</s>` : ''}</b></i></div>`;
+    const way = (x, id) => { const o = d.order, i = o.indexOf(id), to = G.at[o[(i + x.a + o.length) % o.length]], s = G.at[id]; return to && s ? Math.atan2(to.cy - s.cy, to.cx - s.cx) * 180 / Math.PI : 0; }; // the arrow points at the neighbour it goes to
+    if (!G.small) out.push(`<div class="thshop${d.phase === 'show' ? ' hid' : ''}" data-k=shop style="left:${G.mid.x}px;top:${G.mid.y}px"><u></u><u></u><b>Gift<br>shop</b></div>`);
+    for (const id of d.order) if (d.hand[id] && G.at[id]) out.push(card(d.hand[id], spot(id), '', way(d.hand[id], id)));
+    const g = d.gift; if (g) {
+      const at = d.phase === 'show' || d.phase === 'judge' ? [G.mid.x, G.mid.y] : d.phase === 'verdict' ? (G.at[d.loser] ? [G.at[d.loser].cx, G.at[d.loser].cy] : [G.cx, G.cy]) : d.phase === 'answer' ? beside(d.to, d.from) : beside(d.from, d.to);
+      out.push(card(g, at, 'now ' + (d.phase === 'show' || d.phase === 'judge' ? 'huge' : d.phase === 'verdict' ? 'lose' : d.phase), way(g, d.from)));
+    }
+    const say = { show: () => `${c.n(d.from)} has a new gift`, give: () => `${c.n(d.from)} gives ${c.n(d.to)}…`, answer: () => `${c.n(d.to)}, do you believe it?`, judge: () => 'That\'s not it!', verdict: () => d.said.yes ? `It was true! ${c.n(d.loser)} takes it` : `Wrong! ${c.n(d.loser)} takes it` }[d.phase];
+    if (say) out.push(`<div class="cap${d.phase === 'judge' ? ' no' : ''}" data-k="cap${d.phase === 'judge'}" style="left:${G.say.x}px;top:${G.tall ? G.say.y : G.cy}px;width:${G.say.w}px">${say()}</div>`);
+    return out.join('');
+  }
+  const pile = l => l.map(x => x ? pic(x) : '').join('');
+  function standing(c) { const d = c.d, l = d.order.slice().sort((a, b) => d.points[a] - d.points[b]); return `<div class=gkscore>${l.map(id => `<div class="${id === c.id ? 'me' : ''}" data-k="s${K.esc(id)}"><b>${c.n(id)}</b><span class=thpile>${pile(d.piles[id])}</span><i>${d.points[id]}</i></div>`).join('')}</div>`; }
+  function main(c) {
+    const d = c.d, my = d.from === c.id, mine = d.to === c.id, g = d.gift, N = c.n(d.to), F = c.n(d.from); let h = '';
+    if (d.phase === 'show') h = my ? `<div class=gkbig>${w1(g.g)}: a new gift from the shop</div><p>Everyone's having a look. Then it goes face down to ${N}.</p>${c.btn('Turn it over', 'wrap', null, 'pri big')}` : `<div class=gkbig>${F} has ${a1(g.g)}</div><p>Have a good look, and remember where it goes. The gifts on the table turn over when they're given away.</p>`;
+    else if (d.phase === 'give') h = my ? `<div class=gkbig>Say it to ${N}: “I have a nice … for you”</div><p>No idea what it is? Make something up, and sound sure.</p>${c.btn('Give it to ' + N, 'give', null, 'pri big')}` : `<div class=gkbig>${F} has a gift for ${mine || d.to === c.id ? 'you' : N}</div><p>Listen to what they say it is.</p>`;
+    else if (d.phase === 'answer') h = mine ? `<div class=gkbig>Is it what ${F} says?</div><div class=thans>${c.btn('Thank you!', 'thanks', null, 'green big')}${c.btn('That\'s not a …!', 'refuse', null, 'red big')}</div><p class=gkh>If you say no and it was true, you take the card.</p>` : `<div class=gkbig>${N} has to decide</div><p>Thank you, or “that's not a …”?</p>`;
+    else if (d.phase === 'judge') h = `<div class=gkbig>It's ${a1(g.g)}. Is that what ${F} said?</div>${c.inGame ? `<div class=thans>${c.btn('Yes, it is', 'said', { yes: true }, 'big')}${c.btn('No', 'said', { yes: false }, 'big')}</div><p class=gkh>Anybody at the table can answer.</p>` : ''}`;
+    else if (d.phase === 'verdict') h = `<div class=gkbig>${c.n(d.loser)} takes the card</div><p>${c.n(d.said.by)} says ${F} ${d.said.yes ? 'was right' : 'said something else'}.</p>${c.inGame ? c.btn(d.said.yes ? 'No, they said something else' : 'No, that is what they said', 'said', { yes: !d.said.yes }, 'sm') : ''}`;
+    return h + `<p class=gkh data-k=st>${d.run ? `${d.run} gift${d.run > 1 ? 's' : ''} in a row believed. ` : ''}Fewest cards wins. It ends when someone has ${d.opts.limit}.</p>` + standing(c);
+  }
+  const css = `.thtop{border-radius:min(50%,22em);background:#13847b;border:.8em solid #0b5a57;box-sizing:border-box}.thtop::after{content:'';position:absolute;inset:.9em;border:.22em dashed #5fc2b4;border-radius:inherit}
+.thc{width:4.4em;height:5em;margin:-2.5em 0 0 -2.2em;perspective:40em;transition:left .9s cubic-bezier(.5,0,.2,1),top .9s cubic-bezier(.5,0,.2,1);z-index:1}.thc.now{z-index:3}.thc>i{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .7s;transform:rotateY(180deg)}.thc>i.up{transform:none}.thc.huge>i{transform:rotateY(180deg) scale(1.75)}.thc.huge>i.up{transform:scale(1.75)}.thc.lose>i.up{transform:scale(.3)}.thc.lose{transition-delay:1.600s}.thc.lose>i{transition-delay:1.900s}
+.thc b{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:.5em;box-sizing:border-box;box-shadow:0 .2em 0 rgba(4,40,40,.45)}.thc .f{background:#fff;color:#2b1030;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.15em}.thc .f svg{width:3em;height:3em;display:block}.thc .f span{font-weight:800;font-size:.72em;line-height:1;text-align:center;white-space:nowrap}
+.thc .r{transform:rotateY(180deg);background:#e23d6d;background-image:radial-gradient(#fff 16%,transparent 18%),radial-gradient(#fff 16%,transparent 18%);background-size:1.5em 1.5em;background-position:0 0,.75em .75em;border:.28em solid #fff;display:flex;align-items:center;justify-content:center}.thc .r em{width:3.1em;height:3.1em;border-radius:50%;background:#7c1643;display:flex;align-items:center;justify-content:center}.thc .r em svg{width:2.2em;display:block}.thc.now.give .r em{animation:thgo 1s infinite}@keyframes thgo{50%{scale:1.16}}
+.thc .r s{position:absolute;right:-.9em;bottom:-.7em;width:2.3em;height:2.3em;background:#fff;border-radius:.45em;box-shadow:0 0 0 .16em #7c1643}.thc .r s svg{width:100%;height:100%;display:block}
+.thshop{width:4.4em;height:5em;margin:-2.5em 0 0 -2.2em;transition:opacity .4s}.thshop.hid{opacity:0}.thshop u,.thshop b{position:absolute;inset:0;border-radius:.5em;background:#fff;box-shadow:0 .2em 0 rgba(4,40,40,.45)}.thshop u{transform:rotate(-9deg);background:#ffd23f}.thshop u+u{transform:rotate(7deg);background:#e23d6d}.thshop b{display:flex;align-items:center;justify-content:center;text-align:center;color:#7c1643;font:400 1.35em/1 var(--disp)}
+.gk-thatsnotahat .cap{color:#fff;z-index:4;font-size:2.1em}.gk-thatsnotahat .cap.no{font-size:3em;color:#ffd23f;animation:thno .5s cubic-bezier(.3,1.700,.6,1)}@keyframes thno{from{transform:translate(-50%,-50%) scale(.2) rotate(-8deg)}}.tall .gk-thatsnotahat .cap{font-size:1.8em}
+.thans{display:grid;grid-template-columns:1fr 1fr;gap:10px}.thans .btn{min-height:64px}.thpile{display:flex;gap:3px;align-self:center}.thpile svg{width:24px;height:24px}.gkb .thpile svg{width:1.2em;height:1.2em}`;
+  const P = (k, t) => ({ p: pic([k]), t }), back = r => `<div style="background:#e23d6d;border:4px solid #fff"><span style="display:block;width:56px;transform:rotate(${r}deg)">${arrow}</span></div>`;
+  K.play({
+    kind: 'thatsnotahat', name: 'That\'s Not a Hat', css, seats: c => (c.d.order || []).filter(id => c.S.people.some(p => p.id === id)), table, main, board: () => '',
+    look: { gnd: '#a32052', ink: '#fff', dim: '#ffc9dc', bg2: '#7c1643', bg3: '#c43a6c', line: '#c9467a', frame: '#4d0b2b', accent: '#ffd23f', on: '#4d0b2b', green: '#13847b', red: '#4d0b2b', gain: '#ffd23f', low: '#ffd23f', font: ['Caprasimo', 'caprasimo'], cw: .58,
+      scene: K.scene((W, H) => { let s = `<rect width="${W}" height="${H}" fill="#a32052"/>`; for (let y = 0, r = 0; y <= H; y += 95, r++) for (let x = r % 2 ? 80 : 0; x <= W; x += 160) s += `<circle cx="${x}" cy="${y}" r="19" fill="#b52f61"/>`; return s; }) }, // wrapping paper
+    pitch: 'Gifts go round the table face down. Say what you\'re giving, even if you\'ve forgotten. If they don\'t believe you, it\'s turned over.',
+    rules: ['Everyone has a gift in front of them, face up at first. Remember them all.', 'The first player gets a new gift from the shop. Everyone sees it, then it\'s turned over.', 'The arrow on the back points at the neighbour it goes to. Say what it is: “I have a nice teapot for you”, then give it.', 'If you believe it, say “thank you”. You keep the new gift, and give away your old one, face down.', 'If you don\'t, say “that\'s not a teapot!” and it\'s turned over. You don\'t have to know what it is.', 'If the giver was wrong, the giver takes the card. If it was true, the one who said no takes it.', 'Whoever takes a card gets a new gift from the shop, shows it and gives it on.', 'Nobody may look at a gift that\'s face down. If you don\'t know, bluff.', 'When someone has 3 cards the game ends. The fewest cards wins.'],
+    tour: [
+      [K.demo.cards(P('teapot', 'Teapot'), P('top-hat', 'Hat'), P('guitar', 'Guitar')), 'Everybody has a gift', 'They start face up. Have a good look at who has what: they won\'t stay that way.'],
+      [`<div class=gtcards>${back(180)}${back(0)}</div>`, 'Gifts go face down', 'The arrow on the back says which neighbour gets it, so gifts go both ways round the table.'],
+      [K.demo.talk(['I have a nice teapot for you!', 1]), 'Say what it is', 'Out loud, then tap to give it. Forgotten? Make something up. You may not look.'],
+      [K.demo.keys(['Thank you!', '#13847b'], ['That\'s not a teapot!', '#4d0b2b']), 'Believe it or not', 'Say thank you and you keep it, and give your old gift away. Say no, and it\'s turned over.'],
+      [K.demo.pts(['The giver was wrong', 'Giver takes it'], ['It was true', 'You take it']), 'Whoever was wrong takes the card', 'Three cards end the game, and the fewest cards wins.'],
+    ],
+    order: (c, id) => { const i = (c.d.order || []).indexOf(id); return i < 0 ? 99 : i; },
+    status: c => ({ show: `${c.name(c.d.from)} has a new gift`, give: `${c.name(c.d.from)} is giving a gift`, answer: `${c.name(c.d.to)} is deciding`, judge: 'Is that what they said?' })[c.d.phase] || 'That\'s Not a Hat',
+    turn: c => ({ show: 'Your new gift', give: 'Give your gift', answer: 'Is it true?' })[c.d.phase] || '',
+    tile: (c, id) => { const n = (c.d.points || {})[id] || 0; return { tags: n ? [n + (n > 1 ? ' cards' : ' card')] : [] }; },
+    sound(c, was) { const d = c.d; if (d.phase === was.phase) return null; if (d.phase === 'answer') return ['slide']; if (d.phase === 'judge') return ['no']; if (d.phase === 'give' && was.phase === 'answer') return ['yes']; return null; },
+    hostTools: c => ['show', 'give', 'answer', 'judge', 'verdict'].includes(c.d.phase) ? K.btn('Move it along', 'skip', { from: c.d.phase }, 'sm ghost') : '',
+    over: c => c.d.passed ? `<p class=gkc>${c.d.passed} gifts given, ${c.d.best} in a row without a no.</p>` : '',
+  });
+})();

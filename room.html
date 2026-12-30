@@ -36,8 +36,10 @@ html,body{height:100%;overflow:hidden}
 @media(max-width:820px){#main{flex-direction:column}#stage{flex:none;height:42vh}#side{width:auto;flex:1;border-left:0;border-top:1px solid var(--line)}#bar .rn b{max-width:30vw}}
 @media(max-width:520px){#bar .rn{display:none}}
 /* a game played here that asks for room (module.wide: Secret Hitler): the game gets two thirds, the cameras one third */
+/* a game round a table (module.seated): the table and its cameras get most of the screen, the controls a column beside it (phones: under it) */
+#tbl{position:absolute;inset:10px;pointer-events:none;isolation:isolate}body.round #turnBan{display:none!important}#tbl button{pointer-events:auto}#tbl:empty{display:none}body.round #stage{background:var(--gnd)}body.round #side{width:clamp(330px,30vw,440px)}
 body.wide #side{width:66.667%}body.wide #pGame{container-type:inline-size}
-@media(max-width:820px){body.wide #side{width:auto}body.wide #stage{height:38vh;height:38dvh}body.wide:not(.host) #tabs{display:none}body.wide #toast{bottom:auto;top:calc(52px + env(safe-area-inset-top))}} /* players have only the one tab: no need to show it */
+@media(max-width:820px){body.wide #side{width:auto}body.wide #stage{height:38vh;height:38dvh}body.round #side{width:auto}body.round #stage{height:54vh;height:54dvh}#tbl .cap{display:none}#tbl{inset:4px}body.round:not(.host) #tabs{display:none}body.round #toast{bottom:auto;top:calc(52px + env(safe-area-inset-top))}body.wide:not(.host) #tabs{display:none}body.wide #toast{bottom:auto;top:calc(52px + env(safe-area-inset-top))}} /* players have only the one tab: no need to show it */
 .tabs{display:flex;gap:4px;padding:8px 10px 0;border-bottom:1px solid var(--line)}
 .tabs button{border:0;background:none;color:var(--dim);font-weight:700;padding:9px 12px;border-bottom:2px solid transparent;cursor:pointer;position:relative}
 .tabs button.on{color:var(--ink);border-bottom-color:var(--amber)}
@@ -169,7 +171,7 @@ body.wide #side{width:66.667%}body.wide #pGame{container-type:inline-size}
  <button class=tb id=bMore title="Settings">⋯</button>
 </div>
 <div id=main>
- <div id=stage><div id=cams></div>
+ <div id=stage><div id=tbl></div><div id=cams></div>
   <div id=turnBan hidden><span>🎲 Your turn on BGA</span><button class="btn sm" id=turnGo>Go to BGA</button></div>
   <div id=liveBar hidden><span></span><button class="btn sm" id=liveBack hidden>Back to the stream</button></div></div>
  <div id=side>
@@ -466,6 +468,7 @@ function render(){
   if(phase!=='game'||!mine())return;
   const g=$('#cams'),keepIds=new Set(),act2=activeIds(),m=mine();
   document.body.classList.toggle('wide',GAME_KIT.wide(GUI(),S));
+  const rd=roundIds();document.body.classList.toggle('round',!!rd);GAME_KIT.dress($('#stage'),rd?GUI().look:null);
   const go=GUI()&&GUI().order?GUI().order(S,S.table):null; // a game where the cameras show the turn order (Secret Hitler)
   const list=[...people()].sort((a,b)=>(a.away-b.away)||(go?go(a)-go(b):0));
   els=list.map(p=>{
@@ -478,7 +481,7 @@ function render(){
     {const o=d.querySelector('.ord');if(!o){d.querySelector('.tag').insertAdjacentHTML('beforebegin','<div class=ord></div>')}const n=gt&&gt.num||'';d.querySelector('.ord').textContent=n;d.querySelector('.ord').hidden=!n}
     d.querySelector('.tag').innerHTML=`<span class=nm>${esc(p.name)}${p.role!=='player'?(S.scene==='hosts'?'<em class="h air">🎙 LIVE</em>':'<em class=h>HOST</em>'):''}${isMe?'<em>YOU</em>':''}${muted?'🔇':'<span class=eq><i></i><i></i><i></i></span>'}</span>${seat&&nameKey(seat.bgaName)!==nameKey(p.name)?`<span class=bga>${esc(seat.bgaName)}</span>`:''}${seat&&seat.role==='spymasters'?'<span class=bga>Spymaster</span>':''}${gt?gt.tags.map(x=>'<span class=bga>'+esc(x)+'</span>').join(''):''}${!isMe&&volOf(p.id)!==1?'<span class=bga>'+(volOf(p.id)?'🔉 '+Math.round(volOf(p.id)*100)+'%':'🔇 muted by you')+'</span>':''}${p.away?'<span class=bga>not playing</span>':''}${!p.on&&!isMe?'<span class=bga>offline</span>':''}`;
     GAME_KIT.card(d,gt&&gt.card); // e.g. a vote card in the corner
-    d.classList.toggle('air',S.scene==='hosts'&&isHostP(p));d.classList.toggle('apart',apart(p));d.classList.toggle('shh',S.scene!=='hosts'&&silent(p));
+    d.classList.toggle('air',S.scene==='hosts'&&isHostP(p));d.classList.toggle('apart',apart(p));d.classList.toggle('doze',!!(gt&&gt.doze));d.classList.toggle('shh',S.scene!=='hosts'&&silent(p)&&!(gt&&gt.lit));
     source(d,p,isMe);if(!isMe&&d._ms)applyVol(d,p.id);return d;
   });
   for(const k in cams)if(!keepIds.has(k)){cams[k].remove();delete cams[k];voice.unwatch(k)}
@@ -645,9 +648,18 @@ function grid(list,X,Y,W,H,G){
   const n=list.length;if(!n)return;const{w,h,rows}=pack(W,H,n,G,BAND());let y=Y+(H-(rows.length*h+G*(rows.length-1)))/2;
   rows.forEach(r=>{let x=X+(W-(r.length*w+G*(r.length-1)))/2;r.forEach(i=>{Object.assign(list[i].style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});x+=w+G});y+=h+G});
 }
+const roundIds=()=>{const g=S&&GUI();return g&&g.seated&&g.seated(S)||null}; // who sits at the table, clockwise, in a game with one (GAME_KIT.seats)
 // Codenames: Red team on the left, Blue on the right, people without a team along the bottom
 function layout(){
   const g=$('#cams'),W=g.clientWidth,H=g.clientHeight,G=BAND()?4:8,n=els.length;if(!n||!W||!H)return;
+  const rd=roundIds(),tb=$('#tbl');
+  if(rd){ // round a table, you at the bottom; anybody who isn't at it in a row above
+    const m=mine(),at=rd.indexOf(m&&m.id),ids=at>0?[...rd.slice(at),...rd.slice(0,at)]:rd,rest=els.filter(d=>!ids.some(i=>cams[i]===d)),rh=rest.length?Math.min(72,H*.14):0,geo=GAME_KIT.seats(W,H-(rh?rh+G:0),ids,{a:BAND()?1.25:1.5,band:BAND(),gap:G,max:300});
+    if(rh)grid(rest,0,0,W,rh,G);
+    ids.forEach(i=>{const d=cams[i],s=geo.at[i];if(d)Object.assign(d.style,{left:s.x+'px',top:s.y+(rh?rh+G:0)+'px',width:geo.tw+'px',height:geo.th+'px'})});
+    tb.style.top=rh?(BAND()?4:10)+rh+G+'px':'';return GUI().table(tb,S,{me:m,host:amHost()},geo);
+  }
+  if(tb._html){tb.innerHTML='';tb._html=''}
   if(!CN())return grid(els,0,0,W,H,G);
   const ids=Object.keys(cams),by=t=>els.filter(d=>{const id=ids.find(k=>cams[k]===d);return(teamOf(id)||'none')===t}),red=by('red'),blue=by('blue'),none=by('none');
   if(!red.length&&!blue.length)return grid(els,0,0,W,H,G);

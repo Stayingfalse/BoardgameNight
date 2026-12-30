@@ -114,6 +114,11 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   A locked Hues token can be moved while others are still placing. Wavelength teams: two of the team have to agree before the dial locks (`g.agreed`; moving it asks again; one is enough when nobody else is guessing).
   **Two Rooms, what the stream hears**: `g.listen` `auto` (default: one room at a time, turns of about 30 s, `g.ear`/`g.hop`), a room or `both`, switched by hosts under the game. `data.listen` is what's heard now.
   Articulate's **Feels Bad** (`review` phase): `g.snap` is the turn as it was when the clock stopped; a host sets the words that count (`count`, `done`) and the turn is landed again from there.
+  **Round a table** (`seats(c)` + `table(c, G)` in a page module, `K.seats` does the sums): the cameras are the seats, clockwise, you at the bottom; `#tbl` in room.html (`body.round`) and the `rd` branch of
+  `layout()` in overlay.html. The table is drawn under the cameras, so an arm slides out from behind one. Test: `test/play-table.mjs`.
+  **Cheese Thief** (`play/cheesethief.js`): night of 6 equal hours (`g.auto`: the paw goes by itself before the hour ends, so the length of an hour gives nothing away); a sleeper's page shows only a moon and hears nobody,
+  those awake together see each other (`hears`, `silent`); the reveal is 21 s of css delays from `d.endsAt` (`story`, `arm`). Points are ours, the rest is the published rules.
+  **That's Not a Hat** (`play/thatsnotahat.js`): claims are said aloud; after a no, anybody taps whether it was what the giver said (7 s to correct). Pictures: `assets/thatsnotahat-cards.svg` (Fluent Emoji, MIT, licence beside it).
 - `secrethitler.js`: Secret Hitler on our copy of Secret Hitler Online (`secret-hitler/`, its own container). `newLobby()` (`GET /new-lobby`),
   `watch(code)` follows `/spectate?lobby=` (public data only, see below) → `info.sh` = `{state, last, president, chancellor, lastPresident,
   lastChancellor, target, liberal, fascist, tracker, trackerUp, draw, discard, lastPolicy, veto, votes (after a vote), voted, dead[],
