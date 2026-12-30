@@ -16,6 +16,7 @@ All played in the room (`docs/GAMES.md`), picked from tiles by the host. Names a
 | **A Fake Artist Goes to New York** | 4–10 | New | Everyone draws one line on the same live canvas; one of them doesn't know what it is |
 | **Cheese Thief** | 4–8 | Asked for | Cameras round a kitchen table; everyone sleeps, and a paw comes out and takes the cheese |
 | **That's Not a Hat** | 3–8 | Asked for | Cameras round a table; face-down gifts slide from neighbour to neighbour while you bluff |
+| **Skull** | 3–8 | Asked for | Cameras round a table; discs pile up face down in front of everyone, and the highest bidder turns them over one by one |
 
 All twelve are built (December 2026).
 

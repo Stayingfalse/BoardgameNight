@@ -130,6 +130,8 @@
     chime: i => { for (let k = 0; k < Math.max(1, i); k++) { tone('sine', 523, k * .42, 1.1, .8); tone('sine', 1319, k * .42, .5, .22); } }, // a clock striking i
     knock: () => { for (const at of [0, .28]) { tone('triangle', 165, at, .16, 1); tone('sine', 98, at, .2, .9); } },
     morning: () => { [523, 659, 784, 1047].forEach((hz, k) => { tone('sine', hz, k * .16, .9, .8); tone('triangle', hz * 2, k * .16, .3, .15); }); },
+    flip: () => { tone('triangle', 520, 0, .05, .7); tone('triangle', 260, .05, .09, .8); },
+    skull: () => { tone('sine', 73, 0, 1.1, 1); tone('sawtooth', 110, 0, .7, .5, 700); tone('sawtooth', 116.5, 0, .7, .5, 700); tone('sawtooth', 78, .22, .9, .5, 600); },
     slide: () => { for (let k = 0; k < 7; k++) tone('triangle', 300 + k * 55, k * .035, .06, .3); },
     grab: () => { tone('triangle', 220, 0, .1, .8); tone('triangle', 660, .1, .12, .7); tone('triangle', 990, .2, .25, .6); },
     no: () => { for (const at of [0, .17]) { tone('square', 131, at, .13, .6, 1100); tone('square', 139, at, .13, .6, 1100); } },

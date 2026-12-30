@@ -121,6 +121,9 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   **Cheese Thief** (`play/cheesethief.js`): night of 6 equal hours (`g.auto`: the paw goes by itself before the hour ends, so the length of an hour gives nothing away); a sleeper's page shows only a moon and hears nobody,
   those awake together see each other (`hears`, `silent`); `opts.night` `dark` (default: `tile().cover` hides sleepers' cameras completely, feeds keep running) or `eyes` (everyone in view, 16 s hours called by the narrator; `knock` = the thief picks helpers, `morning`); each night opens with 12 s of `notice` (what happens, and that viewers still see and hear everyone); the reveal is 21 s of css delays from `d.endsAt` (`story`, `arm`). Points are ours, the rest is the published rules.
   **That's Not a Hat** (`play/thatsnotahat.js`): claims are said aloud; after a no, anybody taps whether it was what the giver said (7 s to correct). Pictures: `assets/thatsnotahat-cards.svg` (Fluent Emoji, MIT, licence beside it).
+  **Skull** (`play/skull.js`): the published rules, up to 8 players (the box says 6). Nothing in `data` says which disc is which: `pile[id]` is only a count, a disc's key on the page is round + seat + place, and
+  the disc somebody loses is only in their own `my.lost` (and `stream`). The first disc is laid by everybody at once and can be changed until the last one is down. Your own discs turn over by themselves (1.5 s apart); others' by tapping the pile on the table or a button.
+  Somebody in the round leaves: the round starts again. `table()` looks for room between cameras and mats for the found roses and the words (`place`, `words`), so nothing overlaps from 3 to 8 seats. Sounds `flip`, `skull`. All pictures are ours, drawn in the page module.
 - `secrethitler.js`: Secret Hitler on our copy of Secret Hitler Online (`secret-hitler/`, its own container). `newLobby()` (`GET /new-lobby`),
   `watch(code)` follows `/spectate?lobby=` (public data only, see below) → `info.sh` = `{state, last, president, chancellor, lastPresident,
   lastChancellor, target, liberal, fascist, tracker, trackerUp, draw, discard, lastPolicy, veto, votes (after a vote), voted, dead[],
@@ -331,6 +334,7 @@ window (a spare BGA account); OBS keeps the cookie between restarts. Done turns 
 - Camera/microphone turned off stays off after a reload (`bgn.media.<CODE>` in localStorage, 12 hours; `setMedia`, `applyMedia` in room.html); the setup screen says so and offers to turn it on.
 - Room codes are 3–20 characters (named rooms), not always 6: a pattern for `/r/CODE/...` paths must allow that (pictures in named rooms
   were shown as initials because `faceHTML` only took 6).
+- Round a table, `#cams` lies over `#tbl`: it lets taps through (`body.round #cams{pointer-events:none}`, cameras themselves don't). Before that, buttons drawn on the table couldn't be tapped.
 - Don't declare page globals named like window properties (`top`, `name`, `status`, `open`, `close`).
 - A CSS `display` overrides `hidden`: `[hidden]{display:none!important}` is in app.css.
 - The Game tab re-renders when state changes; it keeps a half-typed link in `#hLink`. The Stream tab doesn't redraw while a text box or slider in it has focus.
