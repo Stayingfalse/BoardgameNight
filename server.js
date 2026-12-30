@@ -97,7 +97,7 @@ const isHost = p => p && (p.role === 'owner' || p.role === 'host');
 const GAMES_ON = games.list.filter(g => g.enabled).map(g => ({ kind: g.kind, name: g.name, home: g.home || '', ...(g.native ? { native: true, hint: g.hint } : {}) })); // which game modules the pages may offer
 // a module with secret: true (Secret Hitler: knowing the lobby and a name lets anyone in as that player) keeps its room code out of the
 // public state (the overlay and anyone with the room link read it); people in the room get it from /act shJoin
-const pubTable = t => { const m = t && modOf(t); return m && m.secret ? { ...t, id: m.prefix, url: '' } : t; };
+const pubTable = t => { const m = t && modOf(t); return m && m.secret ? { ...t, id: m.prefix, url: '' } : m && m.pub ? { ...t, [m.data]: m.pub(t[m.data]) } : t; };
 const pub = R => ({ ...R.s, priv: undefined, kept: undefined, now: Date.now(), table: pubTable(R.s.table), gm: GAMES_ON, people: R.s.people.map(({ key, ...p }) => ({ ...p, on: isOn(R, key) })), store: store.ok ? (store.warn ? { warn: store.warn } : {}) : { err: store.err } });
 const sse = (r, ev, data) => r.write(`event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`);
 const send = (R, ev, data) => R.clients.forEach(r => sse(r, ev, data));
@@ -106,7 +106,9 @@ const sendTo = (R, k, ev, data) => R.clients.forEach(r => { if (r.key === k) sse
 // so a page never shows a new state with an old secret. Nobody else gets anything, and /state never has it.
 const native = R => { const m = R.s.table && modOf(R.s.table); return m && m.native && R.s.priv ? m.rules : null; };
 function myPart(R, r) {
-  const g = native(R); if (!g) return null;
+  const g = native(R), t = R.s.table, mod = t && modOf(t);
+  if (mod && mod.manual) return r.stream ? mod.stream(t[mod.data]) : personBy(R, r.key) ? mod.mine(t[mod.data]) : null; // Game.City: the room code
+  if (!g) return null;
   if (r.stream) return g.stream(R.s.priv);
   const p = personBy(R, r.key); return p ? g.mine(R.s.priv, p.id) : null;
 }
@@ -328,6 +330,7 @@ function hostAct(R, me, b) {
     case 'finish': { // record the table by hand (the watcher couldn't read the result, or the host wants it now)
       if (!s.table) return 'No table'; if (s.table.ended) return 'This game is already in tonight\'s list';
       if (native(R)) return playMove(R, me, { move: 'end' }); // its own scores
+      if (modOf(s.table) && modOf(s.table).manual) return 'Add the result in the Game tab'; // several games in one lobby
       const mod = modOf(s.table), team = mod && mod.teams.includes(b.team) ? b.team : null;
       if (team) s.table[mod.data] = Object.assign({}, s.table[mod.data], { winner: team });
       record(R, null, team ? s.seats.filter(x => x.team === team).map(x => x.bgaId) : Array.isArray(b.winners) ? b.winners.map(String) : []); break;
@@ -448,6 +451,14 @@ async function newShGame(R) {
   if (!rooms.has(R.s.code)) return 'Room closed';
   moduleTable(R, mod, lobby); return null;
 }
+// Game.City: a host signs in on their own page and opens a lobby there (gamecity.js)
+function gcNew(R, me) { const mod = games.byKind('gamecity'); moduleTable(R, mod, Date.now().toString(36)); Object.assign(R.s.table, { status: 'recruiting', turns: 'off', gc: mod.fresh(me.id) }); }
+function gcAct(R, me, b) {
+  const s = R.s, t = s.table, mod = t && modOf(t); if (!mod || !mod.manual) return 'Game.City isn\'t open any more';
+  const was = t.status, e = mod.act({ t, s, me, isHost: isHost(me), on: id => { const p = s.people.find(x => x.id === id); return !!p && isOn(R, p.key); } }, b); if (e) return e;
+  if (t.status === 'playing' && was !== 'playing' && s.auto.game && s.scene === 'break') s.scene = 'game';
+  commit(R); return null;
+}
 async function setTable(R, url) {
   const s = R.s;
   const links = bga.linksIn(url); // the pasted text and the links in it (BGA's share button adds "Play X for free with me:")
@@ -458,7 +469,7 @@ async function setTable(R, url) {
     moduleTable(R, mod, room); return null;
   }
   let link = null; for (const l of links) if ((link = await bga.resolveLink(l)) && link.id) break;
-  if (!link || !link.id) return "That isn't a Board Game Arena table" + games.list.filter(g => g.enabled && !g.native).map(g => ', ' + g.name).join('').replace(/, ([^,]+)$/, ' or $1') + " link. Copy the link from the table's page on BGA (it has table= and a number), or the room link from codenames.game" + (games.byKind('secrethitler').enabled ? ', or the lobby link from Secret Hitler (it has ?lobby=)' : '') + '.';
+  if (!link || !link.id) return "That isn't a Board Game Arena table" + games.list.filter(g => g.enabled && !g.inApp || g.kind === 'secrethitler' && g.enabled).map(g => ', ' + g.name).join('').replace(/, ([^,]+)$/, ' or $1') + " link. Copy the link from the table's page on BGA (it has table= and a number), or the room link from codenames.game" + (games.byKind('secrethitler').enabled ? ', or the lobby link from Secret Hitler (it has ?lobby=)' : '') + '.';
   if (!rooms.has(s.code)) return 'Room closed';
   if (s.table && s.table.id === link.id) { bga.refresh(link.id); return null; }
   const done = s.games.find(g => g.tableId === link.id);
@@ -472,7 +483,7 @@ async function setTable(R, url) {
 // ---- player actions (any person in the room, by their key)
 // the lobby code and the name this person plays under (unique, 12 letters at most: the game server's limit). Only for people in the room.
 function shJoin(R, me) {
-  const s = R.s, t = s.table, mod = modOf(t); if (!mod || !mod.inApp || mod.native) return 'No Secret Hitler game in this room';
+  const s = R.s, t = s.table, mod = modOf(t); if (!mod || !mod.inApp || mod.native || mod.manual) return 'No Secret Hitler game in this room';
   t.names = t.names || {};
   if (!t.names[me.id]) {
     const taken = new Set(Object.entries(t.names).filter(([id]) => id !== me.id).map(([, n]) => n.toLowerCase()));
@@ -690,11 +701,13 @@ const server = http.createServer(async (req, res) => {
     if (!me) return fail(res, 'Not in this room', 403);
     if (rest === '/act' && b.action === 'shJoin') { const r = shJoin(R, me); return typeof r === 'string' ? fail(res, r, 409) : json(res, r); }
     if (rest === '/act' && b.action === 'play') { const e = playMove(R, me, b); return e ? fail(res, e, 409) : json(res, { ok: true }); }
+    if (rest === '/act' && /^gc[A-Z]/.test(b.action)) { const e = gcAct(R, me, b); return e ? fail(res, e, 409) : json(res, { ok: true }); }
     if (rest === '/act') { const e = playerAct(R, me, b); return e ? fail(res, e, 409) : json(res, { ok: true }); }
     if (rest === '/host') {
       if (!isHost(me)) return fail(res, 'Only hosts can do that', 403);
       if (b.action === 'table') { const e = await setTable(R, String(b.url || '').slice(0, 500)); return e ? fail(res, e) : json(res, { ok: true }); }
       if (b.action === 'shNew') { const e = await newShGame(R); return e ? fail(res, e, 409) : json(res, { ok: true }); }
+      if (b.action === 'gcNew') { gcNew(R, me); return json(res, { ok: true }); }
       if (b.action === 'playNew') { const e = playNew(R, String(b.kind), me); return e ? fail(res, e, 409) : json(res, { ok: true }); }
       if (b.action === 'summary') return json(res, { room: s.name, code: disp(s), created: s.created, people: s.people.map(p => p.name), games: s.games });
       const e = hostAct(R, me, b);
