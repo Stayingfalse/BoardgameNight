@@ -93,7 +93,7 @@ Drawing is html strings, patched into the page: only what differs changes, so ty
 
 ## Round a table: `seats(c)` and `table(c, G)`
 
-For games where it matters who sits next to whom (Cheese Thief, That's Not a Hat, Skull, Liar's Dice). `seats(c)` = the ids at the table, clockwise: each one's left-hand neighbour comes next. The cameras then
+For games where it matters who sits next to whom (Cheese Thief, That's Not a Hat, Skull, Liar's Dice, One Night Werewolf). `seats(c)` = the ids at the table, clockwise: each one's left-hand neighbour comes next. The cameras then
 stand round the table on the room page (you at the bottom) and on the overlay, and everybody else goes in a small row above. `table(c, G)` → html drawn **under** the cameras, so something can slide out from
 behind one; it's also the overlay's board (give `board: () => ''`). Its children are placed by `left`/`top` in px, sized in `em` (`G.u` px).
 

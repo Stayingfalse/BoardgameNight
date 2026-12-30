@@ -126,7 +126,7 @@
       [`<div class=gtcards><div>${paw('grab')}</div><div>${cheese}</div></div>`, 'The thief takes the cheese', 'At their own hour, in front of anybody who\'s awake. With 5 or more players the thief can end up with helpers, so look at your card again in the morning.'],
       [K.demo.talk('I woke at 2. The cheese was still there.', ['Funny, so did I…', 1]), 'Morning: who was it?', 'Talk, accuse and lie. Then everyone points at once. Most votes on the thief: the sleepyheads win. Otherwise the thief does.'],
     ],
-    after(el, c) { if (el._ct) return; el._ct = 1; el.addEventListener('click', e => { const o = e.target.closest('[data-ctopen]'), s = e.target.closest('[data-ctshut]'); if (o || s) { L.open = !!o; redraw(c); } }); },
+    after(el, c) { L.c = c; if (el._ct) return; el._ct = 1; el.addEventListener('click', e => { const o = e.target.closest('[data-ctopen]'), s = e.target.closest('[data-ctshut]'); if (o || s) { L.open = !!o; redraw(L.c); } }); },
     status: c => ({ cards: 'Looking at cards', night: 'Night', hands: 'Night', day: 'Who took the cheese?', vote: 'Voting' })[c.d.phase] || 'Cheese Thief', turn: c => c.d.phase === 'cards' ? 'Look at your card' : 'Point at the thief',
     tile(c, id) {
       const w = watch(c), d = c.d, r = w || (d.phase === 'scores' ? d.last : null), m = me(c); if (!d.cast.includes(id) && !['reveal', 'scores'].includes(d.phase)) return { tags: ['Next round'] };
