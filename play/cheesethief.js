@@ -4,7 +4,7 @@
 // Who is awake, the dice, the roles and the theft are only in mine() and, for viewers, stream() until the reveal. data() at night says nothing but the hour.
 'use strict';
 const { game, pick, shuffle, playing, inIt, rank, hold } = require('./_kit');
-const MIN = 4, FEW = 3, CARDS_MS = 40e3, LOOKED_MS = 3e3, DUSK_MS = 5e3, HOUR_MS = 9e3, PAW_MS = 3500, HANDS_MS = 15e3, VOTE_MS = 45e3, REVEAL_MS = 21e3;
+const MIN = 4, FEW = 3, CARDS_MS = 40e3, LOOKED_MS = 3e3, DUSK_MS = 5e3, HOUR_MS = 9e3, EYES_MS = 13e3 /* eyes closed: time to count the chimes and look up */, PAW_MS = 3500, HANDS_MS = 15e3, VOTE_MS = 45e3, REVEAL_MS = 21e3;
 const SLEEPY = 1, THIEF = 2, MOUSE = 3; // points: each sleepyhead when the thief is caught / the thief and each helper / the Fall Mouse
 
 // cast: ids dealt into this round, in the order they sit. People who join later watch until the next one.
@@ -30,7 +30,7 @@ function abandon(g, why) { Object.assign(g, blank(), { phase: 'scores', dropped:
 const allLooked = (g, now) => { if (here(g).every(id => g.looked.includes(id))) g.endsAt = Math.min(g.endsAt, now + LOOKED_MS); };
 // an hour strikes: whoever wakes sees who else is up, and whether the cheese is still there
 function strike(g, now) {
-  g.hour++; g.endsAt = now + HOUR_MS; const l = wakes(g);
+  g.hour++; g.endsAt = now + (g.opts.night === 'eyes' ? EYES_MS : HOUR_MS); const l = wakes(g);
   g.auto = l.includes(g.thief) && !g.stolen && Math.max(...g.wake[g.thief]) === g.hour ? g.endsAt - PAW_MS : null; // if the thief doesn't reach for it, the paw goes out by itself. An hour never lasts longer for it: that would tell
   for (const id of l) g.notes[id].push({ h: g.hour, with: l.filter(x => x !== id), gone: !!g.stolen });
 }
@@ -70,6 +70,7 @@ module.exports = game({
   options: [
     { key: 'min', label: 'Time to talk', def: 5, values: [[3, '3 minutes'], [5, '5 minutes'], [8, '8 minutes'], [0, 'No limit']] },
     { key: 'mouse', label: 'Fall Mouse', help: 'With 6 or more players. One sleepyhead wins alone by getting the most votes.', def: false, values: [[false, 'Off'], [true, 'On']] },
+    { key: 'night', label: 'At night', help: 'Eyes closed: everybody stays in view, really shuts their eyes, and counts the clock\'s chimes. Everyone needs their sound on.', def: 'dark', values: [['dark', 'Screens go dark'], ['eyes', 'Eyes closed']] },
     { key: 'rounds', label: 'Rounds', def: 3, values: [[1, '1'], [3, '3'], [5, '5'], [0, 'Until a host stops']] },
     { key: 'air', stream: true, label: 'Viewers see', help: 'The night is played back for everyone at the end of the round either way.', def: 'all', values: [['all', 'The whole night, theft included'], ['none', 'Only what everyone sees']] },
   ],

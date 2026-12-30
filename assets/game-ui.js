@@ -100,7 +100,7 @@
 .gkpost .gkteams{width:88%;gap:1em}.gkpost .gkteam{padding:.8em 1em 1em;gap:.6em}.gkpost .gkteam>b{font-size:2em;margin:-.4em -.5em 0}.gkpost .gkteam span{font-size:1.5em;font-weight:600;line-height:1.25}
 .gkt{position:absolute;inset:0;font-family:var(--font);color:var(--ink);line-height:1.2}.gkt>*{position:absolute}.gkt .cap{transform:translate(-50%,-50%);text-align:center;font:var(--dispw,700) 2em/1.12 var(--disp,inherit);text-wrap:balance}
 .cam.doze video,.cam.doze .face{filter:brightness(.28) saturate(.5)}.cam.doze{opacity:.75}
-.cam.shh{opacity:.55}.cam.apart video,.cam.apart .face{filter:blur(22px) brightness(.45)}`;
+.cam.dark video,.cam.dark .face{visibility:hidden}.cam.dark{background:var(--bg2,#24407c) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M66 8A44 44 0 1 0 92 70 36 36 0 0 1 66 8Z' fill='%23ffe9a8'/%3E%3C/svg%3E") center 42%/auto 34% no-repeat}.cam.dark::after,.cam.dark .tag .eq{display:none!important}.cam.shh{opacity:.55}.cam.apart video,.cam.apart .face{filter:blur(22px) brightness(.45)}`;
   // ---- the look of a game (def.look): the colours, the lettering and the scene behind everything on stream. One set for the room page and the overlay.
   // {gnd, ink, dim, bg2 (a surface), bg3 (a small one), line, accent, on (text on the accent), green, red, gain (points won) and low (a clock running out) where green or red can't be read on gnd, font: [name, file in assets/fonts, weight], scene(portrait) → svg}
   // a scene covers the whole stream: draw(W, H) → svg shapes, 1920×1080 or 1080×1920. Keep the middle calm: the board is on top of it
@@ -128,6 +128,8 @@
     buzz: i => { const hz = [262, 392, 330, 494][i % 4] || 262; tone('sawtooth', hz, 0, .5, .5, 2400); tone('sawtooth', hz * 1.012, 0, .5, .5, 2400); }, // each team its own pitch
     yes: () => { tone('sine', 1175, 0, .25, .8); tone('sine', 1568, .1, .8, 1); tone('sine', 3136, .1, .4, .25); },
     chime: i => { for (let k = 0; k < Math.max(1, i); k++) { tone('sine', 523, k * .42, 1.1, .8); tone('sine', 1319, k * .42, .5, .22); } }, // a clock striking i
+    knock: () => { for (const at of [0, .28]) { tone('triangle', 165, at, .16, 1); tone('sine', 98, at, .2, .9); } },
+    morning: () => { [523, 659, 784, 1047].forEach((hz, k) => { tone('sine', hz, k * .16, .9, .8); tone('triangle', hz * 2, k * .16, .3, .15); }); },
     slide: () => { for (let k = 0; k < 7; k++) tone('triangle', 300 + k * 55, k * .035, .06, .3); },
     grab: () => { tone('triangle', 220, 0, .1, .8); tone('triangle', 660, .1, .12, .7); tone('triangle', 990, .2, .25, .6); },
     no: () => { for (const at of [0, .17]) { tone('square', 131, at, .13, .6, 1100); tone('square', 139, at, .13, .6, 1100); } },

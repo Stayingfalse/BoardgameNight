@@ -67,7 +67,7 @@ Wrap the file in `(function () { … })();`. The kit draws the setup screen, hos
 | `after(el, c)` | After each draw, room and overlay: wire canvases, drags. Mark once (`el._wired`) |
 | `hostTools(c)` → html | Extra host buttons |
 | `status(c)`, `turn(c)` | Short text for the chip; what to do on your turn |
-| `tile(c, id)` | `{tags: ['Mayor'], num, card, doze, lit}` on a camera. `doze`: dimmed, asleep (overlay). `lit`: this person isn't muted-looking even if `silent`. `card`: `{back: true, label, color, ink}` face down or `{src, alt}` |
+| `tile(c, id)` | `{tags: ['Mayor'], num, card, doze, lit}` on a camera. `doze`: dimmed, asleep (overlay). `cover`: while `hears` is false, a moon covers the camera completely instead of a blur (room page). `lit`: this person isn't muted-looking even if `silent`. `card`: `{back: true, label, color, ink}` face down or `{src, alt}` |
 | `over(c)`, `overBoard(c)` | Extra html on the result (who was who) |
 | `winText(k)` | `'The town wins'` |
 | `order(c, id)` | Number to sort the cameras by, in the room and on the stream |
@@ -99,7 +99,7 @@ behind one; it's also the overlay's board (give `board: () => ''`). Its children
 `G`: `ids`, `at[id]` = `{x, y, cx, cy (the camera), sx, sy (the place in front of it), ux, uy (towards the middle), a (that in degrees)}`, `tw`, `th` (a camera), `box` (the table), `W`, `H`, `cx`, `cy`, `tall`,
 `small` (little room: leave out what isn't needed), `mid` (where the thing in the middle goes), `say` (`{x, y, y2, w}`: where words go; class `cap`). Captions are hidden on phones, where the Game tab is right under the table.
 Give moving things a `data-k` and a css transition on `left, top`: they slide when their place changes. `data-m` buttons on the table work (`pointer-events` are on for buttons).
-What a page may draw follows what it knows: on the room page use `my`, never more. Sounds for tables: `['slide']`, `['grab']`, `['chime', strikes]`. Both files have a test together in `test/play-table.mjs`.
+What a page may draw follows what it knows: on the room page use `my`, never more. Sounds for tables: `['slide']`, `['grab']`, `['chime', strikes]`, `['knock']`, `['morning']`. Both files have a test together in `test/play-table.mjs`.
 
 ## The look: `look: {...}`
 
