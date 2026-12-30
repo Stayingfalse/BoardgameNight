@@ -6,13 +6,13 @@ import { createRequire } from 'module'; import fs from 'fs'; import path from 'p
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.join(HERE, '..');
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 let B = process.env.APP || '';
-// its own server on a free port with its own data folder, unless APP names one. Returns stop(). restart() keeps the data.
+// its own server on a free port (below 32768: above it the system gives ports to browsers) with its own data folder, unless APP names one. Returns stop(). restart() keeps the data.
 export async function server(env = {}) {
   if (process.env.APP) return { stop() {}, base: B };
-  const port = 20000 + Math.floor(Math.random() * 20000), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bgn-play-')); B = 'http://127.0.0.1:' + port; let p;
+  const port = 10000 + Math.floor(Math.random() * 20000), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bgn-play-')); B = 'http://127.0.0.1:' + port; let p;
   const go = async () => {
     p = spawn('node', ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: port, HOST: '127.0.0.1', DATA_DIR: dir, MAX_ROOMS_PER_IP: '100', BREAK_DELAY: '600', BGA_USERNAME: '', BGA_PASSWORD: '', ...env }, stdio: ['ignore', 'ignore', 'inherit'] });
-    for (let i = 0; i < 60; i++) { try { if ((await fetch(B + '/health')).ok) return; } catch {} await sleep(100); } throw new Error('server did not start');
+    for (let i = 0; i < 250; i++) { try { if ((await fetch(B + '/health')).ok) return; } catch {} await sleep(100); } throw new Error('server did not start');
   };
   const kill = () => new Promise(r => { p.once('exit', r); p.kill('SIGTERM'); });
   await go(); process.on('exit', () => { try { p.kill(); } catch {} });

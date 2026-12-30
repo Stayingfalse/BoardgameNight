@@ -4,7 +4,7 @@
 // Who is awake, the dice, the roles and the theft are only in mine() and, for viewers, stream() until the reveal. data() at night says nothing but the hour.
 'use strict';
 const { game, pick, shuffle, playing, inIt, rank, hold } = require('./_kit');
-const MIN = 4, FEW = 3, CARDS_MS = 40e3, LOOKED_MS = 3e3, DUSK_MS = 5e3, HOUR_MS = 9e3, EYES_MS = 13e3 /* eyes closed: time to count the chimes and look up */, PAW_MS = 3500, HANDS_MS = 15e3, VOTE_MS = 45e3, REVEAL_MS = 21e3;
+const MIN = 4, FEW = 3, CARDS_MS = 40e3, LOOKED_MS = 3e3, DUSK_MS = 12e3 /* time to read what's about to happen */, HOUR_MS = 9e3, EYES_MS = 13e3 /* eyes closed: time to count the chimes and look up */, PAW_MS = 3500, HANDS_MS = 15e3, VOTE_MS = 45e3, REVEAL_MS = 21e3;
 const SLEEPY = 1, THIEF = 2, MOUSE = 3; // points: each sleepyhead when the thief is caught / the thief and each helper / the Fall Mouse
 
 // cast: ids dealt into this round, in the order they sit. People who join later watch until the next one.
