@@ -65,7 +65,7 @@ test('leaving and joining in every phase', () => {
 test('out and back in the middle of your hour: you sleep through it', () => { const x = game(5, [1, 3, 3, 4, 5]); x.night(); x.hour(2); x.ok('b', 'out'); x.hour(3); x.ok('b', 'join'); assert.ok(C.stream(x.g)); assert.deepEqual(C.stream(x.g).awake, ['c']); assert.ok(!x.my('b').awake); x.no('b', 'peek', { id: 'c' }); });
 test('eyes closed: longer hours, all the same length, and still nothing for sleepers', () => {
   const x = game(6, [2, 1, 3, 4, 5, 6], { night: 'eyes' }); x.night(); const len = []; let h = 0, t = 0; x.until(() => { if (x.g.phase === 'night' && x.g.hour !== h) { if (h) len.push(x.now - t); h = x.g.hour; t = x.now; } return x.g.phase === 'hands'; });
-  assert.deepEqual([...new Set(len)], [13e3]); assert.equal(x.my('c').awake, undefined); assert.equal(C.view(x.g).data.opts.night, 'eyes'); assert.ok(!JSON.stringify(C.view(x.g)).includes('stolen'));
+  assert.deepEqual([...new Set(len)], [16e3]); assert.equal(x.my('c').awake, undefined); assert.equal(C.view(x.g).data.opts.night, 'eyes'); assert.ok(!JSON.stringify(C.view(x.g)).includes('stolen'));
 });
 test('rounds, points and the result', () => {
   const x = game(5, [1, 2, 3, 4, 5], { rounds: 1 }); x.night(); x.vote(); x.votes({ a: 'b', b: 'a', c: 'a', d: 'a', e: 'a' }); const f = C.view(x.g).data.found; assert.equal(f.thief, 'a'); assert.equal(f.stolen, 1); x.tick(); assert.equal(x.g.phase, 'over'); const r = C.view(x.g).result; assert.deepEqual(r.filter(p => p.rank === 1).map(p => p.id), ['b', 'c', 'd', 'e']); assert.equal(r[0].rank, 5);
