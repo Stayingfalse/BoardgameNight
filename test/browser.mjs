@@ -340,7 +340,8 @@ await ob.waitForFunction(() => true); for (let i = 0; i < 20 && !obsLog.some(x =
   ok(set && set[1].inputSettings.url === 'https://boardgamearena.com/account' && en && en[1].sceneItemEnabled === true, 'OBS: the BGA source shows the sign-in page: ' + JSON.stringify(obsLog.map(x => x[0]))); }
 ok((await host.textContent('#pStream')).includes('Interact'), 'host sees the sign-in steps'); await host.screenshot({ path: SHOTS + '/30-host-obs-login.png' });
 obsLog.length = 0; await host.click('#sLoginDone'); await host.waitForSelector('#sLogin');
-for (let i = 0; i < 20 && !obsLog.some(x => x[0] === 'SetSceneItemEnabled'); i++) await sleep(200);
+// the sync comes a moment before the new state, so the source may be set once more the old way first: wait for how it ends
+for (let i = 0; i < 40 && !(obsLog.filter(x => x[0] === 'SetSceneItemEnabled').at(-1)?.[1].sceneItemEnabled === false && obsLog.some(x => x[0] === 'PressInputPropertiesButton')); i++) await sleep(200);
 ok(obsLog.filter(x => x[0] === 'SetSceneItemEnabled').at(-1)?.[1].sceneItemEnabled === false && obsLog.some(x => x[0] === 'PressInputPropertiesButton'), 'Done: the BGA source goes back (hidden: no BGA table now) and reloads');
 for (const [n, p] of [['host', host], ['obs overlay', ob], ['phone', phone], ['overlay', ov], ['portrait', ovp], ['waiting overlay', ovw], ['named host', nh], ['create from link', nc]]) ok(!p.errs.length, n + ' page errors: ' + p.errs.join(' | '));
 await browser.close();

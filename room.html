@@ -190,6 +190,7 @@ body.wide #side{width:66.667%}body.wide #pGame{container-type:inline-size}
 <script src=/assets/cn-art.js></script>
 <script src=/assets/game-secrethitler.js></script>
 <script src=/assets/game-gamecity.js></script>
+<script src=/assets/game-party.js></script>
 <script src=/assets/play.js></script>
 <script>
 // Flow: welcome (name) -> camera/mic setup -> join (a key from the server) -> waiting room until a host lets you in -> the room.
@@ -207,8 +208,9 @@ if(fromHash){mineR={...mineR,key:fromHash};rooms[CODE]=mineR;keep('bgn.rooms',ro
 const saveMine=()=>{rooms=load('bgn.rooms',{});rooms[CODE]={...rooms[CODE],...mineR};keep('bgn.rooms',rooms)};
 let pic=load('bgn.pic','');const DEV='bgn.devices';
 const cams={},T={},MAXA=16/9,MINA=1;
+const gameWant=()=>GUI()&&GUI().want?GUI().want(S):[]; // a game's own streams (party games: the shared screen)
 let extraWant=()=>[],extraStream=null; // host.js previews join requests' cameras
-const vid=nmjVideo({role:'player',onStream:(sid,ms)=>{const d=tileOf(sid);if(d)showRemote(d,ms);else if(extraStream)extraStream(sid,ms)},onGone:sid=>{const d=tileOf(sid);if(d)showRemote(d,null);else if(extraStream)extraStream(sid,null)}});
+const vid=nmjVideo({role:'player',onStream:(sid,ms)=>{const d=tileOf(sid);if(d)showRemote(d,ms);else if(gameWant().includes(sid))GUI().media();else if(extraStream)extraStream(sid,ms)},onGone:sid=>{const d=tileOf(sid);if(d)showRemote(d,null);else{GUI()&&GUI().media&&GUI().media();extraStream&&extraStream(sid,null)}}});
 const people=()=>S?S.people:[];
 const tileOf=sid=>{const p=people().find(q=>q.sid===sid);return p&&cams[p.id]};
 const mine=()=>S&&me&&S.people.find(p=>p.key===undefined&&p.id===me.id);
@@ -409,7 +411,7 @@ $('#bMic').onclick=()=>setMedia(camOn,!micOn);
 $('#bCam').onclick=()=>{if(!hasCam()){setPhase('setup');openDevices();return}setMedia(!camOn,micOn)};
 const copyText=(t,label)=>navigator.clipboard.writeText(t).then(()=>toast('Copied',label||''),()=>prompt('Copy this:',t));
 $('#rCode').onclick=()=>copyText(location.origin+'/r/'+LINK,'Join link for '+SHOW);
-const unmute=()=>{$('#sound').hidden=true;document.querySelectorAll('.cam:not(.me) video').forEach(v=>{if(v.parentNode._boost||v.parentNode._hush)return;v.muted=false;v.play().catch(()=>{})});actx&&actx.resume().catch(()=>{})};
+const unmute=()=>{$('#sound').hidden=true;document.querySelectorAll('.cam:not(.me) video').forEach(v=>{if(v.parentNode._boost||v.parentNode._hush)return;v.muted=false;v.play().catch(()=>{})});GUI()&&GUI().unmute&&GUI().unmute();actx&&actx.resume().catch(()=>{})};
 $('#sound').onclick=unmute;onGesture(()=>{if(!$('#sound').hidden)unmute()});
 function toast(t,s,ms){const el=$('#toast');el.querySelector('.t').textContent=t||'';el.querySelector('.s').textContent=s||'';el.classList.add('on');clearTimeout(T.toast);T.toast=setTimeout(()=>el.classList.remove('on'),ms||4500)}
 // ⋯ menu: everyone gets settings, leaving, and a link to move to another device; hosts get more from host.js
@@ -480,7 +482,7 @@ function render(){
     source(d,p,isMe);if(!isMe&&d._ms)applyVol(d,p.id);return d;
   });
   for(const k in cams)if(!keepIds.has(k)){cams[k].remove();delete cams[k];voice.unwatch(k)}
-  vid.setWant([...people().filter(p=>p.id!==m.id).map(p=>p.sid),...extraWant()]);
+  vid.setWant([...people().filter(p=>p.id!==m.id).map(p=>p.sid),...gameWant(),...extraWant()]);
   drawChip();drawTurnBan();drawLive();drawGame();window.hostRender&&hostRender();layout();
 }
 function source(d,p,isMe){

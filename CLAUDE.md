@@ -29,6 +29,7 @@ BGA_USERNAME=botacct BGA_PASSWORD=pw SH_BASE=http://127.0.0.1:4040 SH_POLL_SCALE
 node test/api.mjs        # rooms, roles, lobby, table, claims, live turns over the fake websocket, finish, login wall, owner, close, admin
 node test/browser.mjs    # Playwright: start page, host, phone join, let in, table, claim, your turn, overlay scenes (SHOTS=dir for screenshots)
 node test/gamecity.mjs      # Game.City, over its own server, with a stand-in for its site
+node test/party.mjs         # Jackbox, Big Potato and others: sharing a screen, over its own server, with stand-ins for their sites and the window picker
 node test/play-server.mjs   # games played in the room, over its own server: secrets, restart, timers, leaving
 for f in test/play-*.mjs; do node $f; done   # every game's rules (play-lib.mjs is only helpers)
 ```
@@ -141,10 +142,25 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
 - `gamecity.js` + `assets/game-gamecity.js`: **Game.City** (TV party games, phones as controllers), test `test/gamecity.mjs` (own server, a stand-in for the site). A module with `manual: true`
   (no watcher; `pub`/`mine`/`stream` say who gets what). `POST host gcNew` makes the table, `table.gc` = `{host, tab, shared, air, screens[], max}`; the code is only in `my.code` (people in the room; the
   overlay once `air` is on, because the lobby shows its code and QR to viewers). `/act`: `gcScreen {on}` (anybody), `gcCode {code|link}`, `gcAir {on}`, `gcTab {on}`, `gcHost`, `gcResult {name, winners[]}` (hosts).
-  The host's page frames `game.city/lobby` (sign-in, then the lobby); everyone else frames `/connect?code=` (Game.City Connect: no account, 8 screens at most, so 7 people + the stream; the host's own lobby doesn't count; a
-  second open overlay takes another) and joins as a player with `/join?qrCode=` (8 players at most). Cross-origin: neither the frame's current address nor its scores can be read, so the host presses Copy Link there and
-  Paste and share here, and adds results by hand (several games per lobby). A frame that moves in the page or is redrawn reloads: each is made once (`setFrame`), and the overlay keeps it on the other scenes
-  (`keep: true`, so its sound goes on until a host takes it off the stream). Pages inside are drawn 1280×720 and scaled. Their terms: personal, non-commercial use. Not yet tried: a real game in the frame.
+  The host's page frames `game.city/lobby` (sign-in, then the lobby). Nothing opens for the others until they press Join: then `/connect?code=` (Game.City Connect: no account, 8 screens at most, so 7 people + the
+  stream; the host's own lobby doesn't count) with the controller `/join?qrCode=` beside it (`.duo`; they type their name there; 8 players at most). On a phone: the controller, the big screen on request; "I'll play on my
+  phone" = big screen only (`sessionStorage bgn.gc`: `play|both|tv`). Cross-origin: neither the frame's current address nor its scores can be read, so the host presses Copy Link there and Paste and share here, and adds
+  results by hand (several games per lobby). A frame that moves in the page or is redrawn reloads: each is made once (`setFrame`). Pages inside are drawn 1280×720 and scaled. Their terms: personal, non-commercial use.
+  **On stream**: OBS's "BGA table" source shows `/r/CODE/bga` = `tv.html` (every table that isn't BGA's gets this page: it listens as an overlay, shows Connect while `air` is on, and goes on to BGA when a table is
+  sent). OBS runs a source once however many scenes it's in, so both overlays share one Connect place. Inside OBS (`window.obsstudio`) it connects with `&tv=1` → `table.gc.tv`, and the overlays leave a window over it
+  (`.gcwin`; portrait always 16,840 1048×590). With `#obs=` the overlay sets the source to that address at 1920×1080, fitted with bounds. No such source after 6 s: each overlay frames Connect itself (one place each,
+  and it stays loaded on the other scenes: `keep: true`). Not yet tried: a real game in the frame, and the source in a real OBS.
+- `party.js` + `assets/game-party.js`: **party games shared from a host's screen**, test `test/party.mjs`. Three kinds with one code: `jackbox`, `bigpotato` and `party` (any other: a host types its name and join link, `psInfo {name, url}`;
+  a site that may be framed shows beside the game). `GAMES` in the page module says where players join, whether that site may be framed (`frame`), where the host opens it, and what the host reads first. Another well-known one = a line in `GAMES`, in `party.js`'s
+  list and in `PICK`. **Big Potato** (bigpotato.tv, Big Screen Games) refuses frames (`X-Frame-Options: DENY`): the host signs in on their own tab and shares that tab; Join opens `/join/` in a small window (a tab on phones). A pasted link is
+  checked by `joinLink` (https, a real host name), private (`my.join`: it may hold the room code), and framed with `sandbox` (it can't navigate our page), with a link to open it in its own window in case that site refuses frames.
+  In the picker they're under "Party games" with Game.City (`party: true` in `PICK`). The game runs on one host's computer; they press Share the game (`getDisplayMedia`, Chrome or Edge) and their page
+  sends that window and its sound with a second `nmjVideo` (`QUALITY`: OBS 1080p 3500 kbps, players 720p 1000 kbps, sound 96 kbps, whatever the cameras use; Meshcast if the room uses it). Everybody else gets it through the page's own
+  `vid`: a module's `want(S)` = extra stream ids to watch, `media()` = one started or stopped, `unmute()`. `table.ps` = `{host, shared, sound, air, vol}`; the stream id (`bgs…`, new for each share) is only in `my.sid`: people in the room, and
+  the overlay once `air` is on (the lobby shows its code). `/act`: `psShare {on, sid, sound}`, `psAir {on}`, `psVol {vol}` (on the stream), `psResult {name, winners[]}` (hosts). Join opens jackbox.tv in a frame beside the screen
+  (it allows frames, December 2026); players type the code from the screen (addresses with a made-up code didn't fill it in). The overlay draws the video in the hole, heard only in Game (`gameMuted`); no OBS source involved, two overlays = two copies.
+  **Echo**: a whole screen's sound would carry everyone's voices back, so `restrictOwnAudio` is asked for, and without it a whole screen is sent silent. A reload stops the sharing. Tried over the real VDO.Ninja: camera and screen from
+  one page, seen by a player and an overlay viewer. Not yet tried: a real Jackbox game, window sound on Windows/Mac.
 - `index.html`: start page: your rooms (from `localStorage bgn.rooms`, checked against the server), Join a room (code), Host a room (→ code, links).
 - `room.html`: the app for everyone at `/r/CODE`: welcome → camera/mic setup → join → waiting room → the room (camera grid, Game tab: open the table,
   claim your seat, tonight's games; "Your turn" banner; status chip). Tapping someone else's camera gives your own volume for them
@@ -183,7 +199,7 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
   `icon(team)` for the score pills, `mini(cn, over)`: a small read-only board for the room page's Game tab (public cards only).
   `logHTML(cn, team)`: one team's clue history (overlay and room page); `logs(cn)`: both side by side, under the mini board in the Game tab.
   Fonts in `assets/cn/` (served by `/assets/cn/*`): Oswald (SIL OFL) for words and scores, Special Elite (Apache 2.0) for the clue and labels; licences beside them.
-- `assets/logo-bga.webp`, `assets/logo-codenames.png`, `assets/logo-gamecity.png`: Board Game Arena's, Codenames' and Game.City's own app icons (from their sites; their trademarks), used only in the picker
+- `assets/logo-bga.webp`, `assets/logo-codenames.png`, `assets/logo-gamecity.png`, `assets/logo-jackbox.png`, `assets/logo-bigpotato.png`: Board Game Arena's, Codenames', Game.City's, Jackbox's and Big Potato's own icons (from their sites; their trademarks), used only in the picker
   to say where a game is played. `assets/<kind>.svg`: our own icons.
 - `assets/codenames.svg`: box art for Codenames tables (made from `CN_ART`'s figures). `assets/og.png`: the link-preview picture (1200×630, our own design, made once with Playwright).
 - `assets/app.css`: shared look (ground `#12141a`, amber `#f2b84b`).
@@ -223,7 +239,7 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
 Public: `/`, `/health`, `/time`, `/assets/*`, `POST /rooms {name,hostName,hostCode?,slug?,key?}` → `{code,slug,show,key,…}`, `GET /rooms/<code or name>` → `{code,slug,show,name,full}`,
 `/r/CODE` (room.html, also for unknown codes/names: the page says it isn't open and offers to create it), `/r/CODE/overlay[/portrait]` (any name), `/r/CODE/state` (public state; 404 + `placeholder` if not open),
 `/r/CODE/events[?k=KEY&back=1 | ?overlay=1]` (SSE: `state`, `lobby` (hosts only), `me` {denied|removed}, `my` / `live` (games played in the room), `fx` {kind:'obs'|'banner'}, `closed`), `/r/CODE/bga` (302 to the
-table's spectator URL, or "No game yet"; no redirect for Codenames), `/r/CODE/av/*`, `POST /r/CODE/join {name,key}` → `in` or `waiting`, `POST /r/CODE/me|media {key,…}`,
+table's spectator URL, else `tv.html`: waits, and shows Game.City), `/r/CODE/av/*`, `POST /r/CODE/join {name,key}` → `in` or `waiting`, `POST /r/CODE/me|media {key,…}`,
 `POST /r/CODE/avatar` (raw JPEG/PNG/WebP ≤300 KB, key in `X-Key`), `POST /r/CODE/bgimg` (hosts: background picture, raw JPEG/PNG/WebP ≤8 MB, key in `X-Key`), `POST /r/CODE/obs {ok,msg,hole}` (the overlay reports OBS status).
 Signed with a person's key: `POST /r/CODE/act {key, action}`: `opened`, `claim {bgaId}`, `unclaim`, `playing`, `leave` (not the owner), `shJoin` (Secret Hitler: returns `{base, lobby, name}`, the
 person's unique name in the game, ≤12 chars, kept in `table.names`; only for people in the room), `play {move, match?, …}` (a move in a game played in the room; hosts' moves too: setup, start, skip, end, again).

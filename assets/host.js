@@ -26,6 +26,7 @@
 .gpick{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 .gpick button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 8px 12px;border:1px solid var(--line);border-radius:14px;background:var(--bg3);cursor:pointer;text-align:center;min-width:0}
 .gpick button:hover:not(:disabled),.gpick button:focus-visible{border-color:var(--amber);outline:0;filter:brightness(1.1)}.gpick button:disabled{opacity:.5;cursor:default}
+.gsec{margin:22px 0 2px;font-size:16px}
 .gpick img{width:72px;height:72px;border-radius:16px;margin-bottom:6px}.gpick b{line-height:1.2}.gpick span{font-size:12px;color:var(--dim)}
 label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
   document.head.append(css);
@@ -59,13 +60,18 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
     { kind: 'codenames', name: 'Codenames', icon: '/assets/logo-codenames.png', hint: 'Paste a room link', link: { ph: 'codenames.game/r/…', site: 'https://codenames.game/', open: 'Open Codenames',
       how: 'Create a room on codenames.game, then paste its link here. A spectator called <b>🤖 Boardgame Night</b> joins to follow the game: leave it off the teams.' } },
     { kind: 'secrethitler', name: 'Secret Hitler', icon: '/assets/secrethitler.svg', hint: 'Played here · 5–10', start: 'shNew' },
-    { kind: 'gamecity', name: 'Game.City', icon: '/assets/logo-gamecity.png', hint: 'Game shows · up to 8', start: 'gcNew' },
+    // party games: one host's screen, everyone joins on the game's own page. Shown under their own heading
+    { kind: 'gamecity', party: true, name: 'Game.City', icon: '/assets/logo-gamecity.png', hint: 'Game shows · up to 8', start: 'gcNew' },
+    { kind: 'jackbox', party: true, name: 'Jackbox', icon: '/assets/logo-jackbox.png', hint: 'Share your screen · up to 8', start: 'psNew', args: { kind: 'jackbox' } },
+    { kind: 'bigpotato', party: true, name: 'Big Potato', icon: '/assets/logo-bigpotato.png', hint: 'Share your screen · up to 8', start: 'psNew', args: { kind: 'bigpotato' } },
+    { kind: 'party', party: true, name: 'Another party game', icon: '/assets/party.svg', hint: 'Share your screen · any join link', start: 'psNew', args: { kind: 'party' } },
   ];
   // games played in the room (play/*.js on the server) come with the state: nothing to add here
   const picks = () => [...PICK.filter(offered), ...(S.gm || []).filter(m => m.native).map(m => ({ kind: m.kind, name: m.name, icon: `/assets/${m.kind}.svg`, hint: m.hint, start: 'playNew', args: { kind: m.kind } }))];
   const offered = g => g.kind === 'bga' || (S.gm || []).some(m => m.kind === g.kind), kindOf = t => t ? t.kind || 'bga' : '';
   let pick = '', pickT = ''; // '' = the current game (or the tiles when there's none), 'menu' = the tiles, or the kind whose link we're asking for
   const setPick = k => { pick = k; $('#pGame')._sig = ''; drawGame(); const i = $('#hLink'); if (i) i.focus(); };
+  const tiles = l => `<div class=gpick>${l.map(x => `<button data-pick=${x.kind}><img src="${x.icon}" alt=""><b>${x.name}</b><span>${x.hint}</span></button>`).join('')}</div>`;
   window.hostGameTop = () => {
     if (!H()) return '';
     const t = S.table, tid = t ? t.id + ':' + t.t : ''; if (tid !== pickT) { pickT = tid; pick = ''; } // a new table (or none): start over
@@ -74,9 +80,9 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
       <div class="small muted" style="margin:0 0 10px">${g.link.how} <a href="${g.link.site}" target=_blank rel=noopener>${g.link.open} ↗</a></div>
       <div class=copyrow><input class=field id=hLink aria-label="${g.name} link" placeholder="${g.link.ph}" autocomplete=off spellcheck=false><button class="btn pri" id=hSend>Send to players</button></div></div>`;
     if (!t || pick === 'menu') return `<div class=card><div class=gphead><h3>What are you playing?</h3>${t ? back('') : ''}</div>
-      <div class=gpick>${picks().map(x => `<button data-pick=${x.kind}><img src="${x.icon}" alt=""><b>${x.name}</b><span>${x.hint}</span></button>`).join('')}</div></div>`;
+      ${tiles(picks().filter(x => !x.party))}<h4 class=gsec>Party games</h4><p class="small muted" style="margin:0 0 10px">One host runs the game on their screen. Everyone sees it here and joins with its code.</p>${tiles(picks().filter(x => x.party))}</div>`;
     const cnT = t.kind === 'codenames', gu = window.GAME_UI && GAME_UI[t.kind], src = gu ? gu.site : cnT ? 'Codenames' : 'BGA', cur = picks().find(x => x.kind === kindOf(t));
-    return `<div class=card><div class=gphead>${cur ? `<img src="${cur.icon}" alt="">` : ''}<div><h3>${cur ? cur.name : esc(t.gameName)}</h3><div class="small muted">${gu && gu.inApp ? 'Played here, in the Game tab' : cnT ? 'Room ' + esc(t.id.slice(3)) : 'Table ' + esc(t.id)}${t.url ? ` · <a href="${esc(t.url)}" target=bga rel=noopener>open</a>` : ''}</div></div>
+    return `<div class=card><div class=gphead>${cur ? `<img src="${cur.icon}" alt="">` : ''}<div><h3>${cur && t.kind !== 'party' ? cur.name : esc(t.gameName)}</h3><div class="small muted">${gu && gu.inApp ? 'Played here, in the Game tab' : cnT ? 'Room ' + esc(t.id.slice(3)) : 'Table ' + esc(t.id)}${t.url ? ` · <a href="${esc(t.url)}" target=bga rel=noopener>open</a>` : ''}</div></div>
         <button class="btn sm" data-pick=menu title="Pick another game, or send another link">Change</button></div>
       ${cnT ? `<div class="small muted" style="margin-bottom:10px">A spectator called <b>🤖 Boardgame Night</b> joins the room to follow the game. Leave it off the teams.</div>` : ''}
       ${gu && gu.native ? '' : `<div class=row2><button class="btn sm" id=hNext title="Clears the table and seats; tonight's list stays">Next game</button>
@@ -298,8 +304,9 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
       <label class=lb>Overlay (Browser source, 1920×1080, on top)</label>${cp('oL', base + '/overlay')}
       <label class=lb>Portrait overlay (1080×1920)</label>${cp('oP', base + '/overlay/portrait')}
       <p class="small muted" style="margin:6px 0 0">What viewers get to see in each game is one of its settings, on the Game tab before you start.</p>
-      <label class=lb>BGA table (Browser source under the overlay)</label>${cp('oB', base + '/bga')}
+      <label class=lb>Table: BGA and Game.City (Browser source under the overlay, named BGA table)</label>${cp('oB', base + '/bga')}
       <p class="small muted" style="margin:8px 0 0">To switch tables by itself, turn on OBS's WebSocket server (Tools → WebSocket Server Settings), name the BGA source <b>BGA table</b>, and add <span class=code>#obs=PASSWORD</span> to the end of the overlay's URL. Without it, tick "Refresh browser when scene becomes active" on the BGA source.</p>
+      <p class="small muted" style="margin:8px 0 0">Using a portrait scene too? Add the <b>same</b> source there (Add → Browser → Add Existing), under the portrait overlay. OBS then runs it once, so Game.City counts it as one screen. For Game.City put it at X 16, Y 840, size 1048×590.</p>
       <div style="margin-top:8px">${obsSeen ? (S.obs.ok ? '<span class="pill green">OBS connected</span>' : `<span class="pill red">OBS: ${esc(S.obs.msg || 'not connected')}</span>`) : '<span class=pill>No overlay with an OBS password running</span>'}
        <button class="btn sm ghost" id=sReload>Reload BGA source</button></div>${obsSeen && S.obs.hole && S.obs.hole.w ? `<p class="small muted" style="margin:6px 0 0">Table area: ${S.obs.hole.w}×${S.obs.hole.h} at ${S.obs.hole.x},${S.obs.hole.y}</p>` : ''}
       <label class=lb style="margin-top:14px">Sign OBS in to BGA</label>

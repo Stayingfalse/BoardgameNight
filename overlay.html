@@ -174,6 +174,7 @@ html.portrait #banner{top:470px;min-width:0;width:900px;padding:22px 30px}html.p
 <script src=/assets/cn-art.js></script>
 <script src=/assets/game-secrethitler.js></script>
 <script src=/assets/game-gamecity.js></script>
+<script src=/assets/game-party.js></script>
 <script src=/assets/play.js></script>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -184,7 +185,7 @@ const SAFE=PORTRAIT?{t:230,b:400,l:56,r:56}:{t:0,b:0,l:0,r:0};
 if(!window.obsstudio&&!Q.has('transparent'))document.documentElement.classList.add('preview'); // a normal browser: show where the table goes
 const fit=()=>{const k=Math.min(innerWidth/W,innerHeight/H);$('#cv').style.transform=`scale(${k})`};addEventListener('resize',fit);fit();
 let S=null,tiles={},tOff=0;
-const vid=nmjVideo({role:'obs',onStream:(sid,ms)=>{const d=tileBySid(sid);if(d)attach(d,ms)},onGone:sid=>{const d=tileBySid(sid);if(d)attach(d,null)}});
+const vid=nmjVideo({role:'obs',onStream:(sid,ms)=>{const d=tileBySid(sid);if(d)attach(d,ms);else if(GUI()&&GUI().want)render()},onGone:sid=>{const d=tileBySid(sid);if(d)attach(d,null);else if(GUI()&&GUI().want)render()}});
 const tileBySid=sid=>{const p=S&&S.people.find(q=>q.sid===sid);return p&&tiles[p.id]};
 const voice=nmjVoice((id,l,talk)=>{const d=tiles[id];if(!d)return;d.style.setProperty('--lv',l.toFixed(2));if(d.classList.contains('talk')!==talk)d.classList.toggle('talk',talk)});
 let blocked=false;
@@ -199,7 +200,10 @@ function attach(d,ms){
 }
 function face(d,p){const f=faceHTML(p);if(d._f!==f){d._f=f;d.querySelector('.face').innerHTML=f}d.classList.toggle('has',!p.camOff&&!!d._ms&&d._ms.getVideoTracks().length>0)}
 $('#sound').onclick=()=>{blocked=false;$('#sound').hidden=true;applySound();music.unlock()};onGesture(()=>{if(blocked)$('#sound').click()});
-function applySound(){if(!S)return;for(const p of S.people){const d=tiles[p.id];if(!d)continue;const v=d.querySelector('video');v.muted=!soundOn(p)||!!p.muted||blocked;if(!v.muted)v.play().catch(()=>{})}}
+// a game's own picture (party games: the shared screen) is only heard in the Game scene
+const gameMuted=()=>!S||S.scene!=='game'||Q.has('mute')||blocked;
+function gameSound(v,ms){playInto(v,ms,gameMuted(),()=>{blocked=true;$('#sound').hidden=false})}
+function applySound(){if(!S)return;{const v=$('#gmb video');if(v&&v.srcObject){v.muted=gameMuted();if(!v.muted)v.play().catch(()=>{})}}for(const p of S.people){const d=tiles[p.id];if(!d)continue;const v=d.querySelector('video');v.muted=!soundOn(p)||!!p.muted||blocked;if(!v.muted)v.play().catch(()=>{})}}
 
 // who's on screen: people playing this game; claimed seats first in BGA seat order, then the rest (?seated hides the rest)
 function shown(){
@@ -223,7 +227,7 @@ function render(){
     if(isCn()&&seat&&seat.role==='spymasters')d.querySelector('.tag').insertAdjacentHTML('beforeend','<span class=b>Spymaster</span>');
   });
   for(const id in tiles)if(!keep.has(id)){tiles[id].remove();delete tiles[id];voice.unwatch(id)}
-  vid.setWant(list.map(p=>p.sid));
+  vid.setWant([...list.map(p=>p.sid),...(GUI()&&GUI().want?GUI().want(S):[])]);
   layout(list);applyBg();applySound();drawScenes();tune();obsSync();
 }
 const place=(d,x,y,w,h)=>{Object.assign(d.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});d.classList.remove('gone')};
@@ -322,7 +326,7 @@ function layout(list){
   sn.classList.toggle('on',!!(lk&&lk.scene));sn.style.clipPath=lk&&bgGame?`inset(${hole.y}px ${W-hole.x-hole.w}px ${H-hole.y-hole.h}px ${hole.x}px round 12px)`:'none';
   gb.classList.toggle('on',gOn);
   const kept=!gOn&&!!(gu&&gu.keep)&&gb._kind===S.table.kind; // Game.City: its page stays loaded on the other scenes, or the stream would drop out of the game
-  {const k=gOn||kept?S.table.kind:'';if(gb._kind!==k){gb._kind=k;gb._sig=gb._html='';gb._sh=null;gb.innerHTML=''}}
+  {const k=gOn||kept?S.table.kind:'';if(gb._kind!==k){gb._kind=k;gb._sig=gb._html='';gb._sh=null;gb.innerHTML='';gb.classList.remove('gcopen')}}
   if(gOn){box(gb,hole.x,hole.y,hole.w,hole.h);if(gu.css&&!document.getElementById('css-'+S.table.kind)){const st=document.createElement('style');st.id='css-'+S.table.kind;st.textContent=gu.css;document.head.append(st)}gu.board(gb,S,S.table,hole)}else if(kept)gu.board(gb,S,S.table,null)
 }
 // ---- Codenames board in the hole: scores, the clue or what's happening, and the 25 cards as a spectator sees them
@@ -502,14 +506,14 @@ async function obsSync(){
   try{
     // signing OBS in to BGA (host's Stream tab): BGA's sign-in page in the source, shown in the table area whatever the scene, for 20 minutes at most
     const login=!!S.obsLogin&&Date.now()-S.obsLogin<20*60e3;clearTimeout(obsSync.lt);if(login)obsSync.lt=setTimeout(()=>{obsLast='';obsSync()},S.obsLogin+20*60e3-Date.now()+500);
-    const t=login?{url:'https://boardgamearena.com/account'}:S.table&&!S.table.kind?S.table:null,want=JSON.stringify([t&&t.url,S.scene,hole,login]); // Codenames: the overlay draws the board, so the BGA source stays hidden
+    const gc=!login&&S.table&&S.table.kind==='gamecity',t=login?{url:'https://boardgamearena.com/account'}:gc?{url:location.origin+location.pathname.replace(/\/overlay.*$/,'/bga')}:S.table&&!S.table.kind?S.table:null,want=JSON.stringify([t&&t.url,S.scene,hole,login,gc&&S.table.gc.air]); // Codenames: the overlay draws the board, so the BGA source stays hidden
     if(want!==obsLast){
       const cs=await obsCall('GetCurrentProgramScene',{}),scene=cs.sceneName||cs.currentProgramSceneName;
       const item=(await obsCall('GetSceneItemId',{sceneName:scene,sourceName:OBS_SRC})).sceneItemId;
-      const show=login||S.scene==='game'&&!!t&&hole.w>0,hx=hole.w>0?hole:{x:40,y:40,w:1280,h:800};
+      const show=login||S.scene==='game'&&!!t&&hole.w>0&&(!gc||S.table.gc.air),hx=hole.w>0?hole:{x:40,y:40,w:1280,h:800},sz=gc?{w:1920,h:1080}:hx; // Game.City: always 1920×1080, shrunk to fit, so the page isn't resized mid-game and a portrait scene can share it
       if(t){const cur=(await obsCall('GetInputSettings',{inputName:OBS_SRC})).inputSettings||{};
-        if(cur.url!==t.url||cur.width!==hx.w||cur.height!==hx.h)await obsCall('SetInputSettings',{inputName:OBS_SRC,inputSettings:{url:t.url,width:hx.w,height:hx.h}})}
-      if(show)await obsCall('SetSceneItemTransform',{sceneName:scene,sceneItemId:item,sceneItemTransform:{positionX:hx.x,positionY:hx.y,scaleX:1,scaleY:1,rotation:0,boundsType:'OBS_BOUNDS_NONE',cropLeft:0,cropRight:0,cropTop:0,cropBottom:0}});
+        if(cur.url!==t.url||cur.width!==sz.w||cur.height!==sz.h)await obsCall('SetInputSettings',{inputName:OBS_SRC,inputSettings:{url:t.url,width:sz.w,height:sz.h}})}
+      if(show)await obsCall('SetSceneItemTransform',{sceneName:scene,sceneItemId:item,sceneItemTransform:{positionX:hx.x,positionY:hx.y,scaleX:1,scaleY:1,rotation:0,...(gc?{boundsType:'OBS_BOUNDS_SCALE_INNER',boundsAlignment:0,boundsWidth:hx.w,boundsHeight:hx.h}:{boundsType:'OBS_BOUNDS_NONE'}),cropLeft:0,cropRight:0,cropTop:0,cropBottom:0}});
       await obsCall('SetSceneItemEnabled',{sceneName:scene,sceneItemId:item,sceneItemEnabled:show});
       obsLast=want;obsMsg='';
     }

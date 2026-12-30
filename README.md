@@ -64,4 +64,9 @@ With OBS's WebSocket server on (Tools → WebSocket Server Settings) and its pas
 table, fits it into the gap between the cameras, and hides it outside the Game scene. Without it, point the BGA source at `https://YOUR-SERVER/r/CODE/bga`
 and tick "Refresh browser when scene becomes active".
 
+Game.City shows in the same source. If you stream a portrait scene too, add the **same** source there (Add → Browser → Add Existing) under the portrait
+overlay, at X 16, Y 840, size 1048×590: OBS runs it once, so it takes only one of Game.City's eight screens.
+
+Jackbox, Big Potato and other party games need nothing in OBS: a host shares the game's window or tab from their computer (Chrome or Edge) and the overlay shows it.
+
 See `CLAUDE.md` for how it works and how to test it, and `docs/PLAN.md` for the design.
