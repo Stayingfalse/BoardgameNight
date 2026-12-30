@@ -141,10 +141,14 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
 - `gamecity.js` + `assets/game-gamecity.js`: **Game.City** (TV party games, phones as controllers), test `test/gamecity.mjs` (own server, a stand-in for the site). A module with `manual: true`
   (no watcher; `pub`/`mine`/`stream` say who gets what). `POST host gcNew` makes the table, `table.gc` = `{host, tab, shared, air, screens[], max}`; the code is only in `my.code` (people in the room; the
   overlay once `air` is on, because the lobby shows its code and QR to viewers). `/act`: `gcScreen {on}` (anybody), `gcCode {code|link}`, `gcAir {on}`, `gcTab {on}`, `gcHost`, `gcResult {name, winners[]}` (hosts).
-  The host's page frames `game.city/lobby` (sign-in, then the lobby); everyone else frames `/connect?code=` (Game.City Connect: no account, 8 screens at most, so 7 people + the stream; the host's own lobby doesn't count; a
-  second open overlay takes another) and joins as a player with `/join?qrCode=` (8 players at most). Cross-origin: neither the frame's current address nor its scores can be read, so the host presses Copy Link there and
-  Paste and share here, and adds results by hand (several games per lobby). A frame that moves in the page or is redrawn reloads: each is made once (`setFrame`), and the overlay keeps it on the other scenes
-  (`keep: true`, so its sound goes on until a host takes it off the stream). Pages inside are drawn 1280×720 and scaled. Their terms: personal, non-commercial use. Not yet tried: a real game in the frame.
+  The host's page frames `game.city/lobby` (sign-in, then the lobby). Nothing opens for the others until they press Join: then `/connect?code=` (Game.City Connect: no account, 8 screens at most, so 7 people + the
+  stream; the host's own lobby doesn't count) with the controller `/join?qrCode=` beside it (`.duo`; they type their name there; 8 players at most). On a phone: the controller, the big screen on request; "I'll play on my
+  phone" = big screen only (`sessionStorage bgn.gc`: `play|both|tv`). Cross-origin: neither the frame's current address nor its scores can be read, so the host presses Copy Link there and Paste and share here, and adds
+  results by hand (several games per lobby). A frame that moves in the page or is redrawn reloads: each is made once (`setFrame`). Pages inside are drawn 1280×720 and scaled. Their terms: personal, non-commercial use.
+  **On stream**: OBS's "BGA table" source shows `/r/CODE/bga` = `tv.html` (every table that isn't BGA's gets this page: it listens as an overlay, shows Connect while `air` is on, and goes on to BGA when a table is
+  sent). OBS runs a source once however many scenes it's in, so both overlays share one Connect place. Inside OBS (`window.obsstudio`) it connects with `&tv=1` → `table.gc.tv`, and the overlays leave a window over it
+  (`.gcwin`; portrait always 16,840 1048×590). With `#obs=` the overlay sets the source to that address at 1920×1080, fitted with bounds. No such source after 6 s: each overlay frames Connect itself (one place each,
+  and it stays loaded on the other scenes: `keep: true`). Not yet tried: a real game in the frame, and the source in a real OBS.
 - `index.html`: start page: your rooms (from `localStorage bgn.rooms`, checked against the server), Join a room (code), Host a room (→ code, links).
 - `room.html`: the app for everyone at `/r/CODE`: welcome → camera/mic setup → join → waiting room → the room (camera grid, Game tab: open the table,
   claim your seat, tonight's games; "Your turn" banner; status chip). Tapping someone else's camera gives your own volume for them
@@ -223,7 +227,7 @@ Gradle: there is no wrapper; use Gradle 8 (`gradle`; 7.x fails on Java 21). Mave
 Public: `/`, `/health`, `/time`, `/assets/*`, `POST /rooms {name,hostName,hostCode?,slug?,key?}` → `{code,slug,show,key,…}`, `GET /rooms/<code or name>` → `{code,slug,show,name,full}`,
 `/r/CODE` (room.html, also for unknown codes/names: the page says it isn't open and offers to create it), `/r/CODE/overlay[/portrait]` (any name), `/r/CODE/state` (public state; 404 + `placeholder` if not open),
 `/r/CODE/events[?k=KEY&back=1 | ?overlay=1]` (SSE: `state`, `lobby` (hosts only), `me` {denied|removed}, `my` / `live` (games played in the room), `fx` {kind:'obs'|'banner'}, `closed`), `/r/CODE/bga` (302 to the
-table's spectator URL, or "No game yet"; no redirect for Codenames), `/r/CODE/av/*`, `POST /r/CODE/join {name,key}` → `in` or `waiting`, `POST /r/CODE/me|media {key,…}`,
+table's spectator URL, else `tv.html`: waits, and shows Game.City), `/r/CODE/av/*`, `POST /r/CODE/join {name,key}` → `in` or `waiting`, `POST /r/CODE/me|media {key,…}`,
 `POST /r/CODE/avatar` (raw JPEG/PNG/WebP ≤300 KB, key in `X-Key`), `POST /r/CODE/bgimg` (hosts: background picture, raw JPEG/PNG/WebP ≤8 MB, key in `X-Key`), `POST /r/CODE/obs {ok,msg,hole}` (the overlay reports OBS status).
 Signed with a person's key: `POST /r/CODE/act {key, action}`: `opened`, `claim {bgaId}`, `unclaim`, `playing`, `leave` (not the owner), `shJoin` (Secret Hitler: returns `{base, lobby, name}`, the
 person's unique name in the game, ≤12 chars, kept in `table.names`; only for people in the room), `play {move, match?, …}` (a move in a game played in the room; hosts' moves too: setup, start, skip, end, again).

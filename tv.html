@@ -1,0 +1,22 @@
+<!doctype html><html lang=en><meta charset=utf-8><title>Table</title>
+<!-- /r/CODE/bga: what OBS's "BGA table" source opens. A BGA table is a redirect (server.js); for everything else it's this page, which waits and then
+     shows whatever comes: Game.City's big screen (Connect) once a host puts it on stream, or on to BGA when a table is sent.
+     OBS runs a source once however many scenes it's in, so the landscape and portrait overlays share one Connect place. The server
+     counts this page as OBS's only inside OBS (window.obsstudio), and the overlays then leave a window over it. -->
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#12141a;color:#9aa0ab;font:32px system-ui}iframe{position:absolute;border:0;width:1280px;height:720px;transform-origin:0 0}p{margin:0;height:100%;display:flex;align-items:center;justify-content:center}</style>
+<body><p>No game yet</p>
+<script>
+const API=location.pathname.replace(/\/bga\/?$/,''),again=()=>setTimeout(()=>location.reload(),15000);let code='',f=null;
+function fit(){if(!f)return;const k=Math.min(innerWidth/1280,innerHeight/720);Object.assign(f.style,{transform:`scale(${k})`,left:(innerWidth-1280*k)/2+'px',top:(innerHeight-720*k)/2+'px'})}
+function show(S){
+  const t=S.table,c=t&&t.kind==='gamecity'&&S.my&&S.my.code||'';
+  if((t&&!t.kind&&t.url)||S.obsLogin&&S.now-S.obsLogin<20*60e3)return location.reload(); // a BGA table, or signing in to BGA: this address leads there now
+  document.querySelector('p').textContent=t?'':'No game yet';
+  if(c===code)return;code=c;if(f){f.remove();f=null}
+  if(c){f=document.createElement('iframe');f.allow='autoplay; fullscreen';f.src='https://game.city/connect?code='+encodeURIComponent(c);document.body.append(f);fit()}
+}
+addEventListener('resize',fit);
+const es=new EventSource(API+'/events?overlay=1'+(window.obsstudio?'&tv=1':''));
+es.addEventListener('state',e=>show(JSON.parse(e.data)));es.addEventListener('closed',()=>{es.close();show({});again()});
+es.onerror=()=>{if(es.readyState===EventSource.CLOSED)again()};
+</script>

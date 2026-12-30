@@ -298,8 +298,9 @@ label.lb{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}`;
       <label class=lb>Overlay (Browser source, 1920×1080, on top)</label>${cp('oL', base + '/overlay')}
       <label class=lb>Portrait overlay (1080×1920)</label>${cp('oP', base + '/overlay/portrait')}
       <p class="small muted" style="margin:6px 0 0">What viewers get to see in each game is one of its settings, on the Game tab before you start.</p>
-      <label class=lb>BGA table (Browser source under the overlay)</label>${cp('oB', base + '/bga')}
+      <label class=lb>Table: BGA and Game.City (Browser source under the overlay, named BGA table)</label>${cp('oB', base + '/bga')}
       <p class="small muted" style="margin:8px 0 0">To switch tables by itself, turn on OBS's WebSocket server (Tools → WebSocket Server Settings), name the BGA source <b>BGA table</b>, and add <span class=code>#obs=PASSWORD</span> to the end of the overlay's URL. Without it, tick "Refresh browser when scene becomes active" on the BGA source.</p>
+      <p class="small muted" style="margin:8px 0 0">Using a portrait scene too? Add the <b>same</b> source there (Add → Browser → Add Existing), under the portrait overlay. OBS then runs it once, so Game.City counts it as one screen. For Game.City put it at X 16, Y 840, size 1048×590.</p>
       <div style="margin-top:8px">${obsSeen ? (S.obs.ok ? '<span class="pill green">OBS connected</span>' : `<span class="pill red">OBS: ${esc(S.obs.msg || 'not connected')}</span>`) : '<span class=pill>No overlay with an OBS password running</span>'}
        <button class="btn sm ghost" id=sReload>Reload BGA source</button></div>${obsSeen && S.obs.hole && S.obs.hole.w ? `<p class="small muted" style="margin:6px 0 0">Table area: ${S.obs.hole.w}×${S.obs.hole.h} at ${S.obs.hole.x},${S.obs.hole.y}</p>` : ''}
       <label class=lb style="margin-top:14px">Sign OBS in to BGA</label>

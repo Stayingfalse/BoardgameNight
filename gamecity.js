@@ -2,6 +2,7 @@
 // neither its address nor its scores reach us. One host signs in and opens a lobby in the frame on their page, and gives us the four-letter room
 // code. Everyone else then sees that host's big screen through Game.City Connect (/connect?code=), and joins as a player with /join?qrCode=.
 // Connect allows 8 screens: one is kept for the stream, so 7 people get one (the host looks at the real thing, which doesn't count).
+// The stream's is OBS's "BGA table" source showing /r/CODE/bga (tv.html), shared by both overlays; tv in the public part says it's there.
 // The code lets anybody join the game, so it stays out of the public state: people in the room get it, and the overlay once a host puts the game on stream.
 // A game module (games.js) with no watcher; server.js hands it the actions that start with gc.
 'use strict';
@@ -47,5 +48,5 @@ function act({ t, s, me, isHost, on }, b) {
   return 'Unknown action';
 }
 module.exports = { ...meta, SCREENS, codeIn, fresh, act, parseLink: () => null, roomUrl: () => '', watch: () => () => {}, refresh() {},
-  pub: g => ({ host: g.host, tab: g.tab, shared: !!g.code, air: g.air, screens: g.screens, max: SCREENS }),
+  pub: (g, tv) => ({ tv: !!tv, host: g.host, tab: g.tab, shared: !!g.code, air: g.air, screens: g.screens, max: SCREENS }),
   mine: g => ({ code: g.code }), stream: g => ({ code: g.air ? g.code : '' }) };

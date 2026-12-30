@@ -97,8 +97,8 @@ const isHost = p => p && (p.role === 'owner' || p.role === 'host');
 const GAMES_ON = games.list.filter(g => g.enabled).map(g => ({ kind: g.kind, name: g.name, home: g.home || '', ...(g.native ? { native: true, hint: g.hint } : {}) })); // which game modules the pages may offer
 // a module with secret: true (Secret Hitler: knowing the lobby and a name lets anyone in as that player) keeps its room code out of the
 // public state (the overlay and anyone with the room link read it); people in the room get it from /act shJoin
-const pubTable = t => { const m = t && modOf(t); return m && m.secret ? { ...t, id: m.prefix, url: '' } : m && m.pub ? { ...t, [m.data]: m.pub(t[m.data]) } : t; };
-const pub = R => ({ ...R.s, priv: undefined, kept: undefined, now: Date.now(), table: pubTable(R.s.table), gm: GAMES_ON, people: R.s.people.map(({ key, ...p }) => ({ ...p, on: isOn(R, key) })), store: store.ok ? (store.warn ? { warn: store.warn } : {}) : { err: store.err } });
+const pubTable = (t, tv) => { const m = t && modOf(t); return m && m.secret ? { ...t, id: m.prefix, url: '' } : m && m.pub ? { ...t, [m.data]: m.pub(t[m.data], tv) } : t; };
+const pub = R => ({ ...R.s, priv: undefined, kept: undefined, now: Date.now(), table: pubTable(R.s.table, [...R.clients].some(r => r.tv)), gm: GAMES_ON, people: R.s.people.map(({ key, ...p }) => ({ ...p, on: isOn(R, key) })), store: store.ok ? (store.warn ? { warn: store.warn } : {}) : { err: store.err } });
 const sse = (r, ev, data) => r.write(`event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`);
 const send = (R, ev, data) => R.clients.forEach(r => sse(r, ev, data));
 const sendTo = (R, k, ev, data) => R.clients.forEach(r => { if (r.key === k) sse(r, ev, data); });
@@ -602,7 +602,7 @@ const server = http.createServer(async (req, res) => {
     if (!R) {
       if (M === 'GET' && (rest === '' || rest === '/')) return roomPage(req, res, null, m[1].replace(/-/g, '')); // the page explains the room is gone
       if (M === 'GET' && /^\/overlay(\/portrait)?\/?$/.test(rest)) return page(res, 'overlay.html'); // OBS keeps it open: it waits for the room to open
-      if (M === 'GET' && rest === '/bga') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<body style="background:#12141a"></body>'); }
+      if (M === 'GET' && rest === '/bga') return page(res, 'tv.html'); // it waits too
       if (M === 'GET' && rest === '/state') { // 404, with a stand-in for the overlay: the Starting scene of an empty room named after the link
         const ph = defaults(code, m[1].replace(/-/g, '')); delete ph.vdo; delete ph.priv; delete ph.kept; ph.placeholder = true;
         res.writeHead(404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ error: 'No open room with that code', placeholder: ph }));
@@ -618,13 +618,12 @@ const server = http.createServer(async (req, res) => {
     if (M === 'GET' && rest === '/bga') {
       if (obsLoginOn(s)) { res.writeHead(302, { Location: BGA_LOGIN, 'Cache-Control': 'no-store' }); return res.end(); }
       if (s.table && s.table.url && !modOf(s.table)) { res.writeHead(302, { Location: s.table.url, 'Cache-Control': 'no-store' }); return res.end(); }
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-      return res.end('<!doctype html><body style="margin:0;background:#12141a;color:#9aa0ab;font:32px system-ui;display:flex;align-items:center;justify-content:center;height:100vh">No game yet</body>');
+      return page(res, 'tv.html');
     }
     if (M === 'GET' && rest === '/events') {
       const k = u.searchParams.get('k') || '';
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
-      res.write('retry: 3000\n\n'); res.key = k; res.stream = !k && u.searchParams.has('overlay'); R.clients.add(res); // the overlay: it also gets what the game shows viewers
+      res.write('retry: 3000\n\n'); res.key = k; res.stream = !k && u.searchParams.has('overlay'); res.tv = res.stream && u.searchParams.has('tv'); R.clients.add(res); if (res.tv) commit(R, false); // the overlay: it also gets what the game shows viewers
       const who = personBy(R, k), lob = !who && k && [...R.lobby.values()].find(e => e.key === k);
       if (who || lob) {
         R.online.set(k, (R.online.get(k) || 0) + 1);
@@ -634,7 +633,7 @@ const server = http.createServer(async (req, res) => {
       sse(res, 'state', stateFor(R, res, pub(R)));
       if (isHost(who)) sse(res, 'lobby', lobbyList(R));
       req.on('close', () => {
-        R.clients.delete(res);
+        R.clients.delete(res); if (res.tv && rooms.get(code) === R) commit(R, false);
         if (who || lob) {
           const n = (R.online.get(k) || 1) - 1; if (n > 0) R.online.set(k, n); else { R.online.delete(k); R.offSince.set(k, Date.now()); if (who) s.lastSeen = Date.now(); }
           if (rooms.get(code) === R) { if (who) commit(R, false); else pushLobby(R); }
