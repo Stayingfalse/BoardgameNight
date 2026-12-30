@@ -6,13 +6,13 @@ import { createRequire } from 'module'; import fs from 'fs'; import path from 'p
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.join(HERE, '..');
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 let B = process.env.APP || '';
-// its own server on a free port with its own data folder, unless APP names one. Returns stop(). restart() keeps the data.
+// its own server on a free port (below 32768: above it the system gives ports to browsers) with its own data folder, unless APP names one. Returns stop(). restart() keeps the data.
 export async function server(env = {}) {
   if (process.env.APP) return { stop() {}, base: B };
-  const port = 20000 + Math.floor(Math.random() * 20000), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bgn-play-')); B = 'http://127.0.0.1:' + port; let p;
+  const port = 10000 + Math.floor(Math.random() * 20000), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bgn-play-')); B = 'http://127.0.0.1:' + port; let p;
   const go = async () => {
     p = spawn('node', ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: port, HOST: '127.0.0.1', DATA_DIR: dir, MAX_ROOMS_PER_IP: '100', BREAK_DELAY: '600', BGA_USERNAME: '', BGA_PASSWORD: '', ...env }, stdio: ['ignore', 'ignore', 'inherit'] });
-    for (let i = 0; i < 60; i++) { try { if ((await fetch(B + '/health')).ok) return; } catch {} await sleep(100); } throw new Error('server did not start');
+    for (let i = 0; i < 250; i++) { try { if ((await fetch(B + '/health')).ok) return; } catch {} await sleep(100); } throw new Error('server did not start');
   };
   const kill = () => new Promise(r => { p.once('exit', r); p.kill('SIGTERM'); });
   await go(); process.on('exit', () => { try { p.kill(); } catch {} });
@@ -43,7 +43,7 @@ export async function shots(R) {
   const ctx = async (name, opts) => { const c = await br.newContext({ permissions: ['camera', 'microphone'], ...opts }); if (!process.env.TOURS) await c.addInitScript(() => localStorage.setItem('bgn.tours', JSON.stringify(Object.fromEntries('articulate cheesethief thatsnotahat fakeartist huesclues insider justone nmj secrethitler spyfall tworooms wavelength werewords'.split(' ').map(k => [k, 1]))))); await c.route(/cdn\.jsdelivr\.net/, r => r.fulfill({ contentType: 'application/javascript', body: r.request().url().includes('vdoninja-sdk') ? stub : '' })); const p = await c.newPage(); p.on('pageerror', e => errors.push(name + ': ' + e.message)); p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(name + ': ' + m.text()); }); pages.push([name, p]); return p; };
   await R.host('scene', { scene: 'game' });
   return { errors, dir,
-    async page(i, o = {}) { const w = R.people[i], p = await ctx(w.name, o.phone ? devices['iPhone 13'] : { viewport: { width: 1400, height: 860 } }); await p.goto(`${R.base}/r/${R.code}#k=${w.key}`); await p.click('#wGo'); await p.click('#sGo'); await p.waitForSelector('#pGame .gkp'); return p; },
+    async page(i, o = {}) { const w = R.people[i], p = await ctx(w.name, o.phone ? devices['iPhone 13'] : { viewport: { width: 1400, height: 860 } }); if (o.before) await o.before(p); await p.goto(`${R.base}/r/${R.code}#k=${w.key}`); await p.click('#wGo'); await p.click('#sGo'); await p.waitForSelector('#pGame .gkp'); return p; },
     async overlay(o = {}) { const p = await ctx(o.portrait ? 'overlay-portrait' : 'overlay', { viewport: o.portrait ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 } }); await p.goto(`${R.base}/r/${R.code}/overlay${o.portrait ? '/portrait' : ''}`); await sleep(500); return p; },
     async snap(name) { for (const [n, p] of pages) await p.screenshot({ path: path.join(dir, `${name}-${n}.png`) }); }, async close() { await br.close(); } };
 }

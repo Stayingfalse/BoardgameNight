@@ -19,7 +19,7 @@ try {
   { // the night: covered completely, or everyone in view with their eyes closed
     for (const night of ['dark', 'eyes']) {
       const r = await room(['Ann', 'Bob', 'Cat', 'Dan', 'Eve']), s = await shots(r); await r.open('cheesethief'); await r.join(); const p = await s.page(0); await r.move(0, 'opts', { night }); await r.move(0, 'start'); await sleep(500);
-      for (let i = 0; i < 5; i++) await r.move(i, 'look', { h: r.my(i).dice[0] }); for (let k = 0; k < 60 && (await r.pub()).table.play.phase !== 'night'; k++) await sleep(150); await soon(async () => { const l = await p.evaluate(() => [...document.querySelectorAll('.cam:not(.me)')].map(e => [...e.querySelectorAll('video, .face')].some(x => getComputedStyle(x).visibility !== 'hidden' && x.offsetWidth))); assert.deepEqual(l, Array(4).fill(night === 'eyes'), night); });
+      for (let i = 0; i < 5; i++) await r.move(i, 'look', { h: r.my(i).dice[0] }); for (let k = 0; k < 60 && (await r.pub()).table.play.phase !== 'night'; k++) await sleep(150); assert.match(await p.evaluate(() => (document.querySelector('.ctnote') || {}).innerText || ''), /Viewers still see and hear you/); await soon(async () => { const l = await p.evaluate(() => [...document.querySelectorAll('.cam:not(.me)')].map(e => [...e.querySelectorAll('video, .face')].some(x => getComputedStyle(x).visibility !== 'hidden' && x.offsetWidth))); assert.deepEqual(l, Array(4).fill(night === 'eyes'), night); });
       ok(night === 'eyes' ? 'eyes closed: everyone stays in view at night' : 'screens go dark: nothing of the others\' cameras shows at night'); await s.close(); r.close();
     }
   }

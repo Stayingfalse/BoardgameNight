@@ -74,6 +74,7 @@ Wrap the file in `(function () { … })();`. The kit draws the setup screen, hos
 | `hears(c, id)` | false: this person doesn't hear or see that camera now (split rooms) |
 | `silent(c, id)` | true: this person sees that camera but doesn't hear it now (somebody else's turn to talk) |
 | `sound(c, was)` | the sound this change makes, or null: `['buzz', team number]`, `['yes']`, `['no']` (`SOUNDS` in game-ui.js). `was` = the public data before; `c.id` is empty and it runs on every page and the overlay, so go by public data only. Adds a "Sounds are on" button under the game |
+| `voice`, `say(c, was)` | spoken lines: the files used from `assets/voice/` (without `.mp3`), and what this change makes the narrator say: `[[file, ms from now]…]`. Public data only, like `sound`, which gets `true` as a third argument when the lines can be spoken. Needs a `sound` too |
 | `onAir(c, id)` | false: not heard on stream now |
 | `seats(c)`, `table(c, G)` | The cameras sit round a table: see below |
 | `live(el, o, c)`, `stop()` | A `live` message arrived; the game was closed |

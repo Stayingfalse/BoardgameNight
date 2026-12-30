@@ -137,8 +137,22 @@
   K.sound = (name, i) => { const t = Date.now(); if (SOUNDS[name]) wake().then(() => { if (Date.now() - t < 700) { SOUNDS[name](i || 0); K.sounded = (K.sounded || []).concat(name + (i || 0)).slice(-20); } }).catch(() => {}); }; // one that had to wait for a tap is too late
   K.hear = (S, on) => {
     const t = S && S.table, g = t && G[t.kind], was = heardAt; heardAt = t && t.play ? { id: t.t + '/' + t.match, d: t.play } : null;
-    if (!on || !g || !g.sound || !heardAt || !was || was.id !== heardAt.id) return; const s = g.sound(S, was.d); if (s) K.sound(...s);
+    const same = !!heardAt && !!was && was.id === heardAt.id; if (!on || !same) hush(); else if (was.d.endsAt !== heardAt.d.endsAt) hush(true);
+    if (on && g && g.say && heardAt) g.voice.forEach(clip); // fetched as soon as the game is open
+    if (!on || !g || !g.sound || !same) return; const l = g.say && g.say(S, was.d) || [], ready = l.length > 0 && l.every(([n]) => CLIPS[n] && CLIPS[n].duration), s = g.sound(S, was.d, ready); if (s) K.sound(...s); if (ready) speak(l);
   };
+  // ---- spoken lines (assets/voice/*.mp3). A module's voice: the files it uses; say(c, was) → [[file, ms from now]…]: what this change makes the narrator say.
+  // Lines are booked on the sound clock, so a page in the background is on time too. One that hasn't begun is dropped when the game moves on (another endsAt).
+  // sound() gets `true` as its third argument when they can be spoken, so it can do without them when they can't (not loaded).
+  const CLIPS = {}; let booked = [];
+  function clip(n) { if (CLIPS[n]) return; CLIPS[n] = 1; fetch('/assets/voice/' + n + '.mp3').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => (AC = AC || new AudioContext()).decodeAudioData(b)).then(b => { CLIPS[n] = b; }).catch(() => { setTimeout(() => { delete CLIPS[n]; }, 5000); }); }
+  function hush(later) { booked = booked.filter(b => { if (later && AC.currentTime >= b.at) return AC.currentTime < b.end; try { b.src.stop(); } catch {} b.log.cut = true; return false; }); }
+  function speak(l) {
+    const t = Date.now(), id = heardAt; wake().then(() => {
+      if (Date.now() - t > 700 || heardAt.id !== id.id || heardAt.d.endsAt !== id.d.endsAt) return;
+      for (const [n, ms] of l) { const src = AC.createBufferSource(), g = AC.createGain(), at = AC.currentTime + Math.max(0, ms) / 1000; src.buffer = CLIPS[n]; g.gain.value = .8; src.connect(g).connect(AC.destination); src.start(at); const log = { n, at: K.now() + Math.max(0, ms) }; booked.push({ src, at, end: at + CLIPS[n].duration, log }); K.said = (K.said || []).concat(log).slice(-30); }
+    }).catch(() => {});
+  }
 
   // ---- the quick tutorial: a few cards with a picture, then all the rules. Opens by itself the first time someone is in a game on this device
   // (localStorage bgn.tours {kind: 1}), and from "Quick tutorial" under the game any time.
@@ -294,7 +308,7 @@
       hears: def.hears ? (S, me, other) => !S.table || !inPlay(S.table.play) || def.hears(ctx(S, { me: { id: me } }), other) !== false : null,
       silent: def.silent ? (S, me, other) => !!S.table && inPlay(S.table.play) && !!def.silent(ctx(S, { me: { id: me } }), other) : null,
       onAir: def.onAir ? (S, id) => !inPlay(S.table.play) || def.onAir(ctx(S), id) !== false : null,
-      sound: def.sound ? (S, was) => def.sound(ctx(S), was) : null,
+      sound: def.sound ? (S, was, spoken) => def.sound(ctx(S), was, spoken) : null, voice: def.voice || [], say: def.say ? (S, was) => def.say(ctx(S), was) : null,
       look: def.look, panel, board, redraw: S => { if (T.ctx) { T.ctx.S = S; draw(); } }, live(S, o, boardEl) { const el = boardEl || T.el; if (el && def.live && inPlay(S.table && S.table.play)) def.live(el, o, T.c); },
       stop() { K.tourClose(def.kind); T.tour = false; T.was = undefined; if (def.stop) def.stop(); if (T.el) T.el.remove(); T.el = T.ctx = null; },
     };
