@@ -43,6 +43,14 @@
     return { W, H, u, cx, cy, mid, say, small: u < 12, tall, tw: z.w, th: z.h, ids, at, box: { x: z.w * .5, y: z.h * .5, w: W - z.w, h: H - z.h } };
   };
 
+  // room between the cameras and what lies in front of them. half: [width, height] of that, from its middle, in G.u. Returns place(w, h, y, [from, to]): the y nearest to y where a w × h box fits
+  // in the middle of the table, clear of from–to; null when there's none
+  K.gap = function (G, ids, [mw, mh]) {
+    const u = G.u, seats = ids.map(id => G.at[id]).filter(Boolean), top = G.box.y + 1.6 * u, bottom = G.box.y + G.box.h - 1.6 * u, hits = (y, a, b, half) => y + half > a && y - half < b;
+    const room = (a, b) => 2 * Math.max(0, Math.min(G.box.w / 2 - 2 * u, ...seats.flatMap(q => [hits(q.sy, a, b, mh * u) ? Math.abs(q.sx - G.cx) - mw * u : 1e4, hits(q.cy, a, b, G.th / 2) ? Math.abs(q.cx - G.cx) - G.tw / 2 : 1e4])));
+    return (w, h, want, no) => { for (let k = 0; k <= (bottom - top) / u * 2; k++) for (const y of [want + k * u / 2, want - k * u / 2]) if (y - h / 2 >= top && y + h / 2 <= bottom && !(no && y + h / 2 > no[0] && y - h / 2 < no[1]) && room(y - h / 2, y + h / 2) >= w) return y; return null; };
+  };
+
   // whether a game asks for more of the room page (module.wide: true, or a function of (S, table))
   K.wide = (g, S) => !!(g && g.wide && (typeof g.wide !== 'function' || g.wide(S, S.table)));
 
@@ -132,6 +140,8 @@
     morning: () => { [523, 659, 784, 1047].forEach((hz, k) => { tone('sine', hz, k * .16, .9, .8); tone('triangle', hz * 2, k * .16, .3, .15); }); },
     flip: () => { tone('triangle', 520, 0, .05, .7); tone('triangle', 260, .05, .09, .8); },
     skull: () => { tone('sine', 73, 0, 1.1, 1); tone('sawtooth', 110, 0, .7, .5, 700); tone('sawtooth', 116.5, 0, .7, .5, 700); tone('sawtooth', 78, .22, .9, .5, 600); },
+    dice: () => { for (let k = 0; k < 9; k++) tone('triangle', 900 + (k * 397) % 700, k * .055, .035, .5); tone('triangle', 240, .56, .12, .9); },
+    tally: i => { const n = i % 100, by = Math.floor(i / 100) / 1000; for (let k = 0; k < n; k++) tone('triangle', 392 * 2 ** (Math.min(k, 14) / 12), 1.5 + k * by, .14, .9); },
     slide: () => { for (let k = 0; k < 7; k++) tone('triangle', 300 + k * 55, k * .035, .06, .3); },
     grab: () => { tone('triangle', 220, 0, .1, .8); tone('triangle', 660, .1, .12, .7); tone('triangle', 990, .2, .25, .6); },
     no: () => { for (const at of [0, .17]) { tone('square', 131, at, .13, .6, 1100); tone('square', 139, at, .13, .6, 1100); } },

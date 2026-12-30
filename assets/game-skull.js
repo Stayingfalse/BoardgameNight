@@ -15,9 +15,7 @@
     // the middle: a place for every rose they said they'd find
     const showing = ['flip', 'lose', 'made', 'lost', 'starter'].includes(d.phase) && d.bid, n = showing ? d.bid.n : 0;
     // where there's room between the cameras and the mats: the found roses first, as large as will go, then the words
-    const seats = d.order.map(id => G.at[id]).filter(Boolean), mw = (G.small ? 2.3 : 3.5) * u, top = G.box.y + 1.6 * u, bottom = G.box.y + G.box.h - 1.6 * u, hits = (q, a, b, half) => q + half > a && q - half < b;
-    const room = (a, b) => 2 * Math.max(0, Math.min(G.box.w / 2 - 2 * u, ...seats.flatMap(q => [hits(q.sy, a, b, 2.6 * u) ? Math.abs(q.sx - G.cx) - mw : 1e4, hits(q.cy, a, b, G.th / 2) ? Math.abs(q.cx - G.cx) - G.tw / 2 : 1e4])));
-    const place = (w, h, want, no) => { for (let k = 0; k <= (bottom - top) / u * 2; k++) for (const y of [want + k * u / 2, want - k * u / 2]) if (y - h / 2 >= top && y + h / 2 <= bottom && !(no && y + h / 2 > no[0] && y - h / 2 < no[1]) && room(y - h / 2, y + h / 2) >= w) return y; return null; };
+    const place = K.gap(G, d.order, [G.small ? 2.3 : 3.5, 2.6]);
     const words = (f, y, high) => place(f * 10.5 * u, f * 2.1 * u, high ? y - high - f * 1.05 * u : y, high && [y - high, y + high]), half = (r, z) => Math.max(r * z * 1.1, 3.4) * u / 2;
     let size = 1, rows = Math.min(3, Math.ceil(n / 8)) || 1, my = G.cy; if (showing) find: for (const least of G.small ? [0] : [1.7, 1.3, 0]) for (let z = 3.6; z > .9; z -= .15) for (let r = 1; r <= Math.min(n, 5); r++) { const y = place(Math.ceil(n / r) * z * 1.1 * u, r * z * 1.1 * u, G.cy + (G.small ? 0 : 1.5 * u)); if (y !== null && (!least || words(least, y, half(r, z)) !== null)) { size = z; rows = r; my = y; break find; } }
     const per = Math.ceil(n / rows) || 1, high = half(rows, size), slot = i => { const r = Math.floor(i / per), k = r === Math.ceil(n / per) - 1 ? n - r * per : per; return [G.cx + ((i % per) - (k - 1) / 2) * size * 1.1 * u, my + (r - (rows - 1) / 2) * size * 1.1 * u]; };
