@@ -27,6 +27,22 @@
     if (fresh) { el.hidden = false; const i = el.firstChild; i.style.transition = 'none'; void i.offsetWidth; i.style.transition = ''; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
     el._k = k;
   };
+  // ---- round a table: a game where the cameras are the seats (def.table, docs/GAMES.md). The same sums for the room page and the overlay.
+  // K.seats(W, H, ids, {max: widest camera, a: shape, band: a name strip under it, gap, open: nobody in the middle of the top or the bottom, if it can be, so there's room for words}) → {W, H, u, cx, cy, tw, th, box (the table), at: {id: {x, y, cx, cy (camera), sx, sy (the place in front of it), a (degrees: which way that person faces), out (towards the camera)}}}
+  // ids go round clockwise (to each one's left), the first at the bottom. u is the size of everything on the table (its em).
+  K.seats = function (W, H, ids, o = {}) {
+    const n = ids.length, a = o.a || 16 / 9, B = o.band || 0, G = o.gap || 10, tall = W < H * 1.2, u = Math.max(8, Math.min(W / (tall ? n > 6 ? 45 : 40 : 58), H / 34)), cx = W / 2, cy = H / 2;
+    const spread = w => { const h = w / a + B, rx = (W - w) / 2, ry = (H - h) / 2; return { w, h, l: ids.map((id, i) => { const t = Math.PI / 2 + (i + (o.open && n % 2 === 0 ? .5 : 0)) * 2 * Math.PI / n, c = Math.cos(t), s = Math.sin(t), r = (Math.abs(c) ** 5 + Math.abs(s) ** 5) ** -.2; return [cx + rx * c * r, cy + ry * s * r]; }) }; };
+    const fits = z => z.h < H * .27 && z.l.every(([x, y], i) => z.l.every(([X, Y], j) => j <= i || Math.abs(x - X) >= z.w + G || Math.abs(y - Y) >= z.h + G));
+    let lo = 40, hi = Math.min(o.max || 1e9, W * (tall ? .32 : .22)); if (!fits(spread(hi))) { for (let k = 0; k < 16; k++) { const m = (lo + hi) / 2; if (fits(spread(m))) lo = m; else hi = m; } hi = lo; }
+    const z = spread(hi), s = 4.4 * u, at = {}; // s: room for what lies in front of someone
+    ids.forEach((id, i) => { const [x, y] = z.l[i], dx = cx - x, dy = cy - y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, k = Math.min((z.w / 2 + s * .5 + u * .4) / Math.max(1e-6, Math.abs(ux)), (z.h / 2 + s * .56 + u * .4) / Math.max(1e-6, Math.abs(uy)));
+      at[id] = { x: x - z.w / 2, y: y - z.h / 2, cx: x, cy: y, sx: x + ux * k, sy: y + uy * k, ux, uy, a: Math.atan2(uy, ux) * 180 / Math.PI }; });
+    // mid: where the thing in the middle goes, say: where the words go ({x, y above, y2 below, w}). Side by side on a wide table, over and under it on a tall one
+    const mid = { x: tall ? cx : cx - 6.8 * u, y: cy }, say = tall ? { x: cx, y: cy - 9.8 * u, y2: cy + 9 * u, w: Math.min(22 * u, Math.max(14 * u, W - 2 * z.w - 2 * u)) } : { x: cx + 5 * u, y: cy - 2.8 * u, y2: cy + 2.8 * u, w: 14.500 * u };
+    return { W, H, u, cx, cy, mid, say, small: u < 12, tall, tw: z.w, th: z.h, ids, at, box: { x: z.w * .5, y: z.h * .5, w: W - z.w, h: H - z.h } };
+  };
+
   // whether a game asks for more of the room page (module.wide: true, or a function of (S, table))
   K.wide = (g, S) => !!(g && g.wide && (typeof g.wide !== 'function' || g.wide(S, S.table)));
 
@@ -82,7 +98,9 @@
 #gmb:not(.tall) .gkover{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-content:center;gap:1em 3em;padding:0 1.5em}#gmb:not(.tall) .gkover>*{grid-column:1}#gmb:not(.tall) .gkover>.gkscore:last-child{grid-area:1/2/9/3;width:100%;align-self:center}
 .gkpost{gap:1.3em}.gkpost h1{font-size:var(--ts)}.gkpost .pitch{font-size:1.75em;line-height:1.3;max-width:27em;text-wrap:balance;font-weight:600}.gkpost .who{font-size:1.75em;line-height:1.3;max-width:30em;text-wrap:balance}.gkpost .who b{font-weight:800}
 .gkpost .gkteams{width:88%;gap:1em}.gkpost .gkteam{padding:.8em 1em 1em;gap:.6em}.gkpost .gkteam>b{font-size:2em;margin:-.4em -.5em 0}.gkpost .gkteam span{font-size:1.5em;font-weight:600;line-height:1.25}
-.cam.shh{opacity:.55}.cam.apart video,.cam.apart .face{filter:blur(22px) brightness(.45)}`;
+.gkt{position:absolute;inset:0;font-family:var(--font);color:var(--ink);line-height:1.2}.gkt>*{position:absolute}.gkt .cap{transform:translate(-50%,-50%);text-align:center;font:var(--dispw,700) 2em/1.12 var(--disp,inherit);text-wrap:balance}
+.cam.doze video,.cam.doze .face{filter:brightness(.28) saturate(.5)}.cam.doze{opacity:.75}
+.cam.dark video,.cam.dark .face{visibility:hidden}.cam.dark{background:var(--bg2,#24407c) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M66 8A44 44 0 1 0 92 70 36 36 0 0 1 66 8Z' fill='%23ffe9a8'/%3E%3C/svg%3E") center 42%/auto 34% no-repeat}.cam.dark::after,.cam.dark .tag .eq{display:none!important}.cam.shh{opacity:.55}.cam.apart video,.cam.apart .face{filter:blur(22px) brightness(.45)}`;
   // ---- the look of a game (def.look): the colours, the lettering and the scene behind everything on stream. One set for the room page and the overlay.
   // {gnd, ink, dim, bg2 (a surface), bg3 (a small one), line, accent, on (text on the accent), green, red, gain (points won) and low (a clock running out) where green or red can't be read on gnd, font: [name, file in assets/fonts, weight], scene(portrait) → svg}
   // a scene covers the whole stream: draw(W, H) → svg shapes, 1920×1080 or 1080×1920. Keep the middle calm: the board is on top of it
@@ -109,6 +127,11 @@
   const SOUNDS = {
     buzz: i => { const hz = [262, 392, 330, 494][i % 4] || 262; tone('sawtooth', hz, 0, .5, .5, 2400); tone('sawtooth', hz * 1.012, 0, .5, .5, 2400); }, // each team its own pitch
     yes: () => { tone('sine', 1175, 0, .25, .8); tone('sine', 1568, .1, .8, 1); tone('sine', 3136, .1, .4, .25); },
+    chime: i => { for (let k = 0; k < Math.max(1, i); k++) { tone('sine', 523, k * .42, 1.1, .8); tone('sine', 1319, k * .42, .5, .22); } }, // a clock striking i
+    knock: () => { for (const at of [0, .28]) { tone('triangle', 165, at, .16, 1); tone('sine', 98, at, .2, .9); } },
+    morning: () => { [523, 659, 784, 1047].forEach((hz, k) => { tone('sine', hz, k * .16, .9, .8); tone('triangle', hz * 2, k * .16, .3, .15); }); },
+    slide: () => { for (let k = 0; k < 7; k++) tone('triangle', 300 + k * 55, k * .035, .06, .3); },
+    grab: () => { tone('triangle', 220, 0, .1, .8); tone('triangle', 660, .1, .12, .7); tone('triangle', 990, .2, .25, .6); },
     no: () => { for (const at of [0, .17]) { tone('square', 131, at, .13, .6, 1100); tone('square', 139, at, .13, .6, 1100); } },
   };
   K.sound = (name, i) => { const t = Date.now(); if (SOUNDS[name]) wake().then(() => { if (Date.now() - t < 700) { SOUNDS[name](i || 0); K.sounded = (K.sounded || []).concat(name + (i || 0)).slice(-20); } }).catch(() => {}); }; // one that had to wait for a tap is too late
@@ -245,6 +268,7 @@
     // ---- the overlay's board: u (font size, so em) follows the hole; the module draws while a game is on
     function board(el, S, t, hole) {
       style('gk-play', PCSS); style('css-' + def.kind, def.css); T.tall = hole.w < hole.h * 1.35; el.classList.toggle('tall', T.tall); const c = T.c = ctx(S), d = c.d;
+      if (hole.geo) return table(el, S, null, hole.geo);
       el.style.fontSize = Math.max(9, Math.min(hole.w / (T.tall ? 44 : 62), hole.h / 34)) + 'px';
       const pts = d.result && !d.teams && d.result.some(x => x.score !== '') ? K.scores(c, Object.fromEntries(d.result.map(x => [x.id, x.score]))) : '';
       const h = d.phase === 'setup' ? `<div class="gkb gkpost" data-k=setup><h1 style="--ts:${big(def.name, 9)}em">${esc(def.name)}</h1>${def.pitch ? `<p class=pitch>${def.pitch}</p>` : ''}${d.teams ? `<div class=gkteams>${d.teams.map(k => `<div class=gkteam style="--tc:${c.teamColor(k)}"><b>${esc(c.teamName(k))}</b><span>${c.names(c.ids.filter(i => c.team(i) === k)) || 'Nobody yet'}</span></div>`).join('')}</div>`
@@ -253,8 +277,15 @@
           : inPlay(d) ? `<div class=gkb data-k=play>${def.board(c)}</div>` : '';
       K.patch(el, h); if (inPlay(d) && def.after) def.after(el, c);
     }
+    // ---- a game round a table (def.table): who sits where, and everything that lies on it. x: null on the overlay
+    const seated = S => def.table && S.table && inPlay(S.table.play) ? def.seats(ctx(S)) : null;
+    function table(el, S, x, geo) {
+      style('gk-play', PCSS); style('css-' + def.kind, def.css); const c = ctx(S, x || {}); c.portrait = geo.tall; if (!x) T.c = c;
+      el.style.fontSize = geo.u + 'px'; el.classList.toggle('tall', geo.tall); K.patch(el, `<div class="gkt gk-${def.kind}" data-k=table>${def.table(c, geo)}</div>`);
+      if (x && !el._gk) { el._gk = 1; el.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b || b.disabled) return; let a = {}; try { a = JSON.parse(b.dataset.a || '{}'); } catch {} T.ctx && send(b.dataset.m, a, b); }); }
+    }
     G[def.kind] = {
-      native: true, name: def.name, site: 'here', picking: 'Getting ready', inApp: true, go: 'Show me', wide: true, noSeats: '', label: def.name,
+      seated, table, native: true, name: def.name, site: 'here', picking: 'Getting ready', inApp: true, go: 'Show me', wide: S => !seated(S), noSeats: '', label: def.name,
       teams: Object.entries(TE).map(([k, v]) => [k, v.name]), winText: w => def.winText ? def.winText(w) : (TE[w] || {}).name || w, winColor: w => (TE[w] || {}).color || 'var(--amber)', teamColor: k => (TE[k] || {}).color || '#d8c7a3',
       chip(S, t, m, act) { const c = ctx(S, { me: m }), d = c.d; if (!inPlay(d)) return null; const mine = c.myTurn; return [(mine ? def.turn && def.turn(c) || 'YOUR TURN' : def.status && def.status(c) || def.name), mine ? 'me' : '']; },
       banner: t => { const c = T.c; return c && c.t.t === t.t && inPlay(c.d) && def.turn && def.turn(c) || 'Your turn'; }, line: () => '',

@@ -222,7 +222,7 @@ function render(){
     const gu=GUI(),gt=gu&&gu.tile?gu.tile(S,S.table,seat):null; // a game module's tags (President, Ja!…) and team colour (once roles are out)
     d.classList.toggle('tm',isCn()||!!(gt&&gt.team));d.style.setProperty('--tc',gt&&gt.team?gu.teamColor(gt.team):TC[seat&&seat.team||'none']);
     {const o=d.querySelector('.ord'),n=gt&&S.scene==='game'&&gt.num||'';o.textContent=n;o.hidden=!n}
-    GAME_KIT.card(d,gt&&S.scene==='game'?gt.card:null);
+    GAME_KIT.card(d,gt&&S.scene==='game'?gt.card:null);d.classList.toggle('doze',S.scene==='game'&&!!(gt&&gt.doze));
     if(gt&&S.scene==='game')d.querySelector('.tag').insertAdjacentHTML('beforeend',gt.tags.map(x=>'<span class=b>'+esc(x)+'</span>').join(''));
     if(isCn()&&seat&&seat.role==='spymasters')d.querySelector('.tag').insertAdjacentHTML('beforeend','<span class=b>Spymaster</span>');
   });
@@ -239,7 +239,7 @@ const teamOfP=p=>{const x=S.seats.find(y=>y.personId===p.id);return x&&x.team||'
 // Game, landscape: up to 5 in a row across the top; 6+ put 5 on top and the rest down the right side (2 columns when one would be too small).
 // Game, portrait: a 2-row grid at the top, inside the safe zone. Break: one big grid. Starting/Ending: cameras off screen.
 function layout(list){
-  const n=list.length,els=list.map(p=>tiles[p.id]),sc=S.scene;
+  const n=list.length,els=list.map(p=>tiles[p.id]),sc=S.scene,rd=sc==='game'&&GUI()&&GUI().seated&&GUI().seated(S)||null;let geo=null;
   let hx=PAD,hy=PAD,hw=W-2*PAD,hh=H-2*PAD;
   const byTeam=t=>list.map((p,i)=>teamOfP(p)===t?els[i]:null).filter(Boolean);
   const cnSplit=sc==='game'&&isCn()&&list.some(p=>teamOfP(p)!=='none');
@@ -265,6 +265,11 @@ function layout(list){
       if(none.length){const nw=Math.min(300,(hw-(none.length-1)*GAP)/none.length),n9=nw*9/16,x0=hx+(hw-(none.length*nw+(none.length-1)*GAP))/2;none.forEach((d,i)=>place(d,x0+i*(nw+GAP),PAD,nw,n9));hy=PAD+n9+GAP}
       hh=H-PAD-hy;
     }
+  }else if(rd){
+    // a game round a table: the cameras are the seats, the table is drawn between and under them (#gmb covers it all). Anybody not at it: a small row at the top
+    const x0=PORTRAIT?SAFE.l:PAD,y1=PORTRAIT?SAFE.t:PAD,aw=W-2*x0,rest=els.filter((d,i)=>!rd.includes(list[i].id)),rh=rest.length?PORTRAIT?110:96:0,y0=y1+(rh?rh+GAP:0),ah=H-(PORTRAIT?SAFE.b:PAD)-y0;
+    if(rh){const rw=Math.min(rh*16/9,(aw-(rest.length-1)*GAP)/rest.length),xr=x0+(aw-rest.length*rw-(rest.length-1)*GAP)/2;rest.forEach((d,i)=>place(d,xr+i*(rw+GAP),y1,rw,rw*9/16))}
+    geo=GAME_KIT.seats(aw,ah,rd,{gap:GAP,max:400,open:true});list.forEach((p,i)=>{const s=geo.at[p.id];if(s)place(els[i],x0+s.x,y0+s.y,geo.tw,geo.th)});hx=x0;hy=y0;hw=aw;hh=ah;
   }else if(sc==='game'&&!PORTRAIT&&GUI()&&GUI().look){
     // a game drawn here: no gaps to leave for anything else. Up to 6 in a row across the top; more (or two teams of 3+) down both sides
     const tm=p=>{const s=S.seats.find(x=>x.personId===p.id),t=GUI().tile(S,S.table,s);return t&&t.team||''},ts=[...new Set(list.map(tm))].filter(Boolean),two=ts.length===2&&list.every(tm);
@@ -306,7 +311,7 @@ function layout(list){
     box($('#hoTitle'),ax,PORTRAIT?SAFE.t:50,aw,PORTRAIT?120:70);box($('#hoSub'),ax,PORTRAIT?SAFE.t+130:128,aw,44);
   }else els.forEach(d=>{d.classList.add('gone');d.style.top=(PORTRAIT?-400:-300)+'px'}); // starting/ending: cameras slide away (sound off)
   // the hole and the opaque bands round it
-  const on=sc==='game';hole=on?{x:Math.round(hx),y:Math.round(hy),w:Math.round(hw),h:Math.round(hh)}:{x:0,y:0,w:0,h:0};
+  const on=sc==='game';hole=on?{x:Math.round(hx),y:Math.round(hy),w:Math.round(hw),h:Math.round(hh)}:{x:0,y:0,w:0,h:0};const gh=geo?{...hole,geo}:hole;
   const hl=$('#hole');hl.hidden=!on||!!(GUI()&&GUI().look);box(hl,hole.x,hole.y,hole.w,hole.h);
   box($('#bTop'),0,0,W,on?hole.y:H);box($('#bBot'),0,hole.y+hole.h,W,on?H-hole.y-hole.h:0);box($('#bLeft'),0,hole.y,on?hole.x:0,hole.h);box($('#bRight'),hole.x+hole.w,hole.y,on?W-hole.x-hole.w:0,hole.h);
   const bgGame=on&&!!(S.bg&&S.bg.game);
@@ -327,7 +332,7 @@ function layout(list){
   gb.classList.toggle('on',gOn);
   const kept=!gOn&&!!(gu&&gu.keep)&&gb._kind===S.table.kind; // Game.City: its page stays loaded on the other scenes, or the stream would drop out of the game
   {const k=gOn||kept?S.table.kind:'';if(gb._kind!==k){gb._kind=k;gb._sig=gb._html='';gb._sh=null;gb.innerHTML='';gb.classList.remove('gcopen')}}
-  if(gOn){box(gb,hole.x,hole.y,hole.w,hole.h);if(gu.css&&!document.getElementById('css-'+S.table.kind)){const st=document.createElement('style');st.id='css-'+S.table.kind;st.textContent=gu.css;document.head.append(st)}gu.board(gb,S,S.table,hole)}else if(kept)gu.board(gb,S,S.table,null)
+  if(gOn){box(gb,hole.x,hole.y,hole.w,hole.h);if(gu.css&&!document.getElementById('css-'+S.table.kind)){const st=document.createElement('style');st.id='css-'+S.table.kind;st.textContent=gu.css;document.head.append(st)}gb.style.padding=geo?0:'';gu.board(gb,S,S.table,gh)}else if(kept)gu.board(gb,S,S.table,null)
 }
 // ---- Codenames board in the hole: scores, the clue or what's happening, and the 25 cards as a spectator sees them
 // (colours appear as cards are revealed; when the game ends the whole key shows, the unrevealed ones as outlines)

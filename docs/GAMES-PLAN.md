@@ -14,8 +14,10 @@ All played in the room (`docs/GAMES.md`), picked from tiles by the host. Names a
 | **Just One** | 3–10 | New | Everyone types a one-word clue; identical ones cancel in front of the stream |
 | **Spyfall** | 4–10 | New | Pure talking and bluffing, ideal on camera; the site deals places and runs the clock and votes |
 | **A Fake Artist Goes to New York** | 4–10 | New | Everyone draws one line on the same live canvas; one of them doesn't know what it is |
+| **Cheese Thief** | 4–8 | Asked for | Cameras round a kitchen table; everyone sleeps, and a paw comes out and takes the cheese |
+| **That's Not a Hat** | 3–8 | Asked for | Cameras round a table; face-down gifts slide from neighbour to neighbour while you bluff |
 
-All ten are built (December 2026).
+All twelve are built (December 2026).
 
 Chosen because they are talking games that suit a camera call, are quick to explain, need secrets or a referee (which the site does well), and are fun to watch.
 

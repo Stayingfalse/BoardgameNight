@@ -67,7 +67,7 @@ Wrap the file in `(function () { … })();`. The kit draws the setup screen, hos
 | `after(el, c)` | After each draw, room and overlay: wire canvases, drags. Mark once (`el._wired`) |
 | `hostTools(c)` → html | Extra host buttons |
 | `status(c)`, `turn(c)` | Short text for the chip; what to do on your turn |
-| `tile(c, id)` | `{tags: ['Mayor'], num, card}` on a camera. `card`: `{back: true, label, color, ink}` face down or `{src, alt}` |
+| `tile(c, id)` | `{tags: ['Mayor'], num, card, doze, lit}` on a camera. `doze`: dimmed, asleep (overlay). `cover`: while `hears` is false, a moon covers the camera completely instead of a blur (room page). `lit`: this person isn't muted-looking even if `silent`. `card`: `{back: true, label, color, ink}` face down or `{src, alt}` |
 | `over(c)`, `overBoard(c)` | Extra html on the result (who was who) |
 | `winText(k)` | `'The town wins'` |
 | `order(c, id)` | Number to sort the cameras by, in the room and on the stream |
@@ -75,6 +75,7 @@ Wrap the file in `(function () { … })();`. The kit draws the setup screen, hos
 | `silent(c, id)` | true: this person sees that camera but doesn't hear it now (somebody else's turn to talk) |
 | `sound(c, was)` | the sound this change makes, or null: `['buzz', team number]`, `['yes']`, `['no']` (`SOUNDS` in game-ui.js). `was` = the public data before; `c.id` is empty and it runs on every page and the overlay, so go by public data only. Adds a "Sounds are on" button under the game |
 | `onAir(c, id)` | false: not heard on stream now |
+| `seats(c)`, `table(c, G)` | The cameras sit round a table: see below |
 | `live(el, o, c)`, `stop()` | A `live` message arrived; the game was closed |
 
 `c` has: `d` (public data plus `phase`, `opts`, `endsAt`, `out`, `teams`, `result`), `my`, `id` (this person), `host`, `room` (true on the room page, false on the overlay), `inGame`, `myTurn`, `portrait`, `ids` (everyone playing), `active`, `playing(id)`, `team(id)`, `teamName(k)`, `teamColor(k)`,
@@ -88,6 +89,17 @@ Drawing is html strings, patched into the page: only what differs changes, so ty
 - Ready-made classes: `gkbig` (large text), `gkc` (centred), `gkh` (small grey), `gkrow`, `gkppl` (row of names), `gkwin`, `gkscore`; `GAME_KIT.scores(c, totals, gained)`.
 - **Escape everything people typed** with `c.esc` / `c.n`.
 - Put animations on a clock: work the delays out once per round from `d.endsAt` (see `timing` in `game-wavelength.js`).
+
+## Round a table: `seats(c)` and `table(c, G)`
+
+For games where it matters who sits next to whom (Cheese Thief, That's Not a Hat). `seats(c)` = the ids at the table, clockwise: each one's left-hand neighbour comes next. The cameras then
+stand round the table on the room page (you at the bottom) and on the overlay, and everybody else goes in a small row above. `table(c, G)` → html drawn **under** the cameras, so something can slide out from
+behind one; it's also the overlay's board (give `board: () => ''`). Its children are placed by `left`/`top` in px, sized in `em` (`G.u` px).
+
+`G`: `ids`, `at[id]` = `{x, y, cx, cy (the camera), sx, sy (the place in front of it), ux, uy (towards the middle), a (that in degrees)}`, `tw`, `th` (a camera), `box` (the table), `W`, `H`, `cx`, `cy`, `tall`,
+`small` (little room: leave out what isn't needed), `mid` (where the thing in the middle goes), `say` (`{x, y, y2, w}`: where words go; class `cap`). Captions are hidden on phones, where the Game tab is right under the table.
+Give moving things a `data-k` and a css transition on `left, top`: they slide when their place changes. `data-m` buttons on the table work (`pointer-events` are on for buttons).
+What a page may draw follows what it knows: on the room page use `my`, never more. Sounds for tables: `['slide']`, `['grab']`, `['chime', strikes]`, `['knock']`, `['morning']`. Both files have a test together in `test/play-table.mjs`.
 
 ## The look: `look: {...}`
 

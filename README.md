@@ -6,7 +6,8 @@ Play Board Game Arena together on camera, and stream it.
   OBS sources stay the same every week. A named room closes 3 hours after everyone leaves; opening its link again offers to create it. Friends join with it and you let them in.
 - **Pick the game:** Board Game Arena and Codenames ask for a link; everything else is played right in the room, on each person's own page.
 - **Party games in the room**, nothing to install or sign up for: Wavelength (everyone for themselves, or teams), Werewords, Insider, Two Rooms and a Boom
-  (the call really splits in two), Spyfall, Just One, Articulate, Hues & Clues, No More Jockeys and A Fake Artist Goes to New York. People can join
+  (the call really splits in two), Spyfall, Just One, Articulate, Hues & Clues, No More Jockeys, A Fake Artist Goes to New York,
+  Cheese Thief and That's Not a Hat (in these two your cameras sit round one table). People can join
   and leave as they like, secrets go only to the page they belong to, and each game has its own board on the stream.
 - **Post the BGA table link.** Everyone gets an "Open table on BGA" button (BGA can't be embedded, so it opens in a tab).
 - **Claim your seat.** Each player taps their BGA name, so everyone can see whose turn it is: a ring on their camera, "Your turn" on their phone.
