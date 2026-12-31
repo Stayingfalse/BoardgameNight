@@ -71,4 +71,16 @@ test('rounds, points and the result', () => {
   const x = game(5, [1, 2, 3, 4, 5], { rounds: 1 }); x.night(); x.vote(); x.votes({ a: 'b', b: 'a', c: 'a', d: 'a', e: 'a' }); const f = C.view(x.g).data.found; assert.equal(f.thief, 'a'); assert.equal(f.stolen, 1); x.tick(); assert.equal(x.g.phase, 'over'); const r = C.view(x.g).result; assert.deepEqual(r.filter(p => p.rank === 1).map(p => p.id), ['b', 'c', 'd', 'e']); assert.equal(r[0].rank, 5);
   const y = game(5, [1, 2, 3, 4, 5], { air: 'none' }); y.night(); y.no('b', 'skip', { from: 'night' }); y.no('b', 'skip', { from: 'day' }, false); y.day(); y.ok('a', 'skip', { from: 'day' }); y.no('a', 'skip', { from: 'day' }); y.ok('a', 'skip', { from: 'vote' }); y.ok('a', 'skip', { from: 'reveal' }); assert.equal(y.g.phase, 'scores'); y.ok('a', 'next'); assert.equal(y.g.round, 2); y.ok('a', 'end'); assert.equal(C.view(y.g).result.length, 5);
 });
+test('the hour you say you woke at: true or not, changed, taken back, shown again at the reveal', () => {
+  const x = game(6, [1, 2, 3, 4, 5, 6]), { g, ok, no } = x; no('b', 'claim', { h: 2 }); x.night(); x.hour(2); no('b', 'claim', { h: 2 }); x.day(); assert.deepEqual(C.view(g).data.claims, {});
+  for (const h of [7, -1, 1.5, '2', null, undefined]) no('b', 'claim', { h }); ok('z', 'join'); no('z', 'claim', { h: 2 }); ok('a', 'claim', { h: 4 }); ok('b', 'claim', { h: 2 }); ok('c', 'claim', { h: 3 }); ok('c', 'claim', { h: 5 }); ok('b', 'claim', { h: 0 }); ok('b', 'claim', { h: 0 }); assert.deepEqual(C.view(g).data.claims, { a: 4, c: 5 });
+  ok('c', 'out'); assert.deepEqual(C.view(g).data.claims, { a: 4 }); ok('a', 'skip', { from: 'day' }); no('b', 'claim', { h: 2 }); assert.deepEqual(C.view(g).data.claims, { a: 4 }); x.until(() => g.phase === 'reveal'); assert.deepEqual(g.found.claims, { a: 4 }); x.until(() => g.phase === 'scores'); ok('a', 'next'); assert.deepEqual(C.view(g).data.claims, {});
+  const y = game(5, [1, 2, 3, 4, 5]); y.night(); y.day(); delete y.g.claims; assert.deepEqual(C.view(y.g).data.claims, {}); y.ok('b', 'claim', { h: 1 }); assert.equal(y.g.claims.b, 1); // a game saved before there were any
+});
+test('helpers picked: morning comes a few seconds later, not with eyes closed', () => {
+  const x = game(7, [1, 2, 3, 4, 5, 6, 6]); x.night(); x.until(() => x.g.phase === 'hands'); const end = x.g.endsAt; x.ok('a', 'help', { id: 'b' }); assert.equal(x.g.endsAt, end); x.ok('a', 'help', { id: 'c' }); assert.equal(x.g.endsAt, x.now + 5e3); x.ok('a', 'help', { id: 'c' }); assert.equal(x.g.endsAt, end); x.ok('a', 'help', { id: 'd' }); x.ok('d', 'out'); assert.equal(x.g.endsAt, end); x.ok('a', 'help', { id: 'e' });
+  x.tick(); assert.equal(x.g.phase, 'day'); assert.deepEqual(x.g.helpers, ['b', 'e']); assert.equal(C.view(x.g).data.closing, false);
+  const y = game(6, [1, 2, 3, 4, 5, 6], { night: 'eyes' }); y.night(); y.until(() => y.g.phase === 'hands'); const e = y.g.endsAt; y.ok('a', 'help', { id: 'b' }); assert.equal(y.g.endsAt, e);
+});
+test('only the thief sees when their paw goes by itself', () => { const x = game(6, [3, 3, 2, 5, 5, 6]); x.night(); x.hour(3); assert.equal(x.my('a').auto, x.g.auto); assert.ok(x.g.auto); assert.equal(x.my('b').auto, null); assert.ok(!('auto' in C.view(x.g).data)); });
 console.log(n + ' passed');
