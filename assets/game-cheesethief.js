@@ -28,14 +28,14 @@
   }
   const timing = c => { const k = [c.t.t, c.t.match, c.d.found.round, c.room].join(); if (L.rkey !== k) { L.rkey = k; L.r0 = (c.d.endsAt - K.now()) / 1000 - SEC; } return at => L.r0 + at; }; // seconds from now at which the reveal is `at` seconds in
   const hours = (c, m) => `<ol class=cthours aria-hidden=true>${[1, 2, 3, 4, 5, 6].map(h => `<li class="${c.d.phase === 'hands' || h < c.d.hour ? 'past' : h === c.d.hour ? 'now' : ''}${m && m.wake.includes(h) ? ' mine' : ''}">${h}</li>`).join('')}</ol>`; // how far the night is, and which hour is yours
-  const cap = (k, html, G, y = 0, st = '', cls = '') => `<div class="cap ${cls}" data-k="${k}" style="left:${G.say.x}px;top:${y < 0 ? G.say.y : G.say.y2}px;width:${G.say.w.toFixed(0)}px;${st}">${html}</div>`; // y: -1 the upper line, 1 the lower
+  const cap = (k, html, G, y = 0, st = '', cls = '') => `<div class="cap ${cls}" data-k="${k}" style="left:${G.say.x}px;top:${y < 0 || !y && G.tall ? G.say.y : y ? G.say.y2 : G.cy}px;width:${G.say.w.toFixed(0)}px;${st}">${html}</div>`; // y: -1 the upper line, 1 the lower, 0 alone (halfway on a wide table)
 
   // what the reveal says, when: [key, html, from, to (seconds), upper or lower line, class]. On the table; on phones in the panel instead (.ctstory)
   function story(c) {
     const f = c.d.found, n = f.top.length ? Object.values(f.votes).filter(x => x === f.top[0]).length : 0, role = id => id === f.thief ? 'the thief' : id === f.mouse ? 'the Fall Mouse' : f.helpers.includes(id) ? 'a helper' : 'innocent';
     const win = f.how === 'mouse' ? c.n(f.mouse) + ' fooled you all!' : c.n(f.thief) + (f.how === 'caught' ? ' is caught!' : ' got away!');
     return [['r1', f.top.length ? `${n} vote${n > 1 ? 's' : ''}${f.top.length > 1 ? ' each' : ''}: ${c.names(f.top)}` : 'Nobody voted', 3.200, 9, -1, ''], ...(f.top.length ? [['r2', f.top.map(id => `${c.n(id)} is ${role(id)}`).join('<br>'), 6, 9, 1, f.top.length > 1 ? '' : 'ctbig']] : []),
-      ['r3', 'What really happened…', 9.200, 10.500, -1, ''], ['r4', `It was ${c.n(f.thief)}!<small>at ${clock(f.stolen)}</small>`, 11.800, 15, -1, 'ctbig'], ['r5', win + (f.helpers.length && f.how !== 'mouse' ? `<small>${c.names(f.helpers)} helped</small>` : ''), 15, 40, -1, 'ctbig']];
+      ['r3', 'What really happened…', 9.200, 10.500, -1, ''], ['r4', `It was ${c.n(f.thief)}!<small>at ${clock(f.stolen)}</small>`, 11.800, 15, 0, 'ctbig'], ['r5', win + (f.helpers.length && f.how !== 'mouse' ? `<small>${c.names(f.helpers)} helped</small>` : ''), 15, 40, 0, 'ctbig']];
   }
   function table(c, G) {
     const d = c.d, w = watch(c), m = me(c), f = d.phase === 'reveal' ? d.found : null, T = f ? timing(c) : null, mid = G.mid, up = m && m.awake, night = dark(c);
@@ -57,7 +57,7 @@
       if (asleep) out.push(`<div class=ctsleep data-k=sleep style="padding:0 ${G.ids.some(i => Math.abs(G.at[i].cy - G.mid.y) < G.th * .7) ? Math.ceil(G.tw + 6) : 4}px"><svg viewBox="0 0 100 100" aria-hidden=true><path d="M66 8A44 44 0 1 0 92 70 36 36 0 0 1 66 8Z" fill="#ffe9a8"/></svg><b>${d.phase === 'hands' ? eyes(c) ? 'Keep your eyes closed' : 'Nearly morning' : !d.hour ? eyes(c) ? 'Close your eyes' : 'Screens go dark' : clock(d.hour)}</b><span>${!d.hour ? 'Viewers still see and hear you' : d.phase === 'hands' ? `The thief is choosing ${d.size > 6 ? 'two helpers' : 'a helper'}` : m ? m.wake.some(h => h > d.hour) ? (eyes(c) ? 'Eyes closed. Open them at ' : 'You wake at ') + m.wake.filter(h => h > d.hour).map(clock).join(' and ') : eyes(c) ? 'Eyes closed till morning' : 'You sleep till morning' : 'Everyone is asleep'}</span>${hours(c, m)}</div>`);
       else { const l = w ? w.awake : up; out.push(cap('n1', d.phase === 'hands' ? 'Who will help?' : d.hour ? clock(d.hour) : 'Night falls', G, -1, '', 'ctbig'), cap('n2', d.phase === 'hands' ? w && w.helpers.length ? c.names(w.helpers) : 'The thief is choosing' : !d.hour ? eyes(c) ? 'Everyone closes their eyes' : 'Everyone falls asleep' : c.room ? '' : !w ? '' : took ? c.n(w.thief) + ' takes the cheese!' : w.peek ? `${c.n(w.peek.by)} looks under ${c.n(w.peek.of)}'s cup` : l.length ? c.names(l) + (l.length > 1 ? ' are' : ' is') + ' awake' : 'Nobody wakes', G, 1)); }
     }
-    if (d.phase === 'day') out.push(cap('d1', 'The cheese is gone!', G, -1, '', 'ctbig'), cap('d2', c.room ? '' : 'Who took it?' + (d.endsAt ? ' ' + c.clock(d.endsAt) : ''), G, 1));
+    if (d.phase === 'day') out.push(cap('d1', 'The cheese is gone!', G, -1, '', G.tall ? 'ctbig' : ''), cap('d2', c.room ? '' : 'Who took it?' + (d.endsAt ? ' ' + c.clock(d.endsAt) : ''), G, 1));
     if (d.phase === 'vote') out.push(cap('v1', 'Who was it?', G, -1, '', 'ctbig'), cap('v2', `${d.voted.length} of ${c.ids.filter(i => d.cast.includes(i)).length} have voted`, G, 1));
     if (f) {
       for (const [by, to] of Object.entries(f.votes)) if (G.at[by] && G.at[to]) { const a = G.at[by], b = G.at[to]; out.push(arm('pt' + by, a, { x: b.cx, y: b.cy }, 'point', Math.max(.5, 1 - (Math.min(G.tw, G.th) * .62 + 1.500 * G.u) / Math.hypot(b.cx - a.cx, b.cy - a.cy)), T(.3))); }
