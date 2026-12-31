@@ -1,6 +1,6 @@
 // One Night Werewolf: one night, one vote. Everybody has a card and three lie in the middle. In the dark, some look at cards and some swap them, so in the
 // morning nobody is quite sure who they are. Page: assets/game-onenight.js (round a table). A session of rounds with points.
-// phase: cards (look at your card) | night (g.step -1 = getting ready, then one role after the other) | day | vote | tally (who points at whom) | turn (the cards turn over) | replay (the night again, g.beat) | scores
+// phase: cards (look at your card) | night (g.step -1 = getting ready, then one role after the other) | day | vote | tally (who points at whom) | turn (the cards turn over) | replay (the night again, g.beat: one of g.log at a time) | scores
 // A card is a number: g.roles[card]. g.at says where each card lies now, g.first where it was dealt: {player id or c0/c1/c2: card}.
 // Every role in the game is called for the same time, whether anybody has it or it lies in the middle. Until `turn`, cards and what people did are only in mine() and, for viewers, stream().
 'use strict';
@@ -17,7 +17,7 @@ function deck(n, o) {
   const out = BASE.slice(), want = n + 3; for (const r of o.deck === 'own' ? EXTRA.filter(k => o[k]) : MIX[o.deck] || MIX.mix) if (out.length + (r === 'mason' ? 2 : 1) <= want) out.push(r, ...(r === 'mason' ? [r] : []));
   while (out.length < want) out.push(V); return out;
 }
-const blank = () => ({ cast: [], roles: [], first: {}, at: {}, steps: [], step: -1, auto: null, looked: [], notes: {}, marks: [], swaps: [], claims: {}, ready: [], votes: {}, closing: false, voteEnd: 0, found: null, beat: 0, endsAt: null });
+const blank = () => ({ cast: [], roles: [], first: {}, at: {}, steps: [], step: -1, auto: null, looked: [], notes: {}, marks: [], swaps: [], log: [], claims: {}, ready: [], votes: {}, closing: false, voteEnd: 0, found: null, beat: 0, endsAt: null });
 const here = g => g.cast.filter(id => inIt(g, id)), seat = (g, id) => typeof id === 'string' && g.cast.includes(id);
 const dealt = (g, id) => g.roles[g.first[id]], holds = (g, at) => g.roles[g.at[at]]; // the card somebody was dealt: what they do at night | what lies there now: what counts in the end
 const called = g => g.phase === 'night' && g.step >= 0 ? g.steps[g.step] : null;
@@ -33,7 +33,10 @@ function deal(g, now) {
 const round = (g, now) => { g.round++; g.dropped = g.why = ''; deal(g, now); };
 function abandon(g, why) { Object.assign(g, blank(), { phase: 'scores', dropped: why, why: '' }); g.round--; }
 const allLooked = (g, now) => { if (here(g).every(id => g.looked.includes(id))) g.endsAt = Math.min(g.endsAt, now + LOOKED_MS); };
-function swap(g, by, k, a, b) { [g.at[a], g.at[b]] = [g.at[b], g.at[a]]; g.swaps.push({ by, k, a, b }); }
+// everything done with a card at night, in order, for the replay: {by, k, a, b} swapped, {by, k, at: [], roles: []} looked at. Secret until the cards turn over
+const log = (g, z) => { (g.log = g.log || []).push(z); };
+function swap(g, by, k, a, b) { [g.at[a], g.at[b]] = [g.at[b], g.at[a]]; g.swaps.push({ by, k, a, b }); log(g, { by, k, a, b }); }
+function looked(g, by, k, at) { const role = holds(g, at), z = (g.log || []).at(-1); g.notes[by].push({ k, at, role }); if (k === 'seer' && z && z.by === by && z.k === k) { z.at.push(at); z.roles.push(role); } else log(g, { by, k, at: [at], roles: [role] }); }
 // the next role is called
 function call(g, now) {
   if (g.step + 1 >= g.steps.length) { Object.assign(g, { phase: 'day', ready: [], auto: null, marks: [], endsAt: g.opts.min ? now + g.opts.min * 60e3 : null }); return; }
@@ -41,7 +44,7 @@ function call(g, now) {
   for (const id of l) {
     if (r === 'werewolf' || r === 'mason') g.notes[id].push({ k: r, with: l.filter(x => x !== id) });
     if (r === 'minion') g.notes[id].push({ k: r, with: g.cast.filter(x => dealt(g, x) === 'werewolf') });
-    if (r === 'insomniac') g.notes[id].push({ k: r, role: holds(g, id) });
+    if (r === 'insomniac') { g.notes[id].push({ k: r, role: holds(g, id) }); log(g, { by: id, k: r, at: [id], roles: [holds(g, id)] }); }
   }
   g.auto = r === 'drunk' && l.length ? g.endsAt - (eyes ? 6500 : 3500) : null; // the Drunk has to: a card is taken for them if they don't
 }
@@ -58,9 +61,9 @@ function judge(g) {
   if (W || !wolves.length && (!dead.length || !T && dead.every(id => minion.includes(id)))) sides.push('village'); // no Werewolf about: nobody may die, except the Minion
   else if (!T && (wolves.length || minion.length)) sides.push('wolves'); // without Werewolves the Minion wins if somebody else dies
   const team = { village, wolves: [...wolves, ...minion], tanner }, got = {}; for (const s of sides) for (const id of team[s]) if (inIt(g, id)) got[id] = PTS[s];
-  return { round: g.round, cast: g.cast, votes: g.votes, top, shot, dead, hunter: shot ? hunter : null, wolves: wolves.length, roles: g.roles, first: g.first, at: g.at, swaps: g.swaps, sides, got };
+  return { round: g.round, cast: g.cast, votes: g.votes, top, shot, dead, hunter: shot ? hunter : null, wolves: wolves.length, roles: g.roles, first: g.first, at: g.at, log: g.log || g.swaps, claims: g.claims, sides, got };
 }
-const beats = g => g.found.swaps.length; // the replay: how it began, then a beat for every swap
+const beats = g => (g.found.log || g.found.swaps).length; // the replay: how it began, then a beat for everything done with a card
 function settle(g) { const f = g.found; Object.assign(g, blank(), { phase: 'scores', dropped: '', why: '' }); g.history.push(f); if (done(g)) g.phase = 'over'; }
 function step(g, now) { // the phase's time is up, or a host moves things along
   const p = g.phase;
@@ -87,10 +90,10 @@ module.exports = game({
   moves: {
     look(g, me, b, now) { if (g.phase !== 'cards' || !seat(g, me.id)) return 'Nothing to look at right now'; if (!g.looked.includes(me.id)) { g.looked.push(me.id); allLooked(g, now); } },
     see(g, me, b) { // the only Werewolf: one card in the middle. The Seer: one player's card, or two in the middle. at = where it lies
-      const at = b.at, mid = MID.includes(at), n = g.notes[me.id] || [];
-      if (isUp(g, me.id, 'werewolf')) { if (up(g).length > 1 || did(g, me.id, 'peek').length) return 'You can\'t look at a card now'; if (!mid) return 'One of the three in the middle'; n.push({ k: 'peek', at, role: holds(g, at) }); return; }
+      const at = b.at, mid = MID.includes(at);
+      if (isUp(g, me.id, 'werewolf')) { if (up(g).length > 1 || did(g, me.id, 'peek').length) return 'You can\'t look at a card now'; if (!mid) return 'One of the three in the middle'; looked(g, me.id, 'peek', at); return; }
       if (!isUp(g, me.id, 'seer')) return 'You can\'t look at a card now'; const was = did(g, me.id, 'seer'); if (!mid && (at === me.id || !seat(g, at))) return 'Whose card?';
-      if (was.length && (!mid || was.length > 1 || !MID.includes(was[0].at) || was[0].at === at)) return 'One player\'s card, or two in the middle'; n.push({ k: 'seer', at, role: holds(g, at) });
+      if (was.length && (!mid || was.length > 1 || !MID.includes(was[0].at) || was[0].at === at)) return 'One player\'s card, or two in the middle'; looked(g, me.id, 'seer', at);
     },
     rob(g, me, b) { if (!isUp(g, me.id, 'robber') || did(g, me.id, 'robber').length) return 'You can\'t take a card now'; if (b.at === me.id || !seat(g, b.at)) return 'Whose card?'; swap(g, me.id, 'robber', me.id, b.at); g.notes[me.id].push({ k: 'robber', at: b.at, role: holds(g, me.id) }); },
     mix(g, me, b) { // the Troublemaker: two other players, the first can be taken back
@@ -122,7 +125,7 @@ module.exports = game({
   data: g => ({ round: g.round, cast: g.cast, deck: ['werewolf', 'minion', 'mason', 'seer', 'robber', 'troublemaker', 'drunk', 'insomniac', 'hunter', 'tanner', V].map(r => [r, g.roles.filter(x => x === r).length]).filter(x => x[1]), // which cards are in the game, never where
     steps: g.steps, step: g.step, call: called(g), looked: g.looked, claims: g.claims, ready: g.ready, closing: !!g.closing, voted: Object.keys(g.votes), why: g.why, dropped: g.dropped, beat: g.beat, totals: totals(g),
     found: !g.found ? null : g.phase === 'tally' ? { cast: g.cast, votes: g.found.votes, top: g.found.top } : g.found, last: g.phase === 'scores' && !g.dropped ? g.history.at(-1) || null : null,
-    rounds: g.phase === 'over' ? g.history.map(({ sides, dead }) => ({ sides, dead })) : null }),
+    recap: g.phase === 'over' && g.history.at(-1) || null, rounds: g.phase === 'over' ? g.history.map(({ sides, dead }) => ({ sides, dead })) : null }),
   stream(g) { // what viewers know (opts.air)
     if (g.opts.air !== 'all' || !g.roles.length || ['turn', 'replay'].includes(g.phase)) return null; const l = up(g), n = l.map(id => [id, g.notes[id].at(-1)]);
     return { roles: g.roles, at: g.at, first: g.first, up: l, marks: g.marks, does: n.flatMap(([by, z]) => !z ? [] : z.k === 'peek' || z.k === 'seer' ? did(g, by, z.k).map(y => ({ by, k: z.k, at: y.at, role: y.role })) : ['robber', 'troublemaker', 'drunk', 'insomniac'].includes(z.k) ? [{ by, ...z }] : []) };

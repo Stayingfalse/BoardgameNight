@@ -227,8 +227,8 @@
     }
     const person = (c, id, x = '') => `<span class="${id === c.id ? 'me' : ''}${c.playing(id) ? '' : ' out'}" data-k="p${esc(id)}">${c.n(id)}${x}</span>`;
     const people = (c, ids, kick) => `<div class=gkppl>${ids.map(id => person(c, id, kick && c.host && id !== c.id ? `<button type=button data-m=drop data-a="${esc(JSON.stringify({ id }))}" aria-label="Take ${c.n(id)} out">×</button>` : '')).join('')}</div>`;
-    // points, best first: totals {id: n} (people or teams); gained {id: n} shows a +n
-    K.scores = (c, totals, gained) => `<div class="gkscore${!c.room && Object.keys(totals || {}).length > 6 ? ' two' : ''}">${Object.entries(totals || {}).sort((a, b) => b[1] - a[1]).map(([id, n]) => { const tm = c.d.teams && c.d.teams.includes(id);
+    // points, best first: totals {id: n} (people or teams); gained {id: n} shows a +n; places {id: rank} = the order at the end (where the fewest or the last one left wins)
+    K.scores = (c, totals, gained, places) => `<div class="gkscore${!c.room && Object.keys(totals || {}).length > 6 ? ' two' : ''}">${Object.entries(totals || {}).sort((a, b) => (places ? places[a[0]] - places[b[0]] : 0) || b[1] - a[1]).map(([id, n]) => { const tm = c.d.teams && c.d.teams.includes(id);
       return `<div class="${id === c.id ? 'me' : ''}${tm || c.playing(id) ? '' : ' out'}" data-k="s${esc(id)}"${tm ? ` style="border-color:${c.teamColor(id)}"` : ''}><b>${tm ? esc(c.teamName(id)) : c.n(id)}</b>${gained && gained[id] ? `<i class=d>+${gained[id]}</i>` : ''}<i>${n}</i></div>`; }).join('')}</div>`;
     function setup(c) {
       const d = c.d, T2 = d.teams, mine = c.team(c.id);
@@ -247,9 +247,10 @@
     // lettering that fits: two or three lines for a long text, and as large as its longest line allows (look.cw: how wide a letter is, in em)
     const big = (s, max, half) => { const n = s.length, w = Math.max(...s.split(' ').map(x => x.length)), line = n > 15 ? Math.max(w, Math.ceil(n / (n > 40 ? 3 : 2)) + 2) : n; return Math.min(max, (T.tall ? 40 : half ? 33 : 58) / (line * ((def.look || {}).cw || .62))).toFixed(2); };
     const winner = (c, w) => `${c.d.winner ? esc(def.winText ? def.winText(c.d.winner) : c.teamName(c.d.winner) + ' win') : w.length > 2 && w.length === c.d.result.length ? 'It\'s a draw' : w.length ? c.names(w.map(x => x.id)) + (w.length > 1 ? ' win' : ' wins') : 'Nobody wins'}`;
+    const final = (c, r) => K.scores(c, Object.fromEntries(r.map(x => [x.id, x.score])), null, Object.fromEntries(r.map(x => [x.id, x.rank])));
     function over(c) {
       const r = c.d.result, pts = r && !c.d.teams && r.some(x => x.score !== '');
-      return verdict(c) + (def.over ? def.over(c) : '') + (pts ? K.scores(c, Object.fromEntries(r.map(x => [x.id, x.score]))) : '') + (c.host ? K.btn('Play again', 'again', null, 'pri big') : '<p class=gkh>A host can start another game.</p>');
+      return verdict(c) + (def.over ? def.over(c) : '') + (pts ? final(c, r) : '') + (c.host ? K.btn('Play again', 'again', null, 'pri big') : '<p class=gkh>A host can start another game.</p>');
     }
     const tour = c => K.tour({ kind: def.kind, name: def.name, look: def.look, steps: typeof def.tour === 'function' ? def.tour(c) : def.tour, rules: def.rules || [] });
     const rules = `${def.tour ? '<button type=button class="btn sm gktourb" data-gt=1>Quick tutorial</button>' : ''}${def.sound ? '<button type=button class="btn sm gktourb" data-gs=1></button>' : ''}<details class=gkrules><summary>How to play</summary><ul>${(def.rules || []).map(x => `<li>${x}</li>`).join('')}</ul></details>`;
@@ -267,9 +268,12 @@
       if (run && T.run === run && typeof toast === 'function') { const o = [...T.who].filter(i => !now.has(i) && i !== c.id && (d.out || []).includes(i)), n = c.ids.filter(i => !T.who.has(i) && i !== c.id), say = (l, w) => l.map(c.name, c).join(' and ') + (l.length > 1 ? ' are ' : ' is ') + w;
         if (o.length) toast(say(o, 'sitting out')); else if (n.length) toast(say(n, 'in the game')); }
       T.run = run; T.who = now;
-      if (T.phase !== d.phase || back) { // a new step, or coming back in, starts at its top: a phone scrolled down for the last button would miss it
+      const step = T.phase !== d.phase, mine = c.myTurn && !T.mine; T.mine = c.myTurn;
+      if (step || back || mine) { // a new step, your turn, or coming back in, starts at its top: a phone scrolled down for the last button would miss it
         const box = T.phase && T.body.closest('.pane'), up = box ? T.body.getBoundingClientRect().top - box.getBoundingClientRect().top - 12 : 0;
         if ((up < 0 || up > 0 && inPlay(d) && innerWidth <= 820) && !/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).nodeName)) box.scrollTop += up;
+        // and takes no taps at first: the second half of a double tap mustn't land on whatever has just come under the finger
+        if (T.phase && (step || mine)) { T.body.style.pointerEvents = 'none'; clearTimeout(T.wait); T.wait = setTimeout(() => { T.body.style.pointerEvents = ''; }, 400); }
         T.phase = d.phase;
       }
       if (inPlay(d) && def.after) def.after(T.body, c);
@@ -296,7 +300,7 @@
       style('gk-play', PCSS); style('css-' + def.kind, def.css); T.tall = hole.w < hole.h * 1.35; el.classList.toggle('tall', T.tall); const c = T.c = ctx(S), d = c.d;
       if (hole.geo) return table(el, S, null, hole.geo);
       el.style.fontSize = Math.max(9, Math.min(hole.w / (T.tall ? 44 : 62), hole.h / 34)) + 'px';
-      const pts = d.result && !d.teams && d.result.some(x => x.score !== '') ? K.scores(c, Object.fromEntries(d.result.map(x => [x.id, x.score]))) : '';
+      const pts = d.result && !d.teams && d.result.some(x => x.score !== '') ? final(c, d.result) : '';
       const h = d.phase === 'setup' ? `<div class="gkb gkpost" data-k=setup><h1 style="--ts:${big(def.name, 9)}em">${esc(def.name)}</h1>${def.pitch ? `<p class=pitch>${def.pitch}</p>` : ''}${d.teams ? `<div class=gkteams>${d.teams.map(k => `<div class=gkteam style="--tc:${c.teamColor(k)}"><b>${esc(c.teamName(k))}</b><span>${c.names(c.ids.filter(i => c.team(i) === k)) || 'Nobody yet'}</span></div>`).join('')}</div>`
         : c.ids.length ? `<p class=who><b>${c.names(c.ids)}</b> ${c.ids.length > 1 ? 'are' : 'is'} playing</p>` : ''}</div>`
         : d.phase === 'over' ? `<div class="gkb${pts ? ' gkover' : ''}" data-k=over>${verdict(c, pts)}${def.overBoard ? def.overBoard(c) : def.over ? def.over(c) : ''}${pts}</div>`

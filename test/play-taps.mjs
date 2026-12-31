@@ -20,6 +20,14 @@ try {
     await next.click('.ldcalls .red'); await next.click('.ldcalls .red'); await soon(async () => { for (const p of [a, b, o]) assert.equal(await p.locator('.lddice i').count(), 10); }); await soon(async () => assert.equal((await d()).phase, 'verdict')); x = await d(); assert.equal(x.left[ids[0]] + x.left[ids[1]], 9); await soon(async () => assert.match(await o.locator('.ldsm').innerText(), /loses a die/));
     assert.deepEqual(s.errors.filter(e => !/AudioContext/.test(e)), []); ok('Liar\'s Dice with real taps: look, bid, call, count, lose a die'); await s.close(); r.close();
   }
+  { // your turn comes while you've scrolled down on a phone: the panel is back at its top, and takes no taps for a moment (the rest of a double tap)
+    const r = await room(['Ann', 'Bob', 'Cat']), s = await shots(r), ids = r.people.map(p => p.id), d = async () => (await r.pub()).table.play; await r.open('skull'); await r.join(); const b = await s.page(1, { phone: true }); await r.move(0, 'start'); for (const i of [0, 1, 2]) await r.move(i, 'put', { s: false });
+    let x = await d(); if (x.turn === ids[1]) { await r.move(1, 'put', { s: false }); x = await d(); } await soon(async () => assert.match(await b.locator('.gkp.card').innerText(), /is thinking/)); await sleep(500);
+    const box = () => b.evaluate(() => { const p = document.querySelector('#pGame .gkp.card').closest('.pane'); return [p.scrollTop, p.querySelector('.gkp.card').firstChild.getBoundingClientRect().top - p.getBoundingClientRect().top]; });
+    await b.evaluate(() => { const c = document.querySelector('#pGame .gkp.card'), p = c.closest('.pane'); p.scrollTop = 1e4; window.held = 0; new MutationObserver(() => { if (c.firstChild.style.pointerEvents === 'none') window.held++; }).observe(c.firstChild, { attributes: true }); }); assert.ok((await box())[1] < 0);
+    while (x.turn !== ids[1]) { await r.move(ids.indexOf(x.turn), 'put', { s: false }); x = await d(); } await soon(async () => assert.ok((await box())[1] >= 0)); assert.equal(await b.evaluate(() => window.held), 1); await soon(async () => assert.equal(await b.evaluate(() => document.querySelector('#pGame .gkp.card').firstChild.style.pointerEvents), ''));
+    assert.deepEqual(s.errors.filter(e => !/AudioContext/.test(e)), []); ok('your turn starts at the top of the panel, and not with the end of a double tap'); await s.close(); r.close();
+  }
   console.log(n + ' passed');
 } finally { await sv.stop(); }
 process.exit(0);

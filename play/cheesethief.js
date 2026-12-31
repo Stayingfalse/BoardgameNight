@@ -8,7 +8,7 @@ const MIN = 4, FEW = 3, CARDS_MS = 40e3, LOOKED_MS = 3e3, DUSK_MS = 12e3 /* time
 const SLEEPY = 1, THIEF = 2, MOUSE = 3; // points: each sleepyhead when the thief is caught / the thief and each helper / the Fall Mouse
 
 // cast: ids dealt into this round, in the order they sit. People who join later watch until the next one.
-const blank = () => ({ cast: [], size: 0, thief: null, mouse: null, helpers: [], dice: {}, wake: {}, looked: [], hour: 0, stolen: 0, auto: null, peeks: {}, notes: {}, ready: [], votes: {}, closing: false, voteEnd: 0, found: null, endsAt: null });
+const blank = () => ({ cast: [], size: 0, thief: null, mouse: null, helpers: [], dice: {}, wake: {}, looked: [], hour: 0, stolen: 0, auto: null, peeks: {}, notes: {}, ready: [], votes: {}, claims: {}, closing: false, voteEnd: 0, found: null, endsAt: null }); // claims: the hour each says they woke at, true or not
 const here = g => g.cast.filter(id => inIt(g, id));
 const wakes = g => here(g).filter(id => g.wake[id].includes(g.hour)); // when the clock strikes
 const awake = g => g.phase === 'night' && g.hour ? here(g).filter(id => (g.notes[id].at(-1) || {}).h === g.hour) : []; // now: somebody who comes back in the middle of their hour sleeps through it
@@ -42,12 +42,14 @@ function steal(g) {
 function strikeOver(g, now) {
   if (g.size === 5 && g.stolen === g.hour && !g.helpers.length && witnesses(g).length) g.helpers = [pick(witnesses(g))];
   if (g.hour < 6) return strike(g, now);
-  if (helpersFor(g)) { g.phase = 'hands'; g.endsAt = now + (g.opts.night === 'eyes' ? EYES.hands : HANDS_MS); } else day(g, now);
+  if (helpersFor(g)) { g.phase = 'hands'; g.closing = false; g.voteEnd = g.endsAt = now + (g.opts.night === 'eyes' ? EYES.hands : HANDS_MS); } else day(g, now);
 }
+// all picked: a few seconds to think again, then morning. Eyes closed: the voice needs its time to send the thief back to sleep
+const allPicked = (g, now) => { if (g.opts.night !== 'eyes') hold(g, g.helpers.length >= helpersFor(g), now); };
 function dawn(g, now) { // the thief didn't pick them all: somebody else
   const n = helpersFor(g), l = shuffle(here(g).filter(id => id !== g.thief && !g.helpers.includes(id))); while (g.helpers.length < n && l.length) g.helpers.push(l.pop()); day(g, now);
 }
-function day(g, now) { g.phase = 'day'; g.ready = []; g.endsAt = g.opts.min ? now + g.opts.min * 60e3 : null; }
+function day(g, now) { g.phase = 'day'; g.ready = []; g.claims = {}; g.closing = false; g.endsAt = g.opts.min ? now + g.opts.min * 60e3 : null; }
 function vote(g, now) { Object.assign(g, { phase: 'vote', votes: {}, closing: false, voteEnd: now + VOTE_MS, endsAt: now + VOTE_MS }); }
 const allReady = (g, now) => { if (g.ready.length * 2 > here(g).length) vote(g, now); };
 const allVoted = (g, now) => hold(g, here(g).every(id => Object.hasOwn(g.votes, id)), now);
@@ -55,7 +57,7 @@ function reveal(g, now) {
   const v = Object.values(g.votes), n = id => v.filter(x => x === id).length, most = Math.max(...g.cast.map(n)), top = most ? g.cast.filter(id => n(id) === most) : [];
   const mouse = !!g.mouse && top.includes(g.mouse), caught = !mouse && top.includes(g.thief), gang = [g.thief, ...g.helpers.filter(id => id !== g.mouse)]; // level on votes: everyone level is turned over
   const won = mouse ? [g.mouse] : caught ? g.cast.filter(id => !gang.includes(id) && id !== g.mouse) : gang, pts = mouse ? MOUSE : caught ? SLEEPY : THIEF;
-  g.found = { round: g.round, cast: g.cast, size: g.size, thief: g.thief, mouse: g.mouse, helpers: g.helpers, dice: g.dice, wake: g.wake, stolen: g.stolen, peeks: g.peeks, votes: g.votes, top, how: mouse ? 'mouse' : caught ? 'caught' : 'away', got: Object.fromEntries(won.filter(id => inIt(g, id)).map(id => [id, pts])) };
+  g.found = { round: g.round, cast: g.cast, size: g.size, thief: g.thief, mouse: g.mouse, helpers: g.helpers, dice: g.dice, wake: g.wake, stolen: g.stolen, peeks: g.peeks, votes: g.votes, claims: g.claims || {}, top, how: mouse ? 'mouse' : caught ? 'caught' : 'away', got: Object.fromEntries(won.filter(id => inIt(g, id)).map(id => [id, pts])) };
   g.phase = 'reveal'; g.endsAt = now + REVEAL_MS;
 }
 function settle(g) { const f = g.found; Object.assign(g, blank(), { phase: 'scores', dropped: '' }); g.history.push(f); if (done(g)) g.phase = 'over'; }
@@ -90,7 +92,11 @@ module.exports = game({
       if (me.id !== g.thief) return 'Not right now';
       if (g.phase === 'night' && g.size === 5 && g.stolen === g.hour) { if (!witnesses(g).includes(b.id)) return 'Pick someone who saw you'; g.helpers = [b.id]; return; }
       if (g.phase !== 'hands') return 'Not right now'; if (b.id === me.id || !here(g).includes(b.id)) return 'Pick somebody at the table';
-      if (g.helpers.includes(b.id)) { g.helpers = g.helpers.filter(x => x !== b.id); return; } if (g.helpers.length >= helpersFor(g)) { if (helpersFor(g) > 1) return 'Take one back first'; g.helpers = []; } g.helpers.push(b.id);
+      if (g.helpers.includes(b.id)) { g.helpers = g.helpers.filter(x => x !== b.id); allPicked(g, now); return; } if (g.helpers.length >= helpersFor(g)) { if (helpersFor(g) > 1) return 'Take one back first'; g.helpers = []; } g.helpers.push(b.id); allPicked(g, now);
+    },
+    claim(g, me, b) { // put the hour you say you woke at in front of you: true or not, and it can be changed or taken back (h: 0)
+      if (g.phase !== 'day' || !g.cast.includes(me.id)) return 'Not right now'; if (!Number.isInteger(b.h) || b.h < 0 || b.h > 6) return 'Which hour?';
+      g.claims = g.claims || {}; if (b.h) g.claims[me.id] = b.h; else delete g.claims[me.id];
     },
     ready(g, me, b, now) { if (g.phase !== 'day' || !g.cast.includes(me.id)) return 'Not right now'; const i = g.ready.indexOf(me.id); if (i < 0) { g.ready.push(me.id); allReady(g, now); } else g.ready.splice(i, 1); },
     vote(g, me, b, now) {
@@ -106,7 +112,7 @@ module.exports = game({
     if (!g.cast.includes(p.id) || g.phase === 'scores' || g.phase === 'reveal') return;
     if (g.phase === 'cards') return playing(g).length >= MIN ? deal(g, now) : abandon(g, 'Too few players were left.');
     if (p.id === g.thief) return abandon(g, 'The thief left, and took the cheese along.'); if (here(g).length < FEW) return abandon(g, 'Too few players were left.');
-    if (g.phase === 'hands') g.helpers = g.helpers.filter(id => id !== p.id);
+    if (g.phase === 'hands') { g.helpers = g.helpers.filter(id => id !== p.id); allPicked(g, now); } if (g.claims) delete g.claims[p.id];
     if (g.phase === 'day') { g.ready = g.ready.filter(id => id !== p.id); allReady(g, now); }
     if (g.phase === 'vote') { delete g.votes[p.id]; for (const id in g.votes) if (g.votes[id] === p.id) delete g.votes[id]; allVoted(g, now); }
   },
@@ -114,7 +120,7 @@ module.exports = game({
   tick: step,
   ending(g) { if (g.phase === 'reveal') settle(g); else Object.assign(g, blank()); },
   active: g => g.phase === 'cards' ? here(g).filter(id => !g.looked.includes(id)) : g.phase === 'vote' ? here(g).filter(id => !Object.hasOwn(g.votes, id)) : [], // never at night: it would say who's awake
-  data: g => ({ round: g.round, cast: g.cast, size: g.size, hour: g.hour, looked: g.looked, ready: g.ready, closing: !!g.closing, voted: Object.keys(g.votes), found: g.found, last: g.phase === 'scores' && !g.dropped ? g.history.at(-1) || null : null, dropped: g.dropped, totals: totals(g),
+  data: g => ({ round: g.round, cast: g.cast, size: g.size, hour: g.hour, looked: g.looked, ready: g.ready, closing: !!g.closing, voted: Object.keys(g.votes), claims: g.claims || {}, found: g.found, last: g.phase === 'scores' && !g.dropped ? g.history.at(-1) || null : null, dropped: g.dropped, totals: totals(g),
     rounds: g.phase === 'over' ? g.history.map(({ thief, how }) => ({ thief, how })) : null }),
   stream(g) { // what viewers know (opts.air)
     if (g.opts.air !== 'all' || !g.thief || g.phase === 'reveal') return null; const l = awake(g), by = l.find(id => note(g, id).peek);
@@ -126,7 +132,7 @@ module.exports = game({
     const o = { role: thief ? 'thief' : id === g.mouse ? 'mouse' : 'sleepy', dice: g.dice[id], wake: g.wake[id], notes: g.notes[id] };
     if (thief && (later || g.phase === 'hands' || g.size === 5)) o.helpers = g.helpers;
     if (helper) { o.helper = true; o.helpers = g.helpers.filter(x => x !== id); if (g.size !== 7) o.thief = g.thief; } // 7 players: the two helpers know each other, not the thief
-    if (up) Object.assign(o, { awake: awake(g), gone: !!g.stolen, took: g.stolen === g.hour ? g.thief : null, canTake: thief && !g.stolen, canPeek: canPeek(g, id), pickFrom: thief && g.size === 5 && g.stolen === g.hour && witnesses(g).length > 1 ? witnesses(g) : [] });
+    if (up) Object.assign(o, { awake: awake(g), gone: !!g.stolen, took: g.stolen === g.hour ? g.thief : null, canTake: thief && !g.stolen, auto: thief ? g.auto : null, canPeek: canPeek(g, id), pickFrom: thief && g.size === 5 && g.stolen === g.hour && witnesses(g).length > 1 ? witnesses(g) : [] });
     if (g.phase === 'hands' && thief) o.need = helpersFor(g);
     if (g.phase === 'vote' && g.votes[id]) o.vote = g.votes[id];
     return o;
