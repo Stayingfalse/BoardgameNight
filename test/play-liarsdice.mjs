@@ -50,6 +50,14 @@ test('leaving and coming in', () => {
   x = game(); x.bid('a', 9, 6); x.ok('b', 'liar'); x.ok('a', 'out'); assert.equal(x.g.phase, 'count'); x.tick(); x.tick(); assert.deepEqual(x.g.cast, ['b', 'c']); x.ok('b', 'out'); assert.equal(x.g.phase, 'over'); assert.equal(x.g.champ, 'c');
 });
 test('the host can move any phase along, once', () => { const x = game(), s = () => ({ from: x.g.phase, round: x.g.round, turn: x.g.turn }); let k = s(); x.no('b', 'skip', k, false); x.ok('a', 'skip', k); assert.ok(x.g.bid); assert.equal(x.g.turn, 'b'); x.no('a', 'skip', k); x.ok('a', 'skip', s()); assert.equal(x.g.phase, 'count'); x.ok('a', 'skip', s()); x.ok('a', 'skip', s()); assert.equal(x.g.round, 2); });
+test('out of dice: guess whether the bid is true; private until the count is done, and it changes nothing', () => {
+  const x = game(['a', 'b', 'c', 'e']), { g } = x; g.left.c = g.left.e = 0; g.cast = ['a', 'b']; x.dice({ a: '22222', b: '33331' }); x.no('c', 'guess', { n: 0, yes: true }); x.bid('a', 4, 3); // five threes, with the one
+  x.no('b', 'guess', { n: 1, yes: true }); x.no('z', 'guess', { n: 1, yes: true }); x.no('c', 'guess', { n: 0, yes: true }); x.no('c', 'guess', { n: 1, yes: 'yes' }); x.no('c', 'guess', { n: 1 });
+  const was = JSON.stringify([H.view(g), H.stream(g), H.mine(g, 'e')]); x.ok('c', 'guess', { n: 1, yes: false }); assert.equal(JSON.stringify([H.view(g), H.stream(g), H.mine(g, 'e')]), was, 'nobody else can tell'); assert.deepEqual(H.mine(g, 'c'), { guess: false }); x.ok('c', 'guess', { n: 1, yes: true }); x.ok('e', 'guess', { n: 1, yes: false });
+  x.ok('b', 'liar'); x.no('c', 'guess', { n: 1, yes: true }); assert.deepEqual(H.view(g).data.seer, {}); x.tick(); assert.deepEqual(g.res.seers, ['c']); assert.deepEqual(H.view(g).data.seer, { c: 1 }); assert.deepEqual([g.left.b, g.left.c, g.left.e], [4, 0, 0]);
+  x.tick(); g.turn = 'a'; x.dice({ a: '22', b: '33' }); x.bid('a', 1, 6); x.ok('c', 'guess', { n: 1, yes: false }); x.bid('b', 2, 6); assert.equal(H.mine(g, 'c'), null, 'a new bid asks again'); x.ok('a', 'liar'); x.tick(); assert.deepEqual(g.res.seers, []); assert.deepEqual(g.seer, { c: 1 });
+});
+test('a game saved before there were guesses carries on', () => { const x = game(); delete x.g.hunch; delete x.g.seer; x.bid('a', 1, 2); x.g.left.c = 0; x.g.cast = ['a', 'b']; assert.deepEqual(H.view(x.g).data.seer, {}); assert.equal(H.mine(x.g, 'c'), null); x.ok('b', 'liar'); x.tick(); assert.deepEqual(x.g.res.seers, []); });
 test('hundreds of whole games by chance, players dropping out now and then', () => {
   const rnd = k => Math.floor(Math.random() * k); let exact = 0;
   for (let k = 0; k < 400; k++) {
