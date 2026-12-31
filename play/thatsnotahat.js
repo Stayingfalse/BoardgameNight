@@ -6,7 +6,7 @@
 'use strict';
 const { game, shuffle, playing, inIt, draw } = require('./_kit');
 const GIFTS = require('./thatsnotahat-gifts');
-const MIN = 3, SHOW_MS = 5e3, VERDICT_MS = 7e3;
+const MIN = 3, SHOW_MS = 5e3, LOOK_MS = 2500, VERDICT_MS = 7e3;
 
 const here = g => g.order.filter(id => inIt(g, id));
 // the neighbour a card goes to: 1 = to the left (clockwise), -1 = to the right
@@ -15,11 +15,12 @@ function fresh(g) { // a card from the shop: none that is on the table now
   const on = [...Object.values(g.hand), g.gift].filter(Boolean).map(c => c.i), all = GIFTS.map(x => x[0]); let i; do i = all.indexOf(draw(g, 'gifts', all)[0]); while (on.includes(i));
   return { k: 'c' + ++g.n, i, a: Math.random() < .5 ? 1 : -1, up: true };
 }
-function shop(g, id, now) { g.gift = null; g.gift = fresh(g); Object.assign(g, { phase: 'show', from: id, to: null, said: null, endsAt: now + SHOW_MS }); }
+// nothing given yet: time to look round the whole table, more of it with more gifts (also when the first player leaves meanwhile)
+function shop(g, id, now) { g.gift = null; g.gift = fresh(g); Object.assign(g, { phase: 'show', from: id, to: null, said: null, old: false, endsAt: now + (g.passed ? SHOW_MS : LOOK_MS * (here(g).length + 1)) }); }
 function wrap(g) { g.gift.up = false; Object.assign(g, { phase: 'give', to: null, said: null, endsAt: null }); }
 function give(g) { g.to = next(g, g.from, g.gift.a); g.phase = 'answer'; g.endsAt = null; g.passed++; }
 function thanks(g) { // the new one stays, the old one goes on
-  const old = g.hand[g.to]; g.hand[g.to] = g.gift; g.gift = old; g.from = g.to; g.run++; g.best = Math.max(g.best, g.run); wrap(g);
+  const old = g.hand[g.to]; g.hand[g.to] = g.gift; g.gift = old; g.from = g.to; g.run++; g.best = Math.max(g.best, g.run); g.old = true; wrap(g); // old: what goes on now was lying there before
 }
 const loser = g => g.said.yes ? g.to : g.from;
 function settle(g, now) {
@@ -37,7 +38,7 @@ module.exports = game({
   ],
   start(g, now) {
     Object.assign(g, { order: shuffle(playing(g).map(p => p.id)), hand: {}, piles: {}, gift: null, from: null, to: null, said: null, n: 0, passed: 0, run: 0, best: 0 });
-    for (const id of g.order) { g.hand[id] = fresh(g); g.piles[id] = []; } shop(g, g.order[0], now); g.endsAt = now + 3 * SHOW_MS; // time to look round the table first
+    for (const id of g.order) { g.hand[id] = fresh(g); g.piles[id] = []; } shop(g, g.order[0], now);
   },
   moves: {
     wrap(g, me) { if (g.phase !== 'show' || g.from !== me.id) return 'It\'s not your gift'; wrap(g); },
@@ -52,7 +53,7 @@ module.exports = game({
   host: {
     skip(g, b, now) { // somebody is stuck: the gift goes on, is taken, or goes in the bin
       if (b.from !== g.phase) return 'That has already moved on';
-      if (g.phase === 'show') wrap(g); else if (g.phase === 'give') give(g); else if (g.phase === 'answer') thanks(g); else if (g.phase === 'judge') shop(g, inIt(g, g.to) ? g.to : here(g)[0], now); else settle(g, now);
+      if (g.phase === 'show') wrap(g); else if (g.phase === 'give') give(g); else if (g.phase === 'answer') thanks(g); else if (g.phase === 'judge') { g.run = 0; shop(g, inIt(g, g.to) ? g.to : here(g)[0], now); } else settle(g, now);
     },
   },
   joined(g, p) {
@@ -69,7 +70,7 @@ module.exports = game({
   active: g => g.phase === 'show' || g.phase === 'give' ? [g.from] : g.phase === 'answer' ? [g.to] : [],
   data(g) {
     const card = c => c && { k: c.k, a: c.a, up: c.up, ...(c.up ? { g: GIFTS[c.i] } : {}) };
-    return { order: here(g), hand: Object.fromEntries(here(g).map(id => [id, card(g.hand[id])])), gift: card(g.gift), from: g.from, to: g.phase === 'show' || g.phase === 'give' ? next(g, g.from, g.gift.a) : g.to, said: g.said,
+    return { order: here(g), hand: Object.fromEntries(here(g).map(id => [id, card(g.hand[id])])), gift: card(g.gift), from: g.from, to: g.phase === 'show' || g.phase === 'give' ? next(g, g.from, g.gift.a) : g.to, said: g.said, old: !!g.old, first: g.phase === 'show' && !g.passed,
       loser: g.phase === 'verdict' ? loser(g) : null, piles: Object.fromEntries(g.order.map(id => [id, g.piles[id].map(i => GIFTS[i] || null)])), points: points(g), passed: g.passed, run: g.run, best: g.best };
   },
   stream(g) { if (g.opts.air !== 'all' || !g.gift) return null; return { real: Object.fromEntries([...here(g).map(id => g.hand[id]), g.gift].map(c => [c.k, GIFTS[c.i]])) }; },
